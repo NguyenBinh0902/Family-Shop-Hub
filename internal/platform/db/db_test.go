@@ -199,3 +199,64 @@ func count(t *testing.T, d *dbtest.DB, table string) int {
 	}
 	return n
 }
+
+func TestTxRunner_InUserTx(t *testing.T) {
+	d := dbtest.NewDB(t)
+	ctx := context.Background()
+	a, b := seedHousehold(t, d, "0901111111"), seedHousehold(t, d, "0902222222")
+	runner := newRunner(d)
+
+	err := runner.InUserTx(ctx, a.user, func(ctx context.Context, tx pgx.Tx) error {
+		if h, err := currentHousehold(ctx, tx); err != nil || h != nil {
+			t.Errorf("household = %v, %v; InUserTx must not set one", h, err)
+		}
+		rows, err := tx.Query(ctx, "SELECT id FROM households")
+		if err != nil {
+			return err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if len(ids) != 1 || ids[0] != a.household {
+			t.Errorf("sees households %v, want only %s (not %s)", ids, a.household, b.household)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// users has no RLS, so only the read-only transaction can stop this.
+	err = runner.InUserTx(ctx, a.user, func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "UPDATE users SET display_name = 'x'")
+		return err
+	})
+	if err == nil {
+		t.Error("InUserTx allowed a write")
+	}
+
+	err = runner.InUserTx(ctx, uuid.Nil, func(context.Context, pgx.Tx) error { return nil })
+	if !errors.Is(err, db.ErrNoUser) {
+		t.Errorf("InUserTx(uuid.Nil) = %v, want ErrNoUser", err)
+	}
+
+	for range 5 {
+		var user *uuid.UUID
+		if err := d.App.QueryRow(ctx, "SELECT app_current_user()").Scan(&user); err != nil || user != nil {
+			t.Fatalf("user leaked outside the transaction: %v, %v", user, err)
+		}
+	}
+}
+
+func TestTxRunner_InTxSetsNoUser(t *testing.T) {
+	d := dbtest.NewDB(t)
+	err := newRunner(d).InTx(context.Background(), kernel.NewID(), func(ctx context.Context, tx pgx.Tx) error {
+		var user *uuid.UUID
+		err := tx.QueryRow(ctx, "SELECT app_current_user()").Scan(&user)
+		if user != nil {
+			t.Errorf("user = %v, want none", user)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
