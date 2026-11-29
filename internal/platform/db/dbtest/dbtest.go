@@ -57,6 +57,8 @@ type DB struct {
 	// only for test setup that the application may not do, such as DDL or
 	// seeding rows of another household.
 	Owner *pgxpool.Pool
+	// OwnerURL is for tools that open their own connection (migrations).
+	OwnerURL string
 }
 
 var (
@@ -100,8 +102,9 @@ func NewDB(t testing.TB) *DB {
 	}
 
 	d := &DB{
-		App:   connect(t, appURL(name)),
-		Owner: connect(t, ownerURL(name)),
+		App:      connect(t, appURL(name)),
+		Owner:    connect(t, ownerURL(name)),
+		OwnerURL: ownerURL(name),
 	}
 	t.Cleanup(func() {
 		d.App.Close()
