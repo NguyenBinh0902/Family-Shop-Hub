@@ -4,13 +4,18 @@ package auth
 
 import (
 	"context"
-	"errors"
 
 	"github.com/google/uuid"
+
+	"familyshop-hub/internal/kernel"
 )
 
 // ErrUnauthenticated reports a request without a valid session.
-var ErrUnauthenticated = errors.New("auth: unauthenticated")
+var ErrUnauthenticated = &kernel.Error{
+	Code:    "UNAUTHENTICATED",
+	Kind:    kernel.ErrorKindUnauthenticated,
+	Message: "Bạn chưa đăng nhập hoặc phiên đã hết hạn.",
+}
 
 // Principal is the authenticated user of a request.
 type Principal struct {

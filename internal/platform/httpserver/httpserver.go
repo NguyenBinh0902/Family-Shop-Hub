@@ -54,6 +54,14 @@ func New(opts Options) *Server {
 func NewEngine(logger *slog.Logger, register func(r *gin.Engine)) *gin.Engine {
 	r := gin.New()
 	r.HandleMethodNotAllowed = true
+	// Generated handlers pass *gin.Context as the context.Context. Without
+	// this its Done channel is nil, so a client disconnecting would not cancel
+	// the database work started for it.
+	r.ContextWithFallback = true
+	// Gin trusts X-Forwarded-For from anyone by default, letting clients
+	// forge their IP. Nothing relies on the client IP, so trust no proxy.
+	// SetTrustedProxies only fails on malformed CIDRs, and nil has none.
+	_ = r.SetTrustedProxies(nil)
 	// Middleware order matters: the request ID must exist before anything
 	// logs, and recovery sits inside the logger so a panic is still logged
 	// with its final 500 status.

@@ -33,6 +33,20 @@ linters:
               desc: domain must not depend on the database (backend-go.md §2)
             - pkg: familyshop-hub/internal/platform
               desc: domain may only import kernel (backend-go.md §2)
+        # Use cases talk to the outside through ports they declare themselves.
+        app:
+          files:
+            - "**/internal/*/app/**"
+            - "!**/*_test.go"
+          deny:
+            - pkg: github.com/gin-gonic/gin
+              desc: app must not depend on HTTP (backend-go.md §2)
+            - pkg: github.com/jackc/pgx
+              desc: app must not depend on the database (backend-go.md §2)
+            - pkg: familyshop-hub/internal/platform/db
+              desc: declare a TxRunner port instead (ADR-0004)
+            - pkg: familyshop-hub/internal/platform/httpapi
+              desc: app must not depend on HTTP (backend-go.md §2)
         # The kernel is shared by every layer, so it must not pull in
         # infrastructure either.
         kernel:

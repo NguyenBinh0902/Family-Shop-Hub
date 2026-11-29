@@ -4,6 +4,8 @@
 package tenant
 
 import (
+	"context"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -61,11 +63,11 @@ func SetScope(c *gin.Context, s Scope) { c.Set(ginKey, s) }
 
 // ScopeFrom returns the scope of the request; ok is false if the tenant
 // middleware did not run, which handlers must treat as an internal error.
-func ScopeFrom(c *gin.Context) (s Scope, ok bool) {
-	v, exists := c.Get(ginKey)
-	if !exists {
-		return Scope{}, false
-	}
-	s, ok = v.(Scope)
+//
+// It takes a context.Context because generated strict handlers receive the
+// *gin.Context as one, and gin resolves string keys in Value. Only HTTP
+// adapters call it; use cases receive the Scope as a parameter.
+func ScopeFrom(ctx context.Context) (s Scope, ok bool) {
+	s, ok = ctx.Value(ginKey).(Scope)
 	return s, ok
 }

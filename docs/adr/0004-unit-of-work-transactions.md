@@ -39,7 +39,7 @@ type TxRunner interface {
 
 - Chữ ký hàm cho thấy hết những gì use case đụng tới; không có phụ thuộc ẩn trong `context.Context`.
 - Test use case dễ: truyền một `TxRunner` giả trả về `Repos` gồm các fake.
-- Không thể quên đặt `app.household_id`: cách duy nhất để có repository là đi qua `InTx`/`InReadTx`, và hai hàm này từ chối `uuid.Nil`.
+- Khó quên đặt `app.household_id`: `InTx`/`InReadTx` từ chối `uuid.Nil`. `InSystemTx` cố ý không đặt hộ; nếu dùng nhầm cho bảng tenant thì RLS trả 0 dòng thay vì lộ dữ liệu.
 - Đọc dữ liệu cũng phải đi qua `InReadTx`, vì biến hộ chỉ tồn tại trong transaction.
 - `main.go` dài thêm theo số context. Chấp nhận được: đó là nơi duy nhất biết các phần ráp với nhau thế nào.
 

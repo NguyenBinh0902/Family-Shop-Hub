@@ -68,8 +68,12 @@ func run(ctx context.Context, lookup config.LookupFunc, logOut io.Writer) error 
 // satisfy the single generated interface while each lives in its own package.
 // When a milestone adds endpoints, its handler is added here.
 type server struct {
-	*health.Handler
+	*healthHandler
 }
+
+// An embedded field is named after its type, and every context calls its
+// handler Handler, so two of them would collide. Aliases give distinct names.
+type healthHandler = health.Handler
 
 // Compile-time check: the build fails here if an operation in openapi.yaml
 // has no handler yet.
@@ -77,7 +81,7 @@ var _ httpapi.StrictServerInterface = server{}
 
 func newServer(pool *pgxpool.Pool, logger *slog.Logger) server {
 	return server{
-		Handler: health.NewPostgresHandler(pool, logger),
+		healthHandler: health.NewPostgresHandler(pool, logger),
 	}
 }
 
