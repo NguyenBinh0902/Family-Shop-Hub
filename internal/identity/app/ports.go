@@ -1,0 +1,92 @@
+// Package app holds the identity use cases and the ports they need.
+package app
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+
+	"familyshop-hub/internal/identity/domain"
+	"familyshop-hub/internal/kernel"
+	"familyshop-hub/internal/platform/audit"
+)
+
+// ErrNotFound is returned by repositories when a row does not exist.
+var ErrNotFound = errors.New("identity: not found")
+
+// Repos are the repositories of one transaction (ADR-0004).
+type Repos struct {
+	Users         UserRepository
+	Sessions      SessionRepository
+	LoginAttempts LoginAttemptRepository
+	Households    HouseholdRepository
+	Memberships   MembershipRepository
+	Audit         AuditLogger
+}
+
+// TxRunner opens transactions. *db.TxRunner[Repos] implements it.
+type TxRunner interface {
+	InTx(ctx context.Context, householdID uuid.UUID, fn func(context.Context, Repos) error) error
+	InSystemTx(ctx context.Context, fn func(context.Context, Repos) error) error
+	InUserTx(ctx context.Context, userID uuid.UUID, fn func(context.Context, Repos) error) error
+}
+
+// UserRepository stores accounts. Create returns domain.ErrPhoneTaken if the
+// phone number already has one.
+type UserRepository interface {
+	Create(ctx context.Context, u domain.User) error
+	ByPhone(ctx context.Context, phone kernel.Phone) (domain.User, error)
+	ByID(ctx context.Context, id uuid.UUID) (domain.User, error)
+}
+
+// SessionRepository stores sessions by token hash.
+type SessionRepository interface {
+	Create(ctx context.Context, s domain.Session) error
+	// Active returns a session that is neither revoked nor expired and whose
+	// user may log in.
+	Active(ctx context.Context, hash domain.TokenHash, now time.Time) (domain.Session, error)
+	Touch(ctx context.Context, s domain.Session) error
+	Revoke(ctx context.Context, hash domain.TokenHash, now time.Time) error
+}
+
+// LoginAttemptRepository stores login guards. Lock holds the row until the
+// transaction ends, creating it if needed.
+type LoginAttemptRepository interface {
+	Lock(ctx context.Context, phone kernel.Phone) (domain.LoginGuard, error)
+	Save(ctx context.Context, phone kernel.Phone, g domain.LoginGuard) error
+}
+
+// HouseholdRepository stores households.
+type HouseholdRepository interface {
+	Create(ctx context.Context, h domain.Household) error
+}
+
+// OwnMembership is a membership as seen by the member.
+type OwnMembership struct {
+	ID              uuid.UUID
+	HouseholdID     uuid.UUID
+	HouseholdName   string
+	HouseholdStatus domain.HouseholdStatus
+	Assignment      domain.Assignment
+}
+
+// MembershipRepository stores memberships.
+type MembershipRepository interface {
+	Create(ctx context.Context, m domain.Membership) error
+	// ListOwn returns the user's active memberships, grouped by household.
+	ListOwn(ctx context.Context, userID uuid.UUID) ([]OwnMembership, error)
+}
+
+// AuditLogger records sensitive actions (BR-26). *audit.Writer implements it.
+type AuditLogger interface {
+	Record(ctx context.Context, e audit.Entry) error
+}
+
+// PasswordHasher hashes passwords slowly on purpose, so it must be called
+// outside transactions.
+type PasswordHasher interface {
+	Hash(ctx context.Context, password string) (string, error)
+	Verify(ctx context.Context, hash, password string) (bool, error)
+}

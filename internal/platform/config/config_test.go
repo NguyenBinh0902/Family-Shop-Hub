@@ -25,6 +25,7 @@ func TestLoadAPI_Defaults(t *testing.T) {
 		DatabaseURL:     "postgres://x",
 		LogLevel:        slog.LevelInfo,
 		ShutdownTimeout: 10 * time.Second,
+		CookieSecure:    true,
 	}
 	if cfg != want {
 		t.Errorf("cfg = %+v, want %+v", cfg, want)
@@ -66,5 +67,28 @@ func TestLoadAPI_ReportsAllErrorsAtOnce(t *testing.T) {
 func TestLoadMigration_RequiresURL(t *testing.T) {
 	if _, err := LoadMigration(mapLookup(nil)); err == nil {
 		t.Error("expected an error when MIGRATION_DATABASE_URL is missing")
+	}
+}
+
+func TestLoadAPI_CookieSecure_NFR06(t *testing.T) {
+	tests := []struct {
+		env, value string
+		want, ok   bool
+	}{
+		{"production", "", true, true},
+		{"production", "true", true, true},
+		{"production", "false", false, false},
+		{"development", "", false, true},
+		{"development", "true", true, true},
+		{"development", "false", false, true},
+		{"development", "yes", false, false},
+	}
+	for _, tt := range tests {
+		cfg, err := LoadAPI(mapLookup(map[string]string{
+			"DATABASE_URL": "x", "APP_ENV": tt.env, "COOKIE_SECURE": tt.value,
+		}))
+		if (err == nil) != tt.ok || (tt.ok && cfg.CookieSecure != tt.want) {
+			t.Errorf("%s/%q: secure=%v, err=%v", tt.env, tt.value, cfg.CookieSecure, err)
+		}
 	}
 }

@@ -12,6 +12,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"familyshop-hub/internal/identity/adapter/argon2"
+	"familyshop-hub/internal/identity/domain"
+	"familyshop-hub/internal/kernel"
+	"familyshop-hub/internal/platform/auth"
 	"familyshop-hub/internal/platform/db/dbtest"
 	"familyshop-hub/internal/platform/httpserver"
 	"familyshop-hub/internal/platform/problem"
@@ -23,8 +27,24 @@ func TestMain(m *testing.M) {
 }
 
 func newTestEngine(pool *pgxpool.Pool) http.Handler {
-	logger := slog.New(slog.DiscardHandler)
-	return httpserver.NewEngine(logger, routes(newServer(pool, logger), logger))
+	return newTestEngineWith(pool, kernel.SystemClock{}, slog.New(slog.DiscardHandler), auth.Cookies{Secure: true, TTL: domain.SessionTTL})
+}
+
+// newTestEngineWith assembles the real API with a cheap password hasher.
+func newTestEngineWith(pool *pgxpool.Pool, clock kernel.Clock, logger *slog.Logger, cookies auth.Cookies) *gin.Engine {
+	a, err := newAPI(context.Background(), pool, logger, deps{
+		clock:   clock,
+		hasher:  testHasher(),
+		cookies: cookies,
+	})
+	if err != nil {
+		panic(err)
+	}
+	return httpserver.NewEngine(logger, a.routes)
+}
+
+func testHasher() *argon2.Hasher {
+	return argon2.New(argon2.Params{MemoryKiB: 64, Time: 1, Threads: 1}, 4)
 }
 
 func get(h http.Handler, path string) *httptest.ResponseRecorder {

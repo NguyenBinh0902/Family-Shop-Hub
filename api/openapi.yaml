@@ -14,6 +14,8 @@ servers:
 tags:
   - name: system
     description: Tình trạng hệ thống
+  - name: identity
+    description: Tài khoản, phiên đăng nhập, hộ
 paths:
   /healthz:
     get:
@@ -29,8 +31,79 @@ paths:
                 $ref: "#/components/schemas/Health"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /auth/register:
+    post:
+      operationId: register
+      tags: [identity]
+      summary: Đăng ký tài khoản và tạo hộ (UC-01)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201":
+          description: Đã tạo tài khoản và đăng nhập
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/login:
+    post:
+      operationId: login
+      tags: [identity]
+      summary: Đăng nhập (UC-02)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Đã đăng nhập
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [identity]
+      summary: Đăng xuất phiên hiện tại (UC-02)
+      responses:
+        "204":
+          description: Đã đăng xuất
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+        default: { $ref: "#/components/responses/Error" }
+  /me:
+    get:
+      operationId: getMe
+      tags: [identity]
+      summary: Người đang đăng nhập và các hộ của họ
+      responses:
+        "200":
+          description: Thông tin người dùng
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Error" }
 components:
+  headers:
+    SessionCookie:
+      description: Cookie phiên đăng nhập.
+      required: true
+      schema: { type: string }
   responses:
+    Error:
+      description: Lỗi
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     ServiceUnavailable:
       description: Máy chủ chưa sẵn sàng (ví dụ mất kết nối cơ sở dữ liệu)
       content:
@@ -38,6 +111,58 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    RegisterRequest:
+      type: object
+      required: [phone, displayName, password, householdName]
+      properties:
+        phone: { type: string, example: "0901234567" }
+        displayName: { type: string }
+        password: { type: string, format: password }
+        householdName: { type: string }
+    LoginRequest:
+      type: object
+      required: [phone, password]
+      properties:
+        phone: { type: string }
+        password: { type: string, format: password }
+    User:
+      type: object
+      required: [id, phone, displayName]
+      properties:
+        id: { type: string, format: uuid }
+        phone: { type: string }
+        displayName: { type: string }
+    Role:
+      type: string
+      enum: [OWNER, MANAGER, STAFF]
+    Me:
+      type: object
+      required: [user, households]
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        households:
+          type: array
+          items: { $ref: "#/components/schemas/MyHousehold" }
+    MyHousehold:
+      type: object
+      required: [id, name, suspended, memberships]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        suspended: { type: boolean }
+        memberships:
+          type: array
+          items: { $ref: "#/components/schemas/MyMembership" }
+    MyMembership:
+      type: object
+      required: [id, role]
+      properties:
+        id: { type: string, format: uuid }
+        role: { $ref: "#/components/schemas/Role" }
+        storeId:
+          type: string
+          format: uuid
+          description: Vắng mặt khi vai trò là OWNER.
     Health:
       type: object
       required: [status, database]

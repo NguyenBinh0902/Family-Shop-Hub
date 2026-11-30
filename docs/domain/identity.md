@@ -37,7 +37,9 @@ Quản lý tài khoản, hộ, thành viên, phiên đăng nhập, lời mời. 
 | status | `ACTIVE` \| `REVOKED` | |
 | created_at, revoked_at, revoked_by | | |
 
-Ràng buộc: duy nhất `(household_id, user_id, store_id)` trong các membership `ACTIVE` (store_id rỗng coi là một giá trị). Một người có thể vừa là OWNER vừa có membership cửa hàng; OWNER đã đủ quyền nên UI không cho gán thêm.
+Ràng buộc: duy nhất `(household_id, user_id, store_id)` trong các membership `ACTIVE` (store_id rỗng coi là một giá trị). Một người có thể vừa là OWNER vừa có membership cửa hàng; OWNER đã đủ quyền nên không gán thêm.
+
+Mỗi người có tối đa một vai trò ở mỗi cửa hàng. Đổi vai trò do Chủ hộ làm: thu hồi vai trò cũ rồi gán vai trò mới; lời mời với vai trò khác ở cùng cửa hàng bị từ chối.
 
 **Session**: `token_hash` (SHA-256 của token ngẫu nhiên 32 byte), `user_id`, `created_at`, `last_seen_at`, `expires_at` (trượt, 30 ngày kể từ lần dùng cuối), `revoked_at`. Token gốc chỉ nằm trong cookie.
 

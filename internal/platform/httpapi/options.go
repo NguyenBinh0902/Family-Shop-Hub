@@ -12,6 +12,9 @@ import (
 	"familyshop-hub/internal/platform/problem"
 )
 
+// maxBody bounds request bodies, which anonymous clients can send too.
+const maxBody = 1 << 20
+
 // Register mounts handler on r under the spec's base URL (/api/v1), with all
 // errors rendered as Problem Details.
 //
@@ -26,7 +29,10 @@ func Register(r gin.IRouter, handler StrictServerInterface, logger *slog.Logger)
 		HandlerErrorFunc:         writeAs(http.StatusInternalServerError),
 		ResponseErrorHandlerFunc: writeAs(http.StatusInternalServerError),
 	})
-	RegisterHandlersWithOptions(r, strict, GinServerOptions{
+	limited := r.Group("", func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBody)
+	})
+	RegisterHandlersWithOptions(limited, strict, GinServerOptions{
 		BaseURL: BaseURL,
 		// Called when path or query parameters fail to parse.
 		ErrorHandler: func(c *gin.Context, err error, status int) {

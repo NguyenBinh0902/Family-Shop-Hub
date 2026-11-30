@@ -9,6 +9,8 @@
 | Nguyên liệu theo lô, hạn dùng | Không có trong MVP |
 | Trả hàng một phần | MVP chỉ hủy cả đơn; bút toán đảo ghi theo dòng (BR-15) |
 | Thu mua máy cũ | Có, nhưng sau MVP |
+| Đổi vai trò ở cùng cửa hàng | Chủ hộ thu hồi vai trò cũ rồi gán lại; mỗi người một vai trò mỗi cửa hàng |
+| Mật khẩu có dấu tiếng Việt | Frontend chuẩn hóa Unicode NFC trước khi gửi |
 | In hóa đơn | In từ trình duyệt, khổ 58 mm và 80 mm |
 | Gói dịch vụ | Chưa thu phí; giới hạn 5 cửa hàng, 20 thành viên mỗi hộ |
 | Nhân viên xem tồn cửa hàng khác | Không |
