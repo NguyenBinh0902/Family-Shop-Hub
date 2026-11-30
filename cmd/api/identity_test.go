@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"familyshop-hub/internal/identity/app"
 	"familyshop-hub/internal/identity/domain"
 	"familyshop-hub/internal/kernel"
 	"familyshop-hub/internal/platform/auth"
@@ -49,6 +50,8 @@ type env struct {
 	engine *gin.Engine
 	clock  *clock
 	logs   *bytes.Buffer
+	api    *api
+	sender *fakeSender
 }
 
 func newEnv(t *testing.T) *env {
@@ -56,8 +59,22 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, d: dbtest.NewDB(t), logs: &bytes.Buffer{},
 		clock: &clock{t: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)}}
 	logger := slog.New(slog.NewJSONHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	e.engine = newTestEngineWith(e.d.App, e.clock, logger, auth.Cookies{Secure: true, TTL: domain.SessionTTL})
+	e.sender = &fakeSender{codes: map[kernel.Phone][]string{}}
+	e.build(logger, testHasher(), e.sender)
 	return e
+}
+
+// build assembles the API and waits for its background work when the test ends.
+func (e *env) build(logger *slog.Logger, hasher app.PasswordHasher, sender app.OTPSender) {
+	e.t.Helper()
+	a, err := newAPI(context.Background(), e.d.App, logger, deps{
+		clock: e.clock, hasher: hasher, sender: sender, cookies: auth.Cookies{Secure: true, TTL: domain.SessionTTL},
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.api, e.engine = a, httpserver.NewEngine(logger, a.routes)
+	e.t.Cleanup(a.identity.Wait)
 }
 
 type response struct {
@@ -67,13 +84,18 @@ type response struct {
 
 func (e *env) do(method, path, token string, body any) response {
 	e.t.Helper()
+	return e.doCtx(context.Background(), method, path, token, body)
+}
+
+func (e *env) doCtx(ctx context.Context, method, path, token string, body any) response {
+	e.t.Helper()
 	var buf bytes.Buffer
 	if body != nil {
 		if err := json.NewEncoder(&buf).Encode(body); err != nil {
 			e.t.Fatal(err)
 		}
 	}
-	req := httptest.NewRequest(method, "/api/v1"+path, &buf)
+	req := httptest.NewRequest(method, "/api/v1"+path, &buf).WithContext(ctx)
 	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Cookie", "__Host-session="+token)

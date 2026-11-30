@@ -49,6 +49,33 @@ func (h *Handler) Login(ctx context.Context, req httpapi.LoginRequestObject) (ht
 	}, nil
 }
 
+// GetAuthConfig tells the login page what it may offer.
+func (h *Handler) GetAuthConfig(context.Context, httpapi.GetAuthConfigRequestObject) (httpapi.GetAuthConfigResponseObject, error) {
+	return httpapi.GetAuthConfig200JSONResponse{PasswordResetEnabled: h.svc.PasswordResetEnabled()}, nil
+}
+
+// RequestPasswordReset implements UC-02.
+func (h *Handler) RequestPasswordReset(ctx context.Context, req httpapi.RequestPasswordResetRequestObject) (httpapi.RequestPasswordResetResponseObject, error) {
+	if err := h.svc.RequestPasswordReset(ctx, req.Body.Phone); err != nil {
+		return nil, err
+	}
+	return httpapi.RequestPasswordReset202Response{}, nil
+}
+
+// ConfirmPasswordReset implements UC-02.
+func (h *Handler) ConfirmPasswordReset(ctx context.Context, req httpapi.ConfirmPasswordResetRequestObject) (httpapi.ConfirmPasswordResetResponseObject, error) {
+	res, err := h.svc.ResetPassword(ctx, app.ResetPasswordCommand{
+		Phone: req.Body.Phone, Code: req.Body.Code, NewPassword: req.Body.NewPassword,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return httpapi.ConfirmPasswordReset200JSONResponse{
+		Body:    toUser(res.User),
+		Headers: httpapi.ConfirmPasswordReset200ResponseHeaders{SetCookie: h.cookies.Session(res.Token).String()},
+	}, nil
+}
+
 // Logout implements UC-02.
 func (h *Handler) Logout(ctx context.Context, _ httpapi.LogoutRequestObject) (httpapi.LogoutResponseObject, error) {
 	p, ok := auth.PrincipalFrom(ctx)

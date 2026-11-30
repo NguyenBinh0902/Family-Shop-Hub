@@ -8,9 +8,6 @@ import (
 	"testing"
 
 	"familyshop-hub/internal/identity/adapter/argon2"
-	"familyshop-hub/internal/identity/domain"
-	"familyshop-hub/internal/platform/auth"
-	"familyshop-hub/internal/platform/httpserver"
 )
 
 // spyHasher runs a hook in the middle of a login, while the password is being
@@ -41,14 +38,7 @@ func newSpyEnv(t *testing.T) (*env, *spyHasher) {
 	t.Helper()
 	e := newEnv(t)
 	spy := &spyHasher{Hasher: testHasher()}
-	logger := slog.New(slog.DiscardHandler)
-	a, err := newAPI(context.Background(), e.d.App, logger, deps{
-		clock: e.clock, hasher: spy, cookies: auth.Cookies{Secure: true, TTL: domain.SessionTTL},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.engine = httpserver.NewEngine(logger, a.routes)
+	e.build(slog.New(slog.DiscardHandler), spy, e.sender)
 	return e, spy
 }
 

@@ -35,6 +35,19 @@ func HashToken(token string) (hash TokenHash, ok bool) {
 	return sha256.Sum256([]byte(token)), true
 }
 
+// IsOTPCode reports whether code has the form NewOTPCode produces.
+func IsOTPCode(code string) bool {
+	if len(code) != 6 {
+		return false
+	}
+	for _, c := range []byte(code) {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // NewOTPCode returns a uniformly random 6-digit code. It must be stored with
 // a slow hash: a million possibilities are quickly tried against a fast one.
 func NewOTPCode(random io.Reader) (string, error) {

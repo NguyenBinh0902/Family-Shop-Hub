@@ -70,3 +70,14 @@ func TestNewOTPCode(t *testing.T) {
 		t.Error("no error without randomness")
 	}
 }
+
+func TestIsOTPCode(t *testing.T) {
+	for code, want := range map[string]bool{
+		"000000": true, "999999": true, "123456": true,
+		"": false, "12345": false, "1234567": false, "12345a": false, "12345/": false, "12345:": false, " 12345": false, "１２": false,
+	} {
+		if got := IsOTPCode(code); got != want {
+			t.Errorf("IsOTPCode(%q) = %v", code, got)
+		}
+	}
+}

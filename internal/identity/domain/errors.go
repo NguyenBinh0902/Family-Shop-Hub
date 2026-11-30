@@ -17,6 +17,9 @@ var (
 	ErrTooManyOTPRequests = &kernel.Error{Code: "OTP_LIMIT", Kind: kernel.ErrorKindTooManyRequests,
 		Message: "Bạn đã yêu cầu mã quá nhiều lần. Vui lòng thử lại sau 1 giờ."}
 
+	ErrPasswordResetUnavailable = &kernel.Error{Code: "PASSWORD_RESET_UNAVAILABLE", Kind: kernel.ErrorKindUnavailable,
+		Message: "Chức năng quên mật khẩu chưa sẵn sàng."}
+
 	ErrMemberLimit = &kernel.Error{Code: "BR-27", Kind: kernel.ErrorKindConflict,
 		Message: "Hộ đã đủ số thành viên tối đa."}
 	ErrLastOwner = &kernel.Error{Code: "BR-36", Kind: kernel.ErrorKindConflict,

@@ -85,7 +85,7 @@ func TestCheckNewPassword(t *testing.T) {
 
 func TestErrors_AreDistinctAndComplete(t *testing.T) {
 	all := []*kernel.Error{
-		ErrInvalidCredentials, ErrLoginLocked, ErrPhoneTaken, ErrOTPInvalid, ErrTooManyOTPRequests, ErrMemberLimit,
+		ErrInvalidCredentials, ErrLoginLocked, ErrPhoneTaken, ErrOTPInvalid, ErrTooManyOTPRequests, ErrPasswordResetUnavailable, ErrMemberLimit,
 		ErrLastOwner, ErrHouseholdSuspended, ErrAlreadyMember, ErrHasRoleAtStore, ErrMembershipRevoked,
 		ErrInvitationExpired, ErrInvitationUsed, ErrInvitationRevoked,
 	}

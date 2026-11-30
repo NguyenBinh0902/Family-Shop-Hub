@@ -22,6 +22,7 @@ import (
 
 	"familyshop-hub/internal/identity/adapter/argon2"
 	identityhttp "familyshop-hub/internal/identity/adapter/http"
+	"familyshop-hub/internal/identity/adapter/otplog"
 	identitypg "familyshop-hub/internal/identity/adapter/postgres"
 	"familyshop-hub/internal/identity/app"
 	"familyshop-hub/internal/identity/domain"
@@ -70,10 +71,12 @@ func run(ctx context.Context, lookup config.LookupFunc, logOut io.Writer) error 
 		clock:   kernel.SystemClock{},
 		hasher:  argon2.New(argon2.DefaultParams, min(runtime.NumCPU(), maxHashes)),
 		cookies: auth.Cookies{Secure: cfg.CookieSecure, TTL: domain.SessionTTL},
+		sender:  newOTPSender(cfg, logger),
 	})
 	if err != nil {
 		return err
 	}
+	defer api.identity.Wait()
 
 	srv := httpserver.New(httpserver.Options{
 		Addr:     cfg.HTTPAddr,
@@ -91,6 +94,19 @@ var publicRoutes = []string{
 	"GET " + httpapi.BaseURL + "/healthz",
 	"POST " + httpapi.BaseURL + "/auth/register",
 	"POST " + httpapi.BaseURL + "/auth/login",
+	"GET " + httpapi.BaseURL + "/auth/config",
+	"POST " + httpapi.BaseURL + "/auth/password-reset/request",
+	"POST " + httpapi.BaseURL + "/auth/password-reset/confirm",
+}
+
+// newOTPSender returns nil outside development: no SMS provider has been
+// chosen yet (open-questions.md), and writing codes to a production log would
+// let anyone reading it take over accounts (UC-02).
+func newOTPSender(cfg config.API, logger *slog.Logger) app.OTPSender {
+	if !cfg.IsDevelopment() {
+		return nil
+	}
+	return otplog.New(logger)
 }
 
 // deps are the parts of the API that tests replace.
@@ -98,11 +114,13 @@ type deps struct {
 	clock   kernel.Clock
 	hasher  app.PasswordHasher
 	cookies auth.Cookies
+	sender  app.OTPSender // nil disables password reset
 }
 
 // api is the assembled application.
 type api struct {
 	handlers server
+	identity *app.Service
 	authn    gin.HandlerFunc
 	tenant   gin.HandlerFunc
 	logger   *slog.Logger
@@ -116,6 +134,8 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 		Hasher: d.hasher,
 		Clock:  d.clock,
 		Random: rand.Reader,
+		Sender: d.sender,
+		Logger: logger,
 	})
 	if err != nil {
 		return nil, err
@@ -125,9 +145,10 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 			healthHandler:   health.NewPostgresHandler(pool, logger),
 			identityHandler: identityhttp.NewHandler(identity, d.cookies),
 		},
-		authn:  auth.Middleware(identity, d.cookies, publicRoutes, logger),
-		tenant: tenant.Middleware(identity, logger),
-		logger: logger,
+		identity: identity,
+		authn:    auth.Middleware(identity, d.cookies, publicRoutes, logger),
+		tenant:   tenant.Middleware(identity, logger),
+		logger:   logger,
 	}, nil
 }
 

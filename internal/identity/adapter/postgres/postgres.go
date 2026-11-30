@@ -25,6 +25,7 @@ func NewRepos(tx pgx.Tx, clock kernel.Clock) app.Repos {
 		Users:         users{q},
 		Sessions:      sessions{q},
 		LoginAttempts: loginAttempts{q},
+		OTPs:          otps{q},
 		Households:    households{q},
 		Memberships:   memberships{q},
 		Audit:         audit.NewWriter(tx, clock),
@@ -96,6 +97,14 @@ func (r users) ByID(ctx context.Context, id uuid.UUID) (domain.User, error) {
 	return toUser(row)
 }
 
+func (r users) SetPassword(ctx context.Context, id uuid.UUID, hash string) error {
+	n, err := r.q.UpdatePassword(ctx, sqlcgen.UpdatePasswordParams{ID: id, PasswordHash: hash})
+	if err == nil && n != 1 {
+		err = pgx.ErrNoRows
+	}
+	return wrap("set password", err)
+}
+
 func toUser(row sqlcgen.User) (domain.User, error) {
 	status, err := statusOf(userStatus, row.Status)
 	return domain.RestoreUser(domain.UserState{
@@ -127,6 +136,37 @@ func (r sessions) Touch(ctx context.Context, s domain.Session) error {
 
 func (r sessions) Revoke(ctx context.Context, hash domain.TokenHash, now time.Time) error {
 	return wrap("revoke session", r.q.RevokeSession(ctx, sqlcgen.RevokeSessionParams{Now: now, TokenHash: hash[:]}))
+}
+
+func (r sessions) RevokeAll(ctx context.Context, userID uuid.UUID, now time.Time) error {
+	return wrap("revoke all sessions", r.q.RevokeAllSessions(ctx, sqlcgen.RevokeAllSessionsParams{Now: now, UserID: userID}))
+}
+
+type otps struct{ q *sqlcgen.Queries }
+
+func (r otps) Create(ctx context.Context, o domain.OTP) error {
+	s := o.State()
+	return wrap("create otp", r.q.CreateOTP(ctx, sqlcgen.CreateOTPParams{
+		ID: s.ID, Phone: s.Phone.String(), CodeHash: s.CodeHash, CreatedAt: s.CreatedAt, ExpiresAt: s.ExpiresAt,
+	}))
+}
+
+func (r otps) Latest(ctx context.Context, phone kernel.Phone) (domain.OTP, error) {
+	row, err := r.q.LatestOTPForUpdate(ctx, phone.String())
+	return domain.RestoreOTP(domain.OTPState{
+		ID: row.ID, Phone: kernel.Phone(row.Phone), CodeHash: row.CodeHash, CreatedAt: row.CreatedAt,
+		ExpiresAt: row.ExpiresAt, Attempts: int(row.Attempts), UsedAt: row.UsedAt,
+	}), wrap("get latest otp", err)
+}
+
+func (r otps) CountSince(ctx context.Context, phone kernel.Phone, since time.Time) (int, error) {
+	n, err := r.q.CountOTPsSince(ctx, sqlcgen.CountOTPsSinceParams{Phone: phone.String(), Since: since})
+	return int(n), wrap("count otps", err)
+}
+
+func (r otps) Save(ctx context.Context, o domain.OTP) error {
+	s := o.State()
+	return wrap("save otp", r.q.SaveOTP(ctx, sqlcgen.SaveOTPParams{ID: s.ID, Attempts: int32(s.Attempts), UsedAt: s.UsedAt}))
 }
 
 type loginAttempts struct{ q *sqlcgen.Queries }

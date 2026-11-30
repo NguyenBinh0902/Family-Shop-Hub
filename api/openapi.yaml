@@ -80,6 +80,52 @@ paths:
           headers:
             Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
         default: { $ref: "#/components/responses/Error" }
+  /auth/config:
+    get:
+      operationId: getAuthConfig
+      tags: [identity]
+      summary: Các chức năng đăng nhập đang bật
+      responses:
+        "200":
+          description: Cấu hình
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthConfig" }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/password-reset/request:
+    post:
+      operationId: requestPasswordReset
+      tags: [identity]
+      summary: Yêu cầu mã đặt lại mật khẩu (UC-02)
+      description: Trả lời như nhau dù số điện thoại có tài khoản hay không.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordResetRequest" }
+      responses:
+        "202":
+          description: Nếu số này có tài khoản, mã sẽ được gửi
+        default: { $ref: "#/components/responses/Error" }
+  /auth/password-reset/confirm:
+    post:
+      operationId: confirmPasswordReset
+      tags: [identity]
+      summary: Đặt mật khẩu mới bằng mã, thu hồi mọi phiên và đăng nhập lại (UC-02)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordResetConfirm" }
+      responses:
+        "200":
+          description: Đã đổi mật khẩu và đăng nhập
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Error" }
   /me:
     get:
       operationId: getMe
@@ -125,6 +171,23 @@ components:
       properties:
         phone: { type: string }
         password: { type: string, format: password }
+    AuthConfig:
+      type: object
+      required: [passwordResetEnabled]
+      properties:
+        passwordResetEnabled: { type: boolean }
+    PasswordResetRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone: { type: string }
+    PasswordResetConfirm:
+      type: object
+      required: [phone, code, newPassword]
+      properties:
+        phone: { type: string }
+        code: { type: string, format: password, description: Mã 6 chữ số. }
+        newPassword: { type: string, format: password }
     User:
       type: object
       required: [id, phone, displayName]

@@ -21,6 +21,7 @@ type Repos struct {
 	Users         UserRepository
 	Sessions      SessionRepository
 	LoginAttempts LoginAttemptRepository
+	OTPs          OTPRepository
 	Households    HouseholdRepository
 	Memberships   MembershipRepository
 	Audit         AuditLogger
@@ -39,6 +40,7 @@ type UserRepository interface {
 	Create(ctx context.Context, u domain.User) error
 	ByPhone(ctx context.Context, phone kernel.Phone) (domain.User, error)
 	ByID(ctx context.Context, id uuid.UUID) (domain.User, error)
+	SetPassword(ctx context.Context, id uuid.UUID, hash string) error
 }
 
 // SessionRepository stores sessions by token hash.
@@ -49,6 +51,7 @@ type SessionRepository interface {
 	Active(ctx context.Context, hash domain.TokenHash, now time.Time) (domain.Session, error)
 	Touch(ctx context.Context, s domain.Session) error
 	Revoke(ctx context.Context, hash domain.TokenHash, now time.Time) error
+	RevokeAll(ctx context.Context, userID uuid.UUID, now time.Time) error
 }
 
 // LoginAttemptRepository stores login guards. Lock holds the row until the
@@ -56,6 +59,20 @@ type SessionRepository interface {
 type LoginAttemptRepository interface {
 	Lock(ctx context.Context, phone kernel.Phone) (domain.LoginGuard, error)
 	Save(ctx context.Context, phone kernel.Phone, g domain.LoginGuard) error
+}
+
+// OTPRepository stores password reset codes.
+type OTPRepository interface {
+	Create(ctx context.Context, o domain.OTP) error
+	// Latest returns the newest code of the number and locks it.
+	Latest(ctx context.Context, phone kernel.Phone) (domain.OTP, error)
+	CountSince(ctx context.Context, phone kernel.Phone, since time.Time) (int, error)
+	Save(ctx context.Context, o domain.OTP) error
+}
+
+// OTPSender delivers a password reset code to its owner.
+type OTPSender interface {
+	Send(ctx context.Context, phone kernel.Phone, code string) error
 }
 
 // HouseholdRepository stores households.
