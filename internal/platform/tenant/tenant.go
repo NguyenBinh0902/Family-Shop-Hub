@@ -8,42 +8,21 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+
+	"familyshop-hub/internal/kernel"
 )
 
-// Role is a member's role (roles-permissions.md). The zero value is invalid.
-type Role int
+// Role is kernel.Role. The alias keeps tenant.Scope self-contained for callers;
+// the type itself is in kernel because domain code may not import platform.
+type Role = kernel.Role
 
 // Roles.
 const (
-	RoleUnknown Role = iota
-	RoleOwner        // Chủ hộ: household level, every store
-	RoleManager      // Quản lý: one store
-	RoleStaff        // Nhân viên: one store
+	RoleUnknown = kernel.RoleUnknown
+	RoleOwner   = kernel.RoleOwner
+	RoleManager = kernel.RoleManager
+	RoleStaff   = kernel.RoleStaff
 )
-
-var roleNames = map[Role]string{
-	RoleOwner:   "OWNER",
-	RoleManager: "MANAGER",
-	RoleStaff:   "STAFF",
-}
-
-// String returns the code used in the database and API ("OWNER").
-func (r Role) String() string {
-	if s, ok := roleNames[r]; ok {
-		return s
-	}
-	return "UNKNOWN"
-}
-
-// ParseRole converts a role code back to a Role; ok is false if s is unknown.
-func ParseRole(s string) (r Role, ok bool) {
-	for role, name := range roleNames {
-		if name == s {
-			return role, true
-		}
-	}
-	return RoleUnknown, false
-}
 
 // Scope is the tenant context of a request. Use cases take it as an explicit
 // parameter rather than reading it from context.Context, so every function
