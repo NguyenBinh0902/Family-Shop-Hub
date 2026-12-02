@@ -22,11 +22,11 @@ func NewHandler(svc *app.Service, cookies auth.Cookies) *Handler {
 	return &Handler{svc: svc, cookies: cookies}
 }
 
-// Register implements UC-01.
+// Register implements UC-01, and UC-03 for people without an account.
 func (h *Handler) Register(ctx context.Context, req httpapi.RegisterRequestObject) (httpapi.RegisterResponseObject, error) {
 	res, err := h.svc.Register(ctx, app.RegisterCommand{
-		Phone: req.Body.Phone, DisplayName: req.Body.DisplayName,
-		Password: req.Body.Password, HouseholdName: req.Body.HouseholdName,
+		Phone: req.Body.Phone, DisplayName: req.Body.DisplayName, Password: req.Body.Password,
+		HouseholdName: req.Body.HouseholdName, InvitationCode: req.Body.InvitationCode,
 	})
 	if err != nil {
 		return nil, err

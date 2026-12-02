@@ -24,12 +24,14 @@ type Repos struct {
 	OTPs          OTPRepository
 	Households    HouseholdRepository
 	Memberships   MembershipRepository
+	Invitations   InvitationRepository
 	Audit         AuditLogger
 }
 
 // TxRunner opens transactions. *db.TxRunner[Repos] implements it.
 type TxRunner interface {
 	InTx(ctx context.Context, householdID uuid.UUID, fn func(context.Context, Repos) error) error
+	InReadTx(ctx context.Context, householdID uuid.UUID, fn func(context.Context, Repos) error) error
 	InSystemTx(ctx context.Context, fn func(context.Context, Repos) error) error
 	InUserTx(ctx context.Context, userID uuid.UUID, fn func(context.Context, Repos) error) error
 }
@@ -78,6 +80,10 @@ type OTPSender interface {
 // HouseholdRepository stores households.
 type HouseholdRepository interface {
 	Create(ctx context.Context, h domain.Household) error
+	Get(ctx context.Context, id uuid.UUID) (domain.Household, error)
+	// Lock serializes changes to the household's members until the
+	// transaction ends, so that counting them is safe (BR-27, BR-36).
+	Lock(ctx context.Context, id uuid.UUID) (domain.Household, error)
 }
 
 // OwnMembership is a membership as seen by the member.
@@ -92,8 +98,50 @@ type OwnMembership struct {
 // MembershipRepository stores memberships.
 type MembershipRepository interface {
 	Create(ctx context.Context, m domain.Membership) error
+	// GetForUpdate returns a membership of the household, locked.
+	GetForUpdate(ctx context.Context, householdID, id uuid.UUID) (domain.Membership, error)
+	// OfUser returns the user's active memberships in the household.
+	OfUser(ctx context.Context, householdID, userID uuid.UUID) ([]domain.Membership, error)
+	// Members returns the active members with their roles.
+	Members(ctx context.Context, householdID uuid.UUID) ([]Member, error)
+	Revoke(ctx context.Context, m domain.Membership) error
+	CountOwners(ctx context.Context, householdID uuid.UUID) (int, error)
+	// CountMembers counts distinct users with an active membership (BR-27).
+	CountMembers(ctx context.Context, householdID uuid.UUID) (int, error)
 	// ListOwn returns the user's active memberships, grouped by household.
 	ListOwn(ctx context.Context, userID uuid.UUID) ([]OwnMembership, error)
+}
+
+// Member is a person and their active roles in a household.
+type Member struct {
+	UserID      uuid.UUID
+	DisplayName string
+	Phone       kernel.Phone
+	Roles       []domain.MembershipState
+}
+
+// InvitationRepository stores invitations.
+type InvitationRepository interface {
+	Create(ctx context.Context, i domain.Invitation) error
+	// HouseholdOf finds the household of a code before the household is
+	// known; ErrNotFound if no invitation has it.
+	HouseholdOf(ctx context.Context, hash domain.TokenHash) (uuid.UUID, error)
+	ByCodeForUpdate(ctx context.Context, householdID uuid.UUID, hash domain.TokenHash) (domain.Invitation, error)
+	ByIDForUpdate(ctx context.Context, householdID, id uuid.UUID) (domain.Invitation, error)
+	Pending(ctx context.Context, householdID uuid.UUID, now time.Time) ([]domain.Invitation, error)
+	Save(ctx context.Context, i domain.Invitation) error
+}
+
+// Store is what identity needs to know about a store.
+type Store struct {
+	Name   string
+	Closed bool
+}
+
+// StoreDirectory looks up stores of a household; ErrNotFound if there is none
+// with that id. Setup implements it from M2.
+type StoreDirectory interface {
+	Store(ctx context.Context, householdID, storeID uuid.UUID) (Store, error)
 }
 
 // AuditLogger records sensitive actions (BR-26). *audit.Writer implements it.

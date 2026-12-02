@@ -34,6 +34,15 @@ var (
 	ErrMembershipRevoked = &kernel.Error{Code: "MEMBERSHIP_REVOKED", Kind: kernel.ErrorKindConflict,
 		Message: "Vai trò này đã được thu hồi."}
 
+	ErrInvitationNotFound = &kernel.Error{Code: "INVITATION_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
+		Message: "Link mời không hợp lệ."}
+	ErrMemberNotFound = &kernel.Error{Code: "MEMBER_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
+		Message: "Không tìm thấy thành viên này trong hộ."}
+	ErrStoreNotFound = (&kernel.Error{Code: "STORE_NOT_FOUND", Kind: kernel.ErrorKindInvalid,
+		Message: "Cửa hàng không tồn tại."}).WithFields(kernel.FieldError{Field: "storeId", Message: "Cửa hàng không tồn tại"})
+	ErrStoreClosed = &kernel.Error{Code: "STORE_CLOSED", Kind: kernel.ErrorKindConflict,
+		Message: "Cửa hàng đã đóng, không thêm người vào được."}
+
 	ErrInvitationExpired = &kernel.Error{Code: "INVITATION_EXPIRED", Kind: kernel.ErrorKindConflict,
 		Message: "Link mời đã hết hạn. Bạn hãy xin link mới."}
 	ErrInvitationUsed = &kernel.Error{Code: "INVITATION_USED", Kind: kernel.ErrorKindConflict,

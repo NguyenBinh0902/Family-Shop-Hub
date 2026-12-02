@@ -28,6 +28,7 @@ func NewRepos(tx pgx.Tx, clock kernel.Clock) app.Repos {
 		OTPs:          otps{q},
 		Households:    households{q},
 		Memberships:   memberships{q},
+		Invitations:   invitations{q},
 		Audit:         audit.NewWriter(tx, clock),
 	}
 }
@@ -200,6 +201,30 @@ func (r households) Create(ctx context.Context, h domain.Household) error {
 	}))
 }
 
+func (r households) Get(ctx context.Context, id uuid.UUID) (domain.Household, error) {
+	row, err := r.q.GetHousehold(ctx, id)
+	if err != nil {
+		return domain.Household{}, wrap("get household", err)
+	}
+	return toHousehold(row)
+}
+
+func (r households) Lock(ctx context.Context, id uuid.UUID) (domain.Household, error) {
+	row, err := r.q.LockHousehold(ctx, id)
+	if err != nil {
+		return domain.Household{}, wrap("lock household", err)
+	}
+	return toHousehold(row)
+}
+
+func toHousehold(row sqlcgen.Household) (domain.Household, error) {
+	status, err := statusOf(householdStatus, row.Status)
+	return domain.RestoreHousehold(domain.HouseholdState{
+		ID: row.ID, Name: row.Name, PlanCode: row.PlanCode, MaxStores: int(row.MaxStores),
+		MaxMembers: int(row.MaxMembers), Status: status, CreatedAt: row.CreatedAt,
+	}), err
+}
+
 type memberships struct{ q *sqlcgen.Queries }
 
 func (r memberships) Create(ctx context.Context, m domain.Membership) error {
@@ -208,6 +233,186 @@ func (r memberships) Create(ctx context.Context, m domain.Membership) error {
 		ID: s.ID, HouseholdID: s.HouseholdID, UserID: s.UserID, StoreID: nullable(s.Assignment.StoreID()),
 		Role: s.Assignment.Role().String(), Status: membershipStatus[s.Status], CreatedAt: s.CreatedAt,
 	}))
+}
+
+func (r memberships) GetForUpdate(ctx context.Context, householdID, id uuid.UUID) (domain.Membership, error) {
+	row, err := r.q.GetMembershipForUpdate(ctx, sqlcgen.GetMembershipForUpdateParams{HouseholdID: householdID, ID: id})
+	if err != nil {
+		return domain.Membership{}, wrap("get membership", err)
+	}
+	return toMembership(row)
+}
+
+func (r memberships) OfUser(ctx context.Context, householdID, userID uuid.UUID) ([]domain.Membership, error) {
+	rows, err := r.q.ListMembershipsOfUser(ctx, sqlcgen.ListMembershipsOfUserParams{HouseholdID: householdID, UserID: userID})
+	if err != nil {
+		return nil, wrap("list memberships of user", err)
+	}
+	out := make([]domain.Membership, 0, len(rows))
+	for _, row := range rows {
+		m, err := toMembership(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+func (r memberships) Members(ctx context.Context, householdID uuid.UUID) ([]app.Member, error) {
+	rows, err := r.q.ListMembers(ctx, householdID)
+	if err != nil {
+		return nil, wrap("list members", err)
+	}
+	var out []app.Member
+	for _, row := range rows {
+		a, err := toAssignment(row.Role, row.StoreID)
+		if err != nil {
+			return nil, err
+		}
+		// Rows come ordered by user.
+		if n := len(out); n == 0 || out[n-1].UserID != row.UserID {
+			out = append(out, app.Member{UserID: row.UserID, DisplayName: row.DisplayName, Phone: kernel.Phone(row.Phone)})
+		}
+		last := &out[len(out)-1]
+		last.Roles = append(last.Roles, domain.MembershipState{
+			ID: row.ID, HouseholdID: householdID, UserID: row.UserID, Assignment: a,
+			Status: domain.MembershipStatusActive, CreatedAt: row.CreatedAt,
+		})
+	}
+	return out, nil
+}
+
+func (r memberships) Revoke(ctx context.Context, m domain.Membership) error {
+	s := m.State()
+	if s.RevokedAt == nil {
+		return fmt.Errorf("revoke membership %s: not revoked in the domain", s.ID)
+	}
+	n, err := r.q.RevokeMembership(ctx, sqlcgen.RevokeMembershipParams{
+		HouseholdID: s.HouseholdID, ID: s.ID, RevokedAt: s.RevokedAt, RevokedBy: &s.RevokedBy,
+	})
+	if err == nil && n != 1 {
+		err = pgx.ErrNoRows
+	}
+	return wrap("revoke membership", err)
+}
+
+func (r memberships) CountOwners(ctx context.Context, householdID uuid.UUID) (int, error) {
+	n, err := r.q.CountActiveOwners(ctx, householdID)
+	return int(n), wrap("count owners", err)
+}
+
+func (r memberships) CountMembers(ctx context.Context, householdID uuid.UUID) (int, error) {
+	n, err := r.q.CountActiveMembers(ctx, householdID)
+	return int(n), wrap("count members", err)
+}
+
+func toMembership(row sqlcgen.Membership) (domain.Membership, error) {
+	a, err := toAssignment(row.Role, row.StoreID)
+	if err != nil {
+		return domain.Membership{}, err
+	}
+	status, err := statusOf(membershipStatus, row.Status)
+	if err != nil {
+		return domain.Membership{}, err
+	}
+	s := domain.MembershipState{
+		ID: row.ID, HouseholdID: row.HouseholdID, UserID: row.UserID, Assignment: a,
+		Status: status, CreatedAt: row.CreatedAt, RevokedAt: row.RevokedAt,
+	}
+	if row.RevokedBy != nil {
+		s.RevokedBy = *row.RevokedBy
+	}
+	return domain.RestoreMembership(s), nil
+}
+
+var invitationStatus = map[domain.InvitationStatus]string{
+	domain.InvitationStatusPending: "PENDING", domain.InvitationStatusAccepted: "ACCEPTED", domain.InvitationStatusRevoked: "REVOKED",
+}
+
+type invitations struct{ q *sqlcgen.Queries }
+
+func (r invitations) Create(ctx context.Context, i domain.Invitation) error {
+	s := i.State()
+	return wrap("create invitation", r.q.CreateInvitation(ctx, sqlcgen.CreateInvitationParams{
+		ID: s.ID, HouseholdID: s.HouseholdID, StoreID: nullable(s.Assignment.StoreID()), Role: s.Assignment.Role().String(),
+		CodeHash: s.CodeHash[:], Status: invitationStatus[s.Status], CreatedBy: s.CreatedBy,
+		CreatedAt: s.CreatedAt, ExpiresAt: s.ExpiresAt,
+	}))
+}
+
+func (r invitations) HouseholdOf(ctx context.Context, hash domain.TokenHash) (uuid.UUID, error) {
+	id, err := r.q.FindInvitationHousehold(ctx, hash[:])
+	if err != nil {
+		return uuid.Nil, wrap("find invitation household", err)
+	}
+	return *id, nil
+}
+
+func (r invitations) ByCodeForUpdate(ctx context.Context, householdID uuid.UUID, hash domain.TokenHash) (domain.Invitation, error) {
+	row, err := r.q.GetInvitationByCodeForUpdate(ctx, sqlcgen.GetInvitationByCodeForUpdateParams{HouseholdID: householdID, CodeHash: hash[:]})
+	if err != nil {
+		return domain.Invitation{}, wrap("get invitation by code", err)
+	}
+	return toInvitation(row)
+}
+
+func (r invitations) ByIDForUpdate(ctx context.Context, householdID, id uuid.UUID) (domain.Invitation, error) {
+	row, err := r.q.GetInvitationForUpdate(ctx, sqlcgen.GetInvitationForUpdateParams{HouseholdID: householdID, ID: id})
+	if err != nil {
+		return domain.Invitation{}, wrap("get invitation", err)
+	}
+	return toInvitation(row)
+}
+
+func (r invitations) Pending(ctx context.Context, householdID uuid.UUID, now time.Time) ([]domain.Invitation, error) {
+	rows, err := r.q.ListPendingInvitations(ctx, sqlcgen.ListPendingInvitationsParams{HouseholdID: householdID, Now: now})
+	if err != nil {
+		return nil, wrap("list pending invitations", err)
+	}
+	out := make([]domain.Invitation, 0, len(rows))
+	for _, row := range rows {
+		i, err := toInvitation(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, i)
+	}
+	return out, nil
+}
+
+func (r invitations) Save(ctx context.Context, i domain.Invitation) error {
+	s := i.State()
+	n, err := r.q.SaveInvitation(ctx, sqlcgen.SaveInvitationParams{
+		HouseholdID: s.HouseholdID, ID: s.ID, Status: invitationStatus[s.Status], AcceptedBy: nullable(s.AcceptedBy),
+	})
+	if err == nil && n != 1 {
+		err = pgx.ErrNoRows
+	}
+	return wrap("save invitation", err)
+}
+
+func toInvitation(row sqlcgen.Invitation) (domain.Invitation, error) {
+	a, err := toAssignment(row.Role, row.StoreID)
+	if err != nil {
+		return domain.Invitation{}, err
+	}
+	status, err := statusOf(invitationStatus, row.Status)
+	if err != nil {
+		return domain.Invitation{}, err
+	}
+	if len(row.CodeHash) != len(domain.TokenHash{}) {
+		return domain.Invitation{}, fmt.Errorf("invitation %s: bad code hash", row.ID)
+	}
+	s := domain.InvitationState{
+		ID: row.ID, HouseholdID: row.HouseholdID, Assignment: a, Status: status,
+		CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt,
+	}
+	copy(s.CodeHash[:], row.CodeHash)
+	if row.AcceptedBy != nil {
+		s.AcceptedBy = *row.AcceptedBy
+	}
+	return domain.RestoreInvitation(s), nil
 }
 
 func (r memberships) ListOwn(ctx context.Context, userID uuid.UUID) ([]app.OwnMembership, error) {

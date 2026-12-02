@@ -17,6 +17,7 @@ type Service struct {
 	clock  kernel.Clock
 	random io.Reader
 	sender OTPSender
+	stores StoreDirectory
 	logger *slog.Logger
 	// background tracks codes being sent, see RequestPasswordReset.
 	background sync.WaitGroup
@@ -35,6 +36,7 @@ type Deps struct {
 	// then unavailable.
 	Sender OTPSender
 	Logger *slog.Logger
+	Stores StoreDirectory
 }
 
 // NewService returns a Service.
@@ -45,7 +47,7 @@ func NewService(ctx context.Context, d Deps) (*Service, error) {
 	}
 	return &Service{
 		tx: d.Tx, hasher: d.Hasher, clock: d.Clock, random: d.Random,
-		sender: d.Sender, logger: d.Logger, dummyHash: dummy,
+		sender: d.Sender, logger: d.Logger, stores: d.Stores, dummyHash: dummy,
 	}, nil
 }
 

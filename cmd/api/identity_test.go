@@ -52,6 +52,7 @@ type env struct {
 	logs   *bytes.Buffer
 	api    *api
 	sender *fakeSender
+	stores *fakeStores
 }
 
 func newEnv(t *testing.T) *env {
@@ -60,6 +61,7 @@ func newEnv(t *testing.T) *env {
 		clock: &clock{t: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)}}
 	logger := slog.New(slog.NewJSONHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	e.sender = &fakeSender{codes: map[kernel.Phone][]string{}}
+	e.stores = &fakeStores{}
 	e.build(logger, testHasher(), e.sender)
 	return e
 }
@@ -68,7 +70,7 @@ func newEnv(t *testing.T) *env {
 func (e *env) build(logger *slog.Logger, hasher app.PasswordHasher, sender app.OTPSender) {
 	e.t.Helper()
 	a, err := newAPI(context.Background(), e.d.App, logger, deps{
-		clock: e.clock, hasher: hasher, sender: sender, cookies: auth.Cookies{Secure: true, TTL: domain.SessionTTL},
+		clock: e.clock, hasher: hasher, sender: sender, stores: storesOrNil(e.stores), cookies: auth.Cookies{Secure: true, TTL: domain.SessionTTL},
 	})
 	if err != nil {
 		e.t.Fatal(err)
@@ -108,7 +110,11 @@ func (e *env) doCtx(ctx context.Context, method, path, token string, body any) r
 func (r response) want(status int, code string) {
 	r.t.Helper()
 	var p problem.Problem
-	_ = json.Unmarshal(r.Body.Bytes(), &p)
+	// Only error bodies carry a rule code; a success body may have its own
+	// "code" field, such as an invitation code.
+	if r.Header().Get("Content-Type") == problem.ContentType {
+		_ = json.Unmarshal(r.Body.Bytes(), &p)
+	}
 	if r.Code != status || p.Code != code {
 		r.t.Fatalf("got %d %q, want %d %q; body %s", r.Code, p.Code, status, code, r.Body)
 	}
@@ -543,4 +549,12 @@ func TestTenantScope_BR02(t *testing.T) {
 	if r := e.do("GET", "/me", token, nil); r.Code != 200 || !strings.Contains(r.Body.String(), `"households":[]`) {
 		t.Errorf("me without households: %d %s", r.Code, r.Body)
 	}
+}
+
+// storesOrNil keeps a nil *fakeStores from becoming a non-nil interface.
+func storesOrNil(f *fakeStores) app.StoreDirectory {
+	if f == nil {
+		return nil
+	}
+	return f
 }

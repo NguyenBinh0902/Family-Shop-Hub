@@ -87,7 +87,8 @@ func TestErrors_AreDistinctAndComplete(t *testing.T) {
 	all := []*kernel.Error{
 		ErrInvalidCredentials, ErrLoginLocked, ErrPhoneTaken, ErrOTPInvalid, ErrTooManyOTPRequests, ErrPasswordResetUnavailable, ErrMemberLimit,
 		ErrLastOwner, ErrHouseholdSuspended, ErrAlreadyMember, ErrHasRoleAtStore, ErrMembershipRevoked,
-		ErrInvitationExpired, ErrInvitationUsed, ErrInvitationRevoked,
+		ErrInvitationExpired, ErrInvitationUsed, ErrInvitationRevoked, ErrInvitationNotFound, ErrMemberNotFound,
+		ErrStoreNotFound, ErrStoreClosed,
 	}
 	seen := map[string]bool{}
 	for _, e := range all {

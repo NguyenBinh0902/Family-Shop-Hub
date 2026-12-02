@@ -17,6 +17,7 @@ import (
 	"syscall"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -97,6 +98,7 @@ var publicRoutes = []string{
 	"GET " + httpapi.BaseURL + "/auth/config",
 	"POST " + httpapi.BaseURL + "/auth/password-reset/request",
 	"POST " + httpapi.BaseURL + "/auth/password-reset/confirm",
+	"POST " + httpapi.BaseURL + "/invitations/lookup",
 }
 
 // newOTPSender returns nil outside development: no SMS provider has been
@@ -109,12 +111,21 @@ func newOTPSender(cfg config.API, logger *slog.Logger) app.OTPSender {
 	return otplog.New(logger)
 }
 
+// noStores is the store directory until stores exist (M2): every store id is
+// unknown, so store roles cannot be granted yet.
+type noStores struct{}
+
+func (noStores) Store(context.Context, uuid.UUID, uuid.UUID) (app.Store, error) {
+	return app.Store{}, app.ErrNotFound
+}
+
 // deps are the parts of the API that tests replace.
 type deps struct {
 	clock   kernel.Clock
 	hasher  app.PasswordHasher
 	cookies auth.Cookies
 	sender  app.OTPSender // nil disables password reset
+	stores  app.StoreDirectory
 }
 
 // api is the assembled application.
@@ -127,6 +138,10 @@ type api struct {
 }
 
 func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps) (*api, error) {
+	stores := d.stores
+	if stores == nil {
+		stores = noStores{}
+	}
 	identity, err := app.NewService(ctx, app.Deps{
 		Tx: db.NewTxRunner(pool, func(tx pgx.Tx) app.Repos {
 			return identitypg.NewRepos(tx, d.clock)
@@ -136,6 +151,7 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 		Random: rand.Reader,
 		Sender: d.sender,
 		Logger: logger,
+		Stores: stores,
 	})
 	if err != nil {
 		return nil, err
