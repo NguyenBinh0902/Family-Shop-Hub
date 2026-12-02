@@ -12,7 +12,7 @@ GO_TOOL := go tool -modfile=tools/go.mod
 WITH_ENV := set -a && source ./.env && set +a &&
 
 .PHONY: help dev down dev-db dev-api dev-web test test-go test-web lint lint-go lint-web \
-	gen gen-check migrate-up migrate-down migrate-status migrate-new
+	gen gen-check e2e migrate-up migrate-down migrate-status migrate-new
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -52,6 +52,11 @@ test-go:
 
 test-web: web/node_modules
 	cd web && npm run typecheck
+
+# Needs the stack running (make dev). Locally, missing browser libraries can
+# be avoided with the official image; see web/CLAUDE.md.
+e2e: web/node_modules ## Run the Playwright tests against http://localhost:8080
+	cd web && npx playwright test
 
 lint: lint-go lint-web ## Run go vet, golangci-lint, ESLint and Prettier
 

@@ -27,4 +27,6 @@ Chủ repo làm backend, không chuyên frontend. Agent tự quyết chi tiết 
 
 Chạy qua `Makefile` ở gốc repo: `make dev-web` (Vite hot reload, cần `make dev-db` và `make dev-api`), `make lint-web`, `make test-web`, `make gen` (sinh lại `src/lib/api/schema.d.ts`). Trong `web/`: `npm run lint`, `npm run typecheck`, `npm run build`, `npm run format`.
 
+Test đầu cuối: `make e2e` (cần `make dev` đang chạy), mọi test chạy ở độ rộng 360 px. Nếu máy thiếu thư viện cho Chromium (WSL), chạy trong image chính thức: `docker run --rm --network familyshop_default -e E2E_BASE_URL=http://caddy:8080 -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v<phiên bản @playwright/test>-noble npx playwright test`.
+
 TypeScript pin ở 5.9 vì `openapi-typescript` và `typescript-eslint` chưa hỗ trợ TypeScript 7.
