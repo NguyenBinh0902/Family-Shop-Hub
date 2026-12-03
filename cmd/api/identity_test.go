@@ -524,12 +524,12 @@ func TestTenantScope_BR02(t *testing.T) {
 	e.do("GET", "/stores/"+kernel.NewID().String(), token, nil).want(http.StatusForbidden, "FORBIDDEN")
 
 	// In a second household, with two roles: the URL decides, the highest wins.
-	add := "INSERT INTO memberships (id, household_id, user_id, store_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, gen_random_uuid(), $3, now())"
-	e.exec(add, hB, user, "STAFF")
+	add := "INSERT INTO memberships (id, household_id, user_id, store_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, now())"
+	e.exec(add, hB, user, e.addStore(hB, "B1", false), "STAFF")
 	expect(hB, "STAFF")
-	e.exec(add, hB, user, "MANAGER")
+	e.exec(add, hB, user, e.addStore(hB, "B2", false), "MANAGER")
 	expect(hB, "MANAGER")
-	e.exec(add, hB, user, "STAFF") // a lower role listed later changes nothing
+	e.exec(add, hB, user, e.addStore(hB, "B3", false), "STAFF") // a lower role listed later changes nothing
 	expect(hB, "MANAGER")
 	expect(hA, "OWNER")
 

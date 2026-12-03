@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -23,18 +24,33 @@ var tenantTables = map[string]string{
 	"memberships": "household_id",
 	"invitations": "household_id",
 	"audit_logs":  "household_id",
+	// M2
+	"business_entities":    "household_id",
+	"entity_bank_accounts": "household_id",
+	"entity_wallets":       "household_id",
+	"stores":               "household_id",
+	"categories":           "household_id",
+}
+
+// deletable lists the tenant tables whose rows may be deleted, with the
+// statement that deletes as much as RLS allows. Everything else is history:
+// its status changes instead (BR-05, BR-15, NFR-07).
+var deletable = map[string]string{
+	// An entity still referenced by a store cannot go (UC-05).
+	"business_entities": "DELETE FROM business_entities WHERE id NOT IN (SELECT business_entity_id FROM stores)",
+	"categories":        "DELETE FROM categories",
 }
 
 type tenantFixture struct {
-	household, user uuid.UUID
-	codeHash        []byte
+	household, user, store, entity uuid.UUID
+	codeHash                       []byte
 }
 
 // seedHousehold inserts, as the owner role, one row in every tenant table.
 func seedHousehold(t *testing.T, d *dbtest.DB, phone string) tenantFixture {
 	t.Helper()
 	sum := sha256.Sum256([]byte(phone))
-	f := tenantFixture{household: kernel.NewID(), user: kernel.NewID(), codeHash: sum[:]}
+	f := tenantFixture{household: kernel.NewID(), user: kernel.NewID(), store: kernel.NewID(), entity: kernel.NewID(), codeHash: sum[:]}
 	now := time.Now()
 	mustExec(t, d, "INSERT INTO users VALUES ($1, $2, 'Test', 'hash', 'ACTIVE', $3)", f.user, phone, now)
 	mustExec(t, d, "INSERT INTO households (id, name, created_at) VALUES ($1, 'Hộ', $2)", f.household, now)
@@ -45,6 +61,20 @@ func seedHousehold(t *testing.T, d *dbtest.DB, phone string) tenantFixture {
 		kernel.NewID(), f.household, f.codeHash, f.user, now, now.Add(time.Hour))
 	mustExec(t, d, `INSERT INTO audit_logs (id, household_id, actor_id, action, target_type, target_id, occurred_at)
 		VALUES ($1, $2, $3, 'test', 'test', $3, $4)`, kernel.NewID(), f.household, f.user, now)
+	// Two entities: one with the store, one spare that may be deleted.
+	for _, id := range []uuid.UUID{f.entity, kernel.NewID()} {
+		mustExec(t, d, `INSERT INTO business_entities (id, household_id, legal_name, owner_name, created_at, updated_at)
+			VALUES ($1, $2, 'HKD', 'Chủ', $3, $3)`, id, f.household, now)
+	}
+	mustExec(t, d, `INSERT INTO entity_bank_accounts (id, household_id, business_entity_id, bank_name, account_number, account_holder, created_at)
+		VALUES ($1, $2, $3, 'VCB', '0123456789', 'Chủ', $4)`, kernel.NewID(), f.household, f.entity, now)
+	mustExec(t, d, `INSERT INTO entity_wallets (id, household_id, business_entity_id, provider, account, created_at)
+		VALUES ($1, $2, $3, 'MoMo', '0901234567', $4)`, kernel.NewID(), f.household, f.entity, now)
+	mustExec(t, d, `INSERT INTO stores (id, household_id, business_entity_id, name, color, store_type_code, store_type_version,
+		allow_negative_stock, created_at, updated_at) VALUES ($1, $2, $3, 'Cửa hàng', 'blue', 'fnb.milk_tea', 1, true, $4, $4)`,
+		f.store, f.household, f.entity, now)
+	mustExec(t, d, `INSERT INTO categories (id, household_id, store_id, name, created_at) VALUES ($1, $2, $3, 'Trà sữa', $4)`,
+		kernel.NewID(), f.household, f.store, now)
 	return f
 }
 
@@ -123,7 +153,7 @@ func TestRLS_BR01_UnfilteredQueries(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				if len(ids) != 1 || ids[0] != a.household {
+				if len(ids) != ownRows(t, d, table, col, a.household) || slices.ContainsFunc(ids, func(id uuid.UUID) bool { return id != a.household }) {
 					t.Errorf("SELECT sees %v, want only %s", ids, a.household)
 				}
 				return nil
@@ -149,11 +179,14 @@ func TestRLS_BR01_UnfilteredQueries(t *testing.T) {
 				if !isDenied(err) {
 					t.Errorf("BR-26: UPDATE audit_logs: err = %v, want denied", err)
 				}
-			} else if err != nil || rows != 1 {
-				t.Errorf("UPDATE reached %d rows (err %v), want exactly household A's row", rows, err)
+			} else if want := ownRows(t, d, table, col, a.household); err != nil || int(rows) != want {
+				t.Errorf("UPDATE reached %d rows (err %v), want household A's %d", rows, err, want)
 			}
-			// Every tenant table so far is history, so DELETE is not granted.
-			if _, err := exec("DELETE FROM " + table); !isDenied(err) {
+			if del, ok := deletable[table]; ok {
+				if rows, err := exec(del); err != nil || rows != 1 {
+					t.Errorf("DELETE reached %d rows (err %v), want household A's one", rows, err)
+				}
+			} else if _, err := exec("DELETE FROM " + table); !isDenied(err) {
 				t.Errorf("DELETE: err = %v, want denied", err)
 			}
 
@@ -172,10 +205,15 @@ func TestRLS_BR01_UnfilteredQueries(t *testing.T) {
 	}
 
 	inserts := map[string]string{
-		"households":  "INSERT INTO households (id, name, created_at) VALUES (gen_random_uuid(), 'x', now())",
-		"memberships": "INSERT INTO memberships (id, household_id, user_id, store_id, role, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + a.user.String() + "', gen_random_uuid(), 'STAFF', now())",
-		"invitations": "INSERT INTO invitations (id, household_id, role, code_hash, created_by, created_at, expires_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', 'OWNER', sha256('x'), '" + a.user.String() + "', now(), now())",
-		"audit_logs":  "INSERT INTO audit_logs (id, household_id, actor_id, action, target_type, target_id, occurred_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + a.user.String() + "', 'x', 'x', gen_random_uuid(), now())",
+		"households":           "INSERT INTO households (id, name, created_at) VALUES (gen_random_uuid(), 'x', now())",
+		"memberships":          "INSERT INTO memberships (id, household_id, user_id, store_id, role, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + a.user.String() + "', gen_random_uuid(), 'STAFF', now())",
+		"invitations":          "INSERT INTO invitations (id, household_id, role, code_hash, created_by, created_at, expires_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', 'OWNER', sha256('x'), '" + a.user.String() + "', now(), now())",
+		"business_entities":    "INSERT INTO business_entities (id, household_id, legal_name, owner_name, created_at, updated_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', 'x', 'x', now(), now())",
+		"entity_bank_accounts": "INSERT INTO entity_bank_accounts (id, household_id, business_entity_id, bank_name, account_number, account_holder, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.entity.String() + "', 'x', '1234', 'x', now())",
+		"entity_wallets":       "INSERT INTO entity_wallets (id, household_id, business_entity_id, provider, account, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.entity.String() + "', 'x', 'x', now())",
+		"stores":               "INSERT INTO stores (id, household_id, business_entity_id, name, color, store_type_code, store_type_version, allow_negative_stock, created_at, updated_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.entity.String() + "', 'x', 'red', 'fnb.bakery', 1, true, now(), now())",
+		"categories":           "INSERT INTO categories (id, household_id, store_id, name, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', 'x', now())",
+		"audit_logs":           "INSERT INTO audit_logs (id, household_id, actor_id, action, target_type, target_id, occurred_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + a.user.String() + "', 'x', 'x', gen_random_uuid(), now())",
 	}
 	for table := range tenantTables {
 		t.Run("insert into other household: "+table, func(t *testing.T) {
@@ -191,6 +229,117 @@ func TestRLS_BR01_UnfilteredQueries(t *testing.T) {
 }
 
 var errRollback = errors.New("roll back on purpose")
+
+// ownRows counts, as the owner role, the rows of household h in table.
+func ownRows(t *testing.T, d *dbtest.DB, table, col string, h uuid.UUID) int {
+	t.Helper()
+	var n int
+	if err := d.Owner.QueryRow(context.Background(), fmt.Sprintf("SELECT count(*) FROM %s WHERE %s = $1", table, col), h).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// TestRLS_OwnStores: a user sees the stores they may enter, nothing more,
+// and cannot change them through this view (ADR-0005).
+func TestRLS_OwnStores(t *testing.T) {
+	d := dbtest.NewDB(t)
+	a, b := seedHousehold(t, d, "0901111111"), seedHousehold(t, d, "0902222222")
+	storeA2 := kernel.NewID()
+	mustExec(t, d, `INSERT INTO stores (id, household_id, business_entity_id, name, color, store_type_code, store_type_version,
+		allow_negative_stock, created_at, updated_at) VALUES ($1, $2, $3, 'Cửa hàng 2', 'red', 'fnb.bakery', 1, true, now(), now())`,
+		storeA2, a.household, a.entity)
+	// b's owner is also staff at a's first store only.
+	mustExec(t, d, `INSERT INTO memberships (id, household_id, user_id, store_id, role, created_at)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'STAFF', now())`, a.household, b.user, a.store)
+
+	visible := func(user uuid.UUID) []uuid.UUID {
+		var ids []uuid.UUID
+		inUser(t, d, user, func(ctx context.Context, tx pgx.Tx) {
+			rows, err := tx.Query(ctx, "SELECT id FROM stores ORDER BY id")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ids, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID]); err != nil {
+				t.Fatal(err)
+			}
+		})
+		return ids
+	}
+	sorted := func(ids ...uuid.UUID) []uuid.UUID {
+		slices.SortFunc(ids, func(x, y uuid.UUID) int { return slices.Compare(x[:], y[:]) })
+		return ids
+	}
+	if got := visible(a.user); !slices.Equal(got, sorted(a.store, storeA2)) {
+		t.Errorf("owner of A sees %v, want both stores of A", got)
+	}
+	if got := visible(b.user); !slices.Equal(got, sorted(a.store, b.store)) {
+		t.Errorf("owner of B, staff at A's first store, sees %v", got)
+	}
+
+	inUser(t, d, b.user, func(ctx context.Context, tx pgx.Tx) {
+		tag, err := tx.Exec(ctx, "UPDATE stores SET name = 'hijacked'")
+		if err != nil || tag.RowsAffected() != 0 {
+			t.Errorf("update through the user view: rows %d, err %v", tag.RowsAffected(), err)
+		}
+	})
+
+	mustExec(t, d, "UPDATE memberships SET status = 'REVOKED', revoked_at = now(), revoked_by = $1 WHERE user_id = $1 AND store_id IS NOT NULL", b.user)
+	if got := visible(b.user); !slices.Equal(got, []uuid.UUID{b.store}) {
+		t.Errorf("after revocation b sees %v, want only their own store", got)
+	}
+}
+
+// TestSchema_StoreOfAnotherHousehold: a role or invitation can only name a
+// store of its own household, whatever the code does.
+func TestSchema_StoreOfAnotherHousehold(t *testing.T) {
+	d := dbtest.NewDB(t)
+	a, b := seedHousehold(t, d, "0901111111"), seedHousehold(t, d, "0902222222")
+	ctx := context.Background()
+	var pgErr *pgconn.PgError
+	_, err := d.Owner.Exec(ctx, `INSERT INTO memberships (id, household_id, user_id, store_id, role, created_at)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'STAFF', now())`, a.household, a.user, b.store)
+	if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+		t.Errorf("membership: err = %v, want a foreign key violation", err)
+	}
+	_, err = d.Owner.Exec(ctx, `INSERT INTO invitations (id, household_id, store_id, role, code_hash, created_by, created_at, expires_at)
+		VALUES (gen_random_uuid(), $1, $2, 'STAFF', sha256('y'), $3, now(), now())`, a.household, b.store, a.user)
+	if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+		t.Errorf("invitation: err = %v, want a foreign key violation", err)
+	}
+	_, err = d.Owner.Exec(ctx, `INSERT INTO stores (id, household_id, business_entity_id, name, color, store_type_code, store_type_version,
+		allow_negative_stock, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'x', 'red', 'fnb.bakery', 1, true, now(), now())`,
+		a.household, b.entity)
+	if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+		t.Errorf("BR-03: store of A with B's entity: err = %v", err)
+	}
+}
+
+func TestSchema_StoreChecks(t *testing.T) {
+	d := dbtest.NewDB(t)
+	a := seedHousehold(t, d, "0901111111")
+	for name, sql := range map[string]string{
+		"unknown color":         "UPDATE stores SET color = 'black'",
+		"discount over 100":     "UPDATE stores SET staff_discount_cap_percent = 101",
+		"negative discount":     "UPDATE stores SET staff_discount_cap_percent = -1",
+		"closed without date":   "UPDATE stores SET status = 'CLOSED'",
+		"date while open":       "UPDATE stores SET closed_at = now()",
+		"unknown status":        "UPDATE stores SET status = 'GONE'",
+		"other costing method":  "UPDATE stores SET costing_method = 'FIFO'",
+		"bad phone":             "UPDATE stores SET phone = '+84901234567'",
+		"tax code with letters": "UPDATE business_entities SET tax_code = '01234567AB'",
+		"tax code too short":    "UPDATE business_entities SET tax_code = '012345678'",
+		"tax code too long":     "UPDATE business_entities SET tax_code = '01234567890123'",
+	} {
+		if _, err := d.Owner.Exec(context.Background(), sql); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	for _, ok := range []string{"0123456789", "0123456789012"} {
+		mustExec(t, d, "UPDATE business_entities SET tax_code = $1 WHERE household_id = $2", ok, a.household)
+	}
+	mustExec(t, d, "UPDATE stores SET status = 'CLOSED', closed_at = now()")
+}
 
 func TestRLS_OwnMembershipsAreReadOnly(t *testing.T) {
 	d := dbtest.NewDB(t)
