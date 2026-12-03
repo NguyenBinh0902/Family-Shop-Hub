@@ -1,0 +1,24 @@
+{
+  "code": "serial.phone",
+  "version": 1,
+  "name": "Cửa hàng điện thoại",
+  "description": "Quản lý từng máy theo IMEI, bảo hành, nhận cọc; bán kèm phụ kiện.",
+  "group": "SERIAL",
+  "icon": "smartphone",
+  "available": true,
+  "capabilities": ["core.catalog", "core.pos", "core.cashbook", "core.customer",
+                   "inv.serial", "inv.quantity", "serial.warranty", "serial.deposit"],
+  "defaults": { "allowNegativeStock": false },
+  "productAttributes": [
+    { "key": "brand", "label": "Hãng", "type": "text", "required": false },
+    { "key": "storage", "label": "Dung lượng", "type": "select", "required": false,
+      "options": ["64GB", "128GB", "256GB", "512GB", "1TB"] },
+    { "key": "color", "label": "Màu", "type": "text", "required": false },
+    { "key": "condition", "label": "Tình trạng", "type": "select", "required": false,
+      "options": ["Mới", "Đã qua sử dụng"] }
+  ],
+  "seed": {
+    "categories": ["Điện thoại", "Máy tính bảng", "Phụ kiện"],
+    "optionGroups": []
+  }
+}
