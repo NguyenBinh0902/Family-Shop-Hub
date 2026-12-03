@@ -508,3 +508,118 @@ func TestInvitations_PendingList(t *testing.T) {
 		t.Errorf("pending = %s", r.Body)
 	}
 }
+
+// The tests below close gaps found by mutation testing of step 7.
+
+func TestMembers_AddMembership_Rules(t *testing.T) {
+	e := newEnv(t)
+	boss, guest := e.person(phone), e.person("0902222222")
+	storeA, storeB := e.stores.add("A", false), e.stores.add("B", false)
+	closed := e.stores.add("Đã đóng", true)
+	e.accept(guest, e.inviteCode(boss, boss.household, staffAt(storeA))).want(http.StatusOK, "")
+	add := func(body map[string]any) response {
+		body["userId"] = guest.id
+		return e.do("POST", "/households/"+boss.household+"/memberships", boss.token, body)
+	}
+	add(staffAt(storeA)).want(http.StatusConflict, "ALREADY_MEMBER")
+	add(map[string]any{"role": "MANAGER", "storeId": storeA}).want(http.StatusConflict, "HAS_ROLE_AT_STORE")
+	add(staffAt(closed)).want(http.StatusConflict, "STORE_CLOSED")
+	add(staffAt(kernel.NewID())).want(http.StatusUnprocessableEntity, "STORE_NOT_FOUND")
+
+	r := add(staffAt(storeB))
+	r.want(http.StatusCreated, "")
+	if got := e.scalar(`SELECT concat(after->>'role', ' ', after->>'storeId' = $1::text, ' ', actor_id = $2::uuid, ' ', store_id = $1::uuid)
+		FROM audit_logs WHERE action = 'membership.created' AND actor_id = $2`, storeB, boss.id); got != "STAFF t t t" {
+		t.Errorf("BR-26: %s", got)
+	}
+	var created httpapi.MemberRole
+	_ = json.Unmarshal(r.Body.Bytes(), &created)
+	if created.StoreId == nil || *created.StoreId != storeB || created.Role != httpapi.STAFF {
+		t.Errorf("created = %s", r.Body)
+	}
+	// An owner has no store, in members, invitations and new roles alike.
+	r = add(owner())
+	r.want(http.StatusCreated, "")
+	if strings.Contains(r.Body.String(), "storeId") {
+		t.Errorf("owner role has a store: %s", r.Body)
+	}
+	for _, m := range e.members(boss, boss.household) {
+		for _, role := range m.Roles {
+			if (role.Role == httpapi.OWNER) != (role.StoreId == nil) {
+				t.Errorf("role %s with store %v", role.Role, role.StoreId)
+			}
+		}
+	}
+	e.inviteCode(boss, boss.household, owner())
+	if b := e.do("GET", "/households/"+boss.household+"/invitations", boss.token, nil).Body.String(); strings.Contains(b, "storeId") {
+		t.Errorf("owner invitation has a store: %s", b)
+	}
+}
+
+func TestMembers_RevokedRolesAreNotListed(t *testing.T) {
+	e := newEnv(t)
+	boss, guest := e.person(phone), e.person("0902222222")
+	storeA, storeB := e.stores.add("A", false), e.stores.add("B", false)
+	e.accept(guest, e.inviteCode(boss, boss.household, staffAt(storeA))).want(http.StatusOK, "")
+	e.do("POST", "/households/"+boss.household+"/memberships", boss.token,
+		map[string]any{"userId": guest.id, "role": "STAFF", "storeId": storeB}).want(http.StatusCreated, "")
+	atA := e.scalar("SELECT id FROM memberships WHERE user_id = $1 AND store_id = $2", guest.id, storeA)
+	e.do("DELETE", "/households/"+boss.household+"/memberships/"+atA, boss.token, nil).want(http.StatusNoContent, "")
+	for _, m := range e.members(boss, boss.household) {
+		if m.UserId.String() == guest.id && (len(m.Roles) != 1 || *m.Roles[0].StoreId != storeB) {
+			t.Errorf("guest roles = %+v", m.Roles)
+		}
+	}
+}
+
+func TestMembers_BR27_OnePersonManyRolesCountsOnce(t *testing.T) {
+	e := newEnv(t)
+	boss, guest := e.person(phone), e.person("0902222222")
+	storeA, storeB := e.stores.add("A", false), e.stores.add("B", false)
+	e.exec("UPDATE households SET max_members = 3")
+	e.accept(guest, e.inviteCode(boss, boss.household, staffAt(storeA))).want(http.StatusOK, "")
+	e.do("POST", "/households/"+boss.household+"/memberships", boss.token,
+		map[string]any{"userId": guest.id, "role": "STAFF", "storeId": storeB}).want(http.StatusCreated, "")
+	// Two people, three memberships: a third person still fits.
+	e.accept(e.person("0903333333"), e.inviteCode(boss, boss.household, owner())).want(http.StatusOK, "")
+}
+
+func TestMembers_BR36_OwnersRevokeEachOthersRole(t *testing.T) {
+	e := newEnv(t)
+	a, b := e.person(phone), e.person("0902222222")
+	e.accept(b, e.inviteCode(a, a.household, owner())).want(http.StatusOK, "")
+	roleOf := func(p person) string {
+		return e.scalar("SELECT id FROM memberships WHERE user_id = $1 AND household_id = $2 AND status = 'ACTIVE'", p.id, a.household)
+	}
+	// Many rounds: a race shows only when both requests overlap.
+	for round := range 10 {
+		ra, rb := roleOf(a), roleOf(b)
+		rs := parallel(2, func(i int) response {
+			if i == 0 {
+				return e.do("DELETE", "/households/"+a.household+"/memberships/"+rb, a.token, nil)
+			}
+			return e.do("DELETE", "/households/"+a.household+"/memberships/"+ra, b.token, nil)
+		})
+		if n := e.scalar("SELECT count(*) FROM memberships WHERE household_id = $1 AND role = 'OWNER' AND status = 'ACTIVE'", a.household); n != "1" {
+			t.Fatalf("round %d: %s owners left after %d and %d", round, n, rs[0].Code, rs[1].Code)
+		}
+		left, gone := a, b
+		if e.roleIn(a, a.household) == "none" {
+			left, gone = b, a
+		}
+		e.accept(gone, e.inviteCode(left, a.household, owner())).want(http.StatusOK, "")
+	}
+}
+
+func TestInvitation_AuditKeepsNoSecret(t *testing.T) {
+	e := newEnv(t)
+	boss := e.person(phone)
+	store := e.stores.add("A", false)
+	e.inviteCode(boss, boss.household, owner())
+	e.inviteCode(boss, boss.household, staffAt(store))
+	got := e.scalar(`SELECT string_agg((SELECT string_agg(k, ',' ORDER BY k) FROM jsonb_object_keys(after) k), ' | ' ORDER BY occurred_at, id)
+		FROM audit_logs WHERE action = 'invitation.created'`)
+	if got != "expiresAt,role | expiresAt,role,storeId" {
+		t.Errorf("audit keys = %s", got)
+	}
+}
