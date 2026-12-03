@@ -39,4 +39,4 @@ UI và tài liệu dùng tên tiếng Việt; code dùng tên ở cột thứ ha
 | Số lượng | `kernel.Quantity` | `int64`, đơn vị phần nghìn (1 ly = 1000, 0,5 kg = 500). |
 | Ngày nghiệp vụ | business date | Ngày tính theo múi giờ `Asia/Ho_Chi_Minh`. |
 | Toàn hộ | household view | Góc nhìn báo cáo gộp mọi cửa hàng, chỉ dành cho Chủ hộ. |
-| Nhật ký | `AuditLog` | Bản ghi chỉ-thêm các hành động nhạy cảm. |
+| Nhật ký | `AuditLog` (`internal/platform/audit`) | Bản ghi chỉ-thêm các hành động nhạy cảm; mỗi context tự đặt mã hành động như `membership.revoked`. |

@@ -43,9 +43,11 @@ Mỗi người có tối đa một vai trò ở mỗi cửa hàng. Đổi vai tr
 
 **Session**: `token_hash` (SHA-256 của token ngẫu nhiên 32 byte), `user_id`, `created_at`, `last_seen_at`, `expires_at` (trượt, 30 ngày kể từ lần dùng cuối), `revoked_at`. Token gốc chỉ nằm trong cookie.
 
-**Invitation**: `household_id`, `role`, `store_id` (nullable như Membership), `code_hash`, `created_by`, `expires_at` (7 ngày), `status` (`PENDING` \| `ACCEPTED` \| `REVOKED` \| `EXPIRED`), `accepted_by`.
+**Invitation**: `household_id`, `role`, `store_id` (nullable như Membership), `code_hash`, `created_by`, `expires_at` (7 ngày), `status` (`PENDING` \| `ACCEPTED` \| `REVOKED`; `EXPIRED` không lưu mà suy ra từ `expires_at` khi đọc), `accepted_by`. Mã gốc chỉ trả về một lần lúc tạo; link có dạng `/invite#<mã>` để mã không đi vào URL gửi lên máy chủ. Người cầm mã xem được tên hộ, vai trò, tên cửa hàng, không xem được thành viên.
 
-**PasswordResetOTP**: `phone`, `code_hash`, `expires_at` (5 phút), `attempts` (tối đa 5), `used_at`.
+**PasswordResetOTP**: `phone`, `code_hash` (argon2id, vì mã chỉ có 10⁶ khả năng), `expires_at` (5 phút), `attempts` (tối đa 5), `used_at`. Chỉ mã mới nhất của một số có hiệu lực; tối đa 3 lần xin mã mỗi giờ, tính cả số không có tài khoản.
+
+**LoginAttempt**: theo `phone` (kể cả số không có tài khoản), lưu thời điểm các lần sai để tính đúng cửa sổ trượt 15 phút (NFR-12). Đăng nhập và đổi mật khẩu của cùng một số đi qua cùng khóa dòng này.
 
 ## Chuẩn hóa số điện thoại
 
@@ -59,8 +61,11 @@ Bỏ khoảng trắng, dấu chấm, gạch; `+84` hoặc `84` ở đầu đổi
 
 ## Cung cấp cho context khác
 
-- Middleware xác thực: cookie → Session → User.
-- Middleware tenant: `storeId` hoặc `householdId` trên URL → kiểm tra membership → `tenant.Scope{HouseholdID, StoreID, UserID, Role}`.
+- Middleware xác thực: cookie → Session → User. Mọi route cần đăng nhập trừ danh sách công khai (mặc định chặn); request ghi từ website khác bị từ chối.
+- Middleware tenant: `householdId` trên URL → đọc membership của người dùng ở mỗi request (thu hồi có hiệu lực ngay request sau) → `tenant.Scope{HouseholdID, StoreID, UserID, Role}`. Route có `storeId` bị chặn cho tới M2.
+- Đọc trước khi biết hộ (`/me`, middleware, lời mời) dùng RLS theo người dùng và hàm tra lời mời riêng (ADR-0005).
+- Port `StoreDirectory` (tên, trạng thái đóng của cửa hàng): M1 chưa có cửa hàng nào; M2 hiện thực bằng setup.
+- Nhật ký BR-26 ghi qua `internal/platform/audit`, trong cùng transaction với thao tác.
 - `permission.Can(scope, perm)` theo `roles-permissions.md`; kiểm tra capability gọi sang `setup`.
 
 ## Use case

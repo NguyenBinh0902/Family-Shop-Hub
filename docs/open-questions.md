@@ -21,6 +21,11 @@
 - Cách gom doanh thu nhiều địa điểm của cùng một chủ thể khi kê khai, và mẫu tờ khai thuế. Cần hỏi kế toán thuế. Ảnh hưởng: UC-29 (chỉ phần tạo tờ khai), TAX-06 (giá trị ngưỡng).
 - Nhà cung cấp SMS OTP hoặc Zalo ZNS. Ẩn sau port `OTPSender`; khi phát triển dùng adapter ghi mã ra log.
 
+## Phải xử lý trước khi có người dùng thật
+
+- **Quên mật khẩu ở production:** đang tắt (trả 503) cho tới khi chọn nhà cung cấp SMS/Zalo ZNS. Nếu gia đình dùng thử trước đó, cần một cách khác, ví dụ Chủ hộ đặt lại mật khẩu giúp.
+- **File Docker Compose cho production:** `docker-compose.yml` hiện mặc định `APP_ENV=development` (cookie không `Secure`, mã OTP ghi ra log). Cần file riêng cho VPS với `APP_ENV=production` và tên miền thật trong Caddyfile.
+
 ## Mặc định BA đề xuất – cần chủ repo xem lại
 
 Các mục dưới đây đã được viết vào tài liệu và **được áp dụng** trừ khi chủ repo thay đổi. Chúng là chi tiết cần có để developer không phải tự đoán.
