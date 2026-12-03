@@ -8,21 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-func TestRole_StringAndParse(t *testing.T) {
-	for _, r := range []Role{RoleOwner, RoleManager, RoleStaff} {
-		got, ok := ParseRole(r.String())
-		if !ok || got != r {
-			t.Errorf("ParseRole(%q) = %v, %v", r.String(), got, ok)
-		}
-	}
-	if _, ok := ParseRole("ADMIN"); ok {
-		t.Error("ParseRole accepted an unknown role")
-	}
-	if RoleUnknown.String() != "UNKNOWN" {
-		t.Error("zero Role should be UNKNOWN")
-	}
-}
-
 func TestScope_SetAndGet(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())

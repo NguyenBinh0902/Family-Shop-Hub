@@ -42,6 +42,9 @@ func NewPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
 // It is a programming error: tenant data must always be scoped.
 var ErrNoHousehold = errors.New("db: tenant transaction without household id")
 
+// ErrNoUser reports InUserTx called without a user.
+var ErrNoUser = errors.New("db: user transaction without user id")
+
 // TxRunner runs a function inside a transaction and hands it repositories of
 // type R built on that transaction. R is a struct of repository interfaces
 // declared by the calling context's app package, and newRepos (wired in
@@ -72,7 +75,7 @@ func (r *TxRunner[R]) InTx(ctx context.Context, householdID uuid.UUID, fn func(c
 	if householdID == uuid.Nil {
 		return ErrNoHousehold
 	}
-	return r.run(ctx, pgx.TxOptions{}, householdID, fn)
+	return r.run(ctx, pgx.TxOptions{}, setting{householdKey, householdID}, fn)
 }
 
 // InReadTx runs fn in a read-only transaction scoped to householdID. Reads go
@@ -81,33 +84,50 @@ func (r *TxRunner[R]) InReadTx(ctx context.Context, householdID uuid.UUID, fn fu
 	if householdID == uuid.Nil {
 		return ErrNoHousehold
 	}
-	return r.run(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, householdID, fn)
+	return r.run(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, setting{householdKey, householdID}, fn)
 }
 
 // InSystemTx runs fn without a household, for tables outside any tenant such
 // as users and sessions. RLS-protected tables return no rows here.
 func (r *TxRunner[R]) InSystemTx(ctx context.Context, fn func(context.Context, R) error) error {
-	return r.run(ctx, pgx.TxOptions{}, uuid.Nil, fn)
+	return r.run(ctx, pgx.TxOptions{}, setting{}, fn)
 }
 
-// run opens the transaction; householdID may be uuid.Nil only for InSystemTx.
-func (r *TxRunner[R]) run(ctx context.Context, opts pgx.TxOptions, householdID uuid.UUID, fn func(context.Context, R) error) error {
+// InUserTx runs fn in a read-only transaction identified by a user instead of
+// a household. RLS then shows only that user's own active memberships and
+// their households: what is needed to list a user's households, or to resolve
+// the household in a URL before trusting it.
+func (r *TxRunner[R]) InUserTx(ctx context.Context, userID uuid.UUID, fn func(context.Context, R) error) error {
+	if userID == uuid.Nil {
+		return ErrNoUser
+	}
+	return r.run(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, setting{userKey, userID}, fn)
+}
+
+// Settings read by the RLS policies, through app_current_household() and
+// app_current_user(). A transaction sets at most one of them: policies are
+// combined with OR, so setting both would widen what is visible.
+const (
+	householdKey = "app.household_id"
+	userKey      = "app.user_id"
+)
+
+type setting struct {
+	key   string
+	value uuid.UUID
+}
+
+// run opens the transaction; s is the zero setting only for InSystemTx.
+func (r *TxRunner[R]) run(ctx context.Context, opts pgx.TxOptions, s setting, fn func(context.Context, R) error) error {
 	return pgx.BeginTxFunc(ctx, r.pool, opts, func(tx pgx.Tx) error {
-		if householdID != uuid.Nil {
-			if err := SetHousehold(ctx, tx, householdID); err != nil {
-				return err
+		if s.key != "" {
+			// The third argument makes the setting transaction-local, like
+			// SET LOCAL. Unlike SET, set_config accepts bind parameters, so
+			// no SQL is built from strings.
+			if _, err := tx.Exec(ctx, "SELECT set_config($1, $2, true)", s.key, s.value.String()); err != nil {
+				return fmt.Errorf("set %s: %w", s.key, err)
 			}
 		}
 		return fn(ctx, r.newRepos(tx))
 	})
-}
-
-// SetHousehold sets app.household_id for the rest of tx only (the third
-// argument true makes it transaction-local, like SET LOCAL). Unlike SET,
-// set_config accepts a bind parameter, so no SQL is built from strings.
-func SetHousehold(ctx context.Context, tx pgx.Tx, householdID uuid.UUID) error {
-	if _, err := tx.Exec(ctx, "SELECT set_config('app.household_id', $1, true)", householdID.String()); err != nil {
-		return fmt.Errorf("set app.household_id: %w", err)
-	}
-	return nil
 }

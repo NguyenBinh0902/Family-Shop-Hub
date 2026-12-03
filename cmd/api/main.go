@@ -7,21 +7,34 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"familyshop-hub/internal/identity/adapter/argon2"
+	identityhttp "familyshop-hub/internal/identity/adapter/http"
+	"familyshop-hub/internal/identity/adapter/otplog"
+	identitypg "familyshop-hub/internal/identity/adapter/postgres"
+	"familyshop-hub/internal/identity/app"
+	"familyshop-hub/internal/identity/domain"
+	"familyshop-hub/internal/kernel"
+	"familyshop-hub/internal/platform/auth"
 	"familyshop-hub/internal/platform/config"
 	"familyshop-hub/internal/platform/db"
 	"familyshop-hub/internal/platform/health"
 	"familyshop-hub/internal/platform/httpapi"
 	"familyshop-hub/internal/platform/httpserver"
+	"familyshop-hub/internal/platform/tenant"
 )
 
 func main() {
@@ -55,12 +68,108 @@ func run(ctx context.Context, lookup config.LookupFunc, logOut io.Writer) error 
 	}
 	defer pool.Close()
 
+	api, err := newAPI(ctx, pool, logger, deps{
+		clock:   kernel.SystemClock{},
+		hasher:  argon2.New(argon2.DefaultParams, min(runtime.NumCPU(), maxHashes)),
+		cookies: auth.Cookies{Secure: cfg.CookieSecure, TTL: domain.SessionTTL},
+		sender:  newOTPSender(cfg, logger),
+	})
+	if err != nil {
+		return err
+	}
+	defer api.identity.Wait()
+
 	srv := httpserver.New(httpserver.Options{
 		Addr:     cfg.HTTPAddr,
 		Logger:   logger,
-		Register: routes(newServer(pool, logger), logger),
+		Register: api.routes,
 	})
 	return srv.Run(ctx, cfg.ShutdownTimeout)
+}
+
+// maxHashes bounds concurrent password hashes; each needs 64 MiB.
+const maxHashes = 4
+
+// publicRoutes need no session. Everything else does: see auth.Middleware.
+var publicRoutes = []string{
+	"GET " + httpapi.BaseURL + "/healthz",
+	"POST " + httpapi.BaseURL + "/auth/register",
+	"POST " + httpapi.BaseURL + "/auth/login",
+	"GET " + httpapi.BaseURL + "/auth/config",
+	"POST " + httpapi.BaseURL + "/auth/password-reset/request",
+	"POST " + httpapi.BaseURL + "/auth/password-reset/confirm",
+	"POST " + httpapi.BaseURL + "/invitations/lookup",
+}
+
+// newOTPSender returns nil outside development: no SMS provider has been
+// chosen yet (open-questions.md), and writing codes to a production log would
+// let anyone reading it take over accounts (UC-02).
+func newOTPSender(cfg config.API, logger *slog.Logger) app.OTPSender {
+	if !cfg.IsDevelopment() {
+		return nil
+	}
+	return otplog.New(logger)
+}
+
+// noStores is the store directory until stores exist (M2): every store id is
+// unknown, so store roles cannot be granted yet.
+type noStores struct{}
+
+func (noStores) Store(context.Context, uuid.UUID, uuid.UUID) (app.Store, error) {
+	return app.Store{}, app.ErrNotFound
+}
+
+// deps are the parts of the API that tests replace.
+type deps struct {
+	clock   kernel.Clock
+	hasher  app.PasswordHasher
+	cookies auth.Cookies
+	sender  app.OTPSender // nil disables password reset
+	stores  app.StoreDirectory
+}
+
+// api is the assembled application.
+type api struct {
+	handlers server
+	identity *app.Service
+	authn    gin.HandlerFunc
+	tenant   gin.HandlerFunc
+	logger   *slog.Logger
+}
+
+func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps) (*api, error) {
+	stores := d.stores
+	if stores == nil {
+		stores = noStores{}
+	}
+	identity, err := app.NewService(ctx, app.Deps{
+		Tx: db.NewTxRunner(pool, func(tx pgx.Tx) app.Repos {
+			return identitypg.NewRepos(tx, d.clock)
+		}),
+		Hasher: d.hasher,
+		Clock:  d.clock,
+		Random: rand.Reader,
+		Sender: d.sender,
+		Logger: logger,
+		Stores: stores,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &api{
+		handlers: server{
+			healthHandler:   health.NewPostgresHandler(pool, logger),
+			identityHandler: identityhttp.NewHandler(identity, d.cookies),
+		},
+		identity: identity,
+		authn:    auth.Middleware(identity, d.cookies, publicRoutes, logger),
+		tenant:   tenant.Middleware(identity, logger),
+		logger:   logger,
+	}, nil
+}
+
+func (a *api) routes(r *gin.Engine) {
+	httpapi.Register(r.Group("", a.authn, a.tenant), a.handlers, a.logger)
 }
 
 // server implements httpapi.StrictServerInterface by embedding one handler
@@ -68,21 +177,17 @@ func run(ctx context.Context, lookup config.LookupFunc, logOut io.Writer) error 
 // satisfy the single generated interface while each lives in its own package.
 // When a milestone adds endpoints, its handler is added here.
 type server struct {
-	*health.Handler
+	*healthHandler
+	*identityHandler
 }
+
+// An embedded field is named after its type, and every context calls its
+// handler Handler, so two of them would collide. Aliases give distinct names.
+type (
+	healthHandler   = health.Handler
+	identityHandler = identityhttp.Handler
+)
 
 // Compile-time check: the build fails here if an operation in openapi.yaml
 // has no handler yet.
 var _ httpapi.StrictServerInterface = server{}
-
-func newServer(pool *pgxpool.Pool, logger *slog.Logger) server {
-	return server{
-		Handler: health.NewPostgresHandler(pool, logger),
-	}
-}
-
-func routes(s server, logger *slog.Logger) func(*gin.Engine) {
-	return func(r *gin.Engine) {
-		httpapi.Register(r, s, logger)
-	}
-}

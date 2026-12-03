@@ -21,6 +21,9 @@ type API struct {
 	DatabaseURL     string // connects as the non-superuser application role
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
+	// CookieSecure restricts the session cookie to HTTPS (NFR-06). It defaults
+	// to true except in development and cannot be turned off in production.
+	CookieSecure bool
 }
 
 // Migration holds the settings of the migrate command.
@@ -41,6 +44,10 @@ func LoadAPI(lookup LookupFunc) (API, error) {
 		DatabaseURL:     r.required("DATABASE_URL"),
 		LogLevel:        r.logLevel("LOG_LEVEL", slog.LevelInfo),
 		ShutdownTimeout: r.duration("SHUTDOWN_TIMEOUT", 10*time.Second),
+	}
+	cfg.CookieSecure = r.bool("COOKIE_SECURE", !cfg.IsDevelopment())
+	if !cfg.IsDevelopment() && !cfg.CookieSecure {
+		r.errs = append(r.errs, errors.New("COOKIE_SECURE may be false only when APP_ENV=development"))
 	}
 	return cfg, r.err()
 }
@@ -97,6 +104,20 @@ func (r *reader) duration(key string, def time.Duration) time.Duration {
 		return def
 	}
 	return d
+}
+
+func (r *reader) bool(key string, def bool) bool {
+	switch v := r.string(key, ""); v {
+	case "":
+		return def
+	case "true":
+		return true
+	case "false":
+		return false
+	default:
+		r.errs = append(r.errs, fmt.Errorf("%s must be true or false, got %q", key, v))
+		return true
+	}
 }
 
 func (r *reader) logLevel(key string, def slog.Level) slog.Level {

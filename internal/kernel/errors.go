@@ -6,11 +6,14 @@ type ErrorKind int
 
 // Error kinds and the HTTP status platform/problem maps them to.
 const (
-	ErrorKindUnknown   ErrorKind = iota
-	ErrorKindInvalid             // 422: input breaks a rule
-	ErrorKindConflict            // 409: current state forbids the action
-	ErrorKindForbidden           // 403: the user may not do this
-	ErrorKindNotFound            // 404: the thing does not exist for this user
+	ErrorKindUnknown         ErrorKind = iota
+	ErrorKindInvalid                   // 422: input breaks a rule
+	ErrorKindConflict                  // 409: current state forbids the action
+	ErrorKindForbidden                 // 403: the user may not do this
+	ErrorKindNotFound                  // 404: the thing does not exist for this user
+	ErrorKindUnauthenticated           // 401: no valid session
+	ErrorKindTooManyRequests           // 429: temporarily locked out (NFR-12)
+	ErrorKindUnavailable               // 503: the feature is not available here
 )
 
 // FieldError attaches a message to one input field, such as "name".

@@ -17,7 +17,7 @@ Có hai cách phổ biến để repository dùng chung một transaction:
 Dùng **Unit of Work tường minh**.
 
 - `internal/platform/db` có kiểu generic `TxRunner[R any]`, tạo bằng `db.NewTxRunner(pool, newRepos func(pgx.Tx) R)`.
-- `InTx(ctx, householdID, fn func(ctx, repos R) error)`: mở transaction, gọi `set_config('app.household_id', ..., true)`, chạy `fn`, commit nếu `fn` trả `nil`, ngược lại rollback. `InReadTx` giống vậy nhưng `READ ONLY`. `InSystemTx` không đặt hộ, chỉ dùng cho bảng ngoài tenant (users, sessions).
+- `InTx(ctx, householdID, fn func(ctx, repos R) error)`: mở transaction, gọi `set_config('app.household_id', ..., true)`, chạy `fn`, commit nếu `fn` trả `nil`, ngược lại rollback. `InReadTx` giống vậy nhưng `READ ONLY`. `InSystemTx` không đặt hộ, chỉ dùng cho bảng ngoài tenant (users, sessions). `InUserTx` chỉ đọc, đặt `app.user_id` thay cho hộ, để xem membership của chính người dùng trước khi biết hộ.
 - Mỗi context khai trong `app` của mình một struct `Repos` (gồm các port nó cần, kể cả port sang context khác) và một interface `TxRunner` nhận `Repos` đó. `*db.TxRunner[Repos]` tự thỏa interface này (interface ngầm của Go), không context nào import `platform/db`.
 - `cmd/api/main.go` viết hàm `newRepos(tx pgx.Tx) Repos` dựng mọi adapter từ cùng một `tx`. Port sang context khác (ví dụ `CashRecorder` của inventory) là adapter gọi `app` của context kia với repository dựng từ chính `tx` đó.
 
@@ -39,7 +39,7 @@ type TxRunner interface {
 
 - Chữ ký hàm cho thấy hết những gì use case đụng tới; không có phụ thuộc ẩn trong `context.Context`.
 - Test use case dễ: truyền một `TxRunner` giả trả về `Repos` gồm các fake.
-- Không thể quên đặt `app.household_id`: cách duy nhất để có repository là đi qua `InTx`/`InReadTx`, và hai hàm này từ chối `uuid.Nil`.
+- Khó quên đặt `app.household_id`: `InTx`/`InReadTx` từ chối `uuid.Nil`. `InSystemTx` cố ý không đặt hộ; nếu dùng nhầm cho bảng tenant thì RLS trả 0 dòng thay vì lộ dữ liệu.
 - Đọc dữ liệu cũng phải đi qua `InReadTx`, vì biến hộ chỉ tồn tại trong transaction.
 - `main.go` dài thêm theo số context. Chấp nhận được: đó là nơi duy nhất biết các phần ráp với nhau thế nào.
 

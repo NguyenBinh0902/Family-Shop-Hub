@@ -9,6 +9,8 @@
 | Nguyên liệu theo lô, hạn dùng | Không có trong MVP |
 | Trả hàng một phần | MVP chỉ hủy cả đơn; bút toán đảo ghi theo dòng (BR-15) |
 | Thu mua máy cũ | Có, nhưng sau MVP |
+| Đổi vai trò ở cùng cửa hàng | Chủ hộ thu hồi vai trò cũ rồi gán lại; mỗi người một vai trò mỗi cửa hàng |
+| Mật khẩu có dấu tiếng Việt | Frontend chuẩn hóa Unicode NFC trước khi gửi |
 | In hóa đơn | In từ trình duyệt, khổ 58 mm và 80 mm |
 | Gói dịch vụ | Chưa thu phí; giới hạn 5 cửa hàng, 20 thành viên mỗi hộ |
 | Nhân viên xem tồn cửa hàng khác | Không |
@@ -18,6 +20,11 @@
 
 - Cách gom doanh thu nhiều địa điểm của cùng một chủ thể khi kê khai, và mẫu tờ khai thuế. Cần hỏi kế toán thuế. Ảnh hưởng: UC-29 (chỉ phần tạo tờ khai), TAX-06 (giá trị ngưỡng).
 - Nhà cung cấp SMS OTP hoặc Zalo ZNS. Ẩn sau port `OTPSender`; khi phát triển dùng adapter ghi mã ra log.
+
+## Phải xử lý trước khi có người dùng thật
+
+- **Quên mật khẩu ở production:** đang tắt (trả 503) cho tới khi chọn nhà cung cấp SMS/Zalo ZNS. Nếu gia đình dùng thử trước đó, cần một cách khác, ví dụ Chủ hộ đặt lại mật khẩu giúp.
+- **File Docker Compose cho production:** `docker-compose.yml` hiện mặc định `APP_ENV=development` (cookie không `Secure`, mã OTP ghi ra log). Cần file riêng cho VPS với `APP_ENV=production` và tên miền thật trong Caddyfile.
 
 ## Mặc định BA đề xuất – cần chủ repo xem lại
 

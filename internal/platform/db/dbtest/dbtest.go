@@ -18,6 +18,7 @@ package dbtest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -32,6 +33,7 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+	"github.com/testcontainers/testcontainers-go/wait"
 
 	"familyshop-hub/db/migrations"
 )
@@ -57,6 +59,8 @@ type DB struct {
 	// only for test setup that the application may not do, such as DDL or
 	// seeding rows of another household.
 	Owner *pgxpool.Pool
+	// OwnerURL is for tools that open their own connection (migrations).
+	OwnerURL string
 }
 
 var (
@@ -100,8 +104,9 @@ func NewDB(t testing.TB) *DB {
 	}
 
 	d := &DB{
-		App:   connect(t, appURL(name)),
-		Owner: connect(t, ownerURL(name)),
+		App:      connect(t, appURL(name)),
+		Owner:    connect(t, ownerURL(name)),
+		OwnerURL: ownerURL(name),
 	}
 	t.Cleanup(func() {
 		d.App.Close()
@@ -121,18 +126,11 @@ func start() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	c, err := tcpostgres.Run(ctx, Image,
-		tcpostgres.WithDatabase(templateName),
-		tcpostgres.WithUsername(ownerUser),
-		tcpostgres.WithPassword(ownerPass),
-		tcpostgres.BasicWaitStrategies(),
-	)
-	if c != nil {
-		container = c // set even on error so Main can clean up
-	}
+	c, err := runContainer(ctx)
 	if err != nil {
-		return fmt.Errorf("run container: %w", err)
+		return err
 	}
+	container = c
 
 	connStr, err := c.ConnectionString(ctx, "sslmode=disable")
 	if err != nil {
@@ -157,6 +155,34 @@ func start() error {
 		return err
 	}
 	return nil
+}
+
+// runContainer starts Postgres, replacing a container that does not become
+// reachable. Docker Desktop occasionally fails to forward a container's port
+// although Postgres inside is ready; waiting longer does not help, a new
+// container does.
+func runContainer(ctx context.Context) (*tcpostgres.PostgresContainer, error) {
+	const attempts = 3
+	var errs []error
+	for range attempts {
+		c, err := tcpostgres.Run(ctx, Image,
+			tcpostgres.WithDatabase(templateName),
+			tcpostgres.WithUsername(ownerUser),
+			tcpostgres.WithPassword(ownerPass),
+			testcontainers.WithWaitStrategyAndDeadline(30*time.Second,
+				// Postgres restarts once while initializing.
+				wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
+				wait.ForListeningPort("5432/tcp")),
+		)
+		if err == nil {
+			return c, nil
+		}
+		errs = append(errs, fmt.Errorf("run container: %w", err))
+		if c != nil {
+			errs = append(errs, testcontainers.TerminateContainer(c))
+		}
+	}
+	return nil, errors.Join(errs...)
 }
 
 func migrate(ctx context.Context, dsn string) error {

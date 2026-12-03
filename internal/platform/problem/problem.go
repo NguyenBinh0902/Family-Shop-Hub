@@ -121,6 +121,12 @@ func statusOf(k kernel.ErrorKind) int {
 		return http.StatusForbidden
 	case kernel.ErrorKindNotFound:
 		return http.StatusNotFound
+	case kernel.ErrorKindUnauthenticated:
+		return http.StatusUnauthorized
+	case kernel.ErrorKindTooManyRequests:
+		return http.StatusTooManyRequests
+	case kernel.ErrorKindUnavailable:
+		return http.StatusServiceUnavailable
 	default:
 		// A business error without a kind is a programming mistake; treat it
 		// as invalid input rather than hiding the message behind a 500.
@@ -144,6 +150,8 @@ func title(status int) string {
 		return "Xung đột dữ liệu"
 	case http.StatusUnprocessableEntity:
 		return "Dữ liệu không hợp lệ"
+	case http.StatusTooManyRequests:
+		return "Thao tác quá nhiều lần"
 	case http.StatusServiceUnavailable:
 		return "Dịch vụ tạm thời không khả dụng"
 	default:

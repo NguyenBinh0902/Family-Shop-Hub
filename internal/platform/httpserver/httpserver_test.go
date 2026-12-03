@@ -151,3 +151,33 @@ func TestServer_GracefulShutdownWaitsForInFlightRequest(t *testing.T) {
 		t.Errorf("Serve returned %v", err)
 	}
 }
+
+func TestEngine_RequestCancellationReachesHandlerContext(t *testing.T) {
+	var err error
+	r := NewEngine(discardLogger(), func(r *gin.Engine) {
+		r.GET("/ctx", func(c *gin.Context) {
+			// Use c as a plain context.Context, as generated handlers do.
+			var ctx context.Context = c
+			err = ctx.Err()
+		})
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/ctx", nil).WithContext(ctx))
+	if err == nil {
+		t.Error("cancelling the request did not cancel the handler's context")
+	}
+}
+
+func TestEngine_ForwardedForIsNotTrusted(t *testing.T) {
+	r := NewEngine(discardLogger(), func(r *gin.Engine) {
+		r.GET("/ip", func(c *gin.Context) { c.String(http.StatusOK, c.ClientIP()) })
+	})
+	req := httptest.NewRequest(http.MethodGet, "/ip", nil)
+	req.Header.Set("X-Forwarded-For", "203.0.113.7")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Body.String() == "203.0.113.7" {
+		t.Error("client forged its IP through X-Forwarded-For")
+	}
+}

@@ -33,6 +33,34 @@ linters:
               desc: domain must not depend on the database (backend-go.md §2)
             - pkg: familyshop-hub/internal/platform
               desc: domain may only import kernel (backend-go.md §2)
+        # Within a context, dependencies point inwards. depguard matches by
+        # prefix only, so each context adds its own two entries here.
+        identity-domain:
+          files: ["**/internal/identity/domain/**"]
+          deny:
+            - pkg: familyshop-hub/internal/identity/app
+              desc: domain must not import app (backend-go.md §2)
+            - pkg: familyshop-hub/internal/identity/adapter
+              desc: domain must not import adapters (backend-go.md §2)
+        identity-app:
+          files: ["**/internal/identity/app/**", "!**/*_test.go"]
+          deny:
+            - pkg: familyshop-hub/internal/identity/adapter
+              desc: app declares ports, adapters implement them (backend-go.md §2)
+        # Use cases talk to the outside through ports they declare themselves.
+        app:
+          files:
+            - "**/internal/*/app/**"
+            - "!**/*_test.go"
+          deny:
+            - pkg: github.com/gin-gonic/gin
+              desc: app must not depend on HTTP (backend-go.md §2)
+            - pkg: github.com/jackc/pgx
+              desc: app must not depend on the database (backend-go.md §2)
+            - pkg: familyshop-hub/internal/platform/db
+              desc: declare a TxRunner port instead (ADR-0004)
+            - pkg: familyshop-hub/internal/platform/httpapi
+              desc: app must not depend on HTTP (backend-go.md §2)
         # The kernel is shared by every layer, so it must not pull in
         # infrastructure either.
         kernel:
