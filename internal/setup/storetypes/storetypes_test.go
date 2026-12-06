@@ -219,6 +219,15 @@ func TestLoad_RejectsBrokenFiles(t *testing.T) {
 	}
 }
 
+func TestLoad_NoMisleadingFollowUpErrors(t *testing.T) {
+	m := valid()
+	m["capabilities"] = []string{"core.catalog", "core.cashbook", "core.pos", "fnb.options", "pos.magic"}
+	_, err := Load(fsOf(t, map[string]any{"fnb.test/v1.json": m}))
+	if err == nil || !strings.Contains(err.Error(), "unknown capability") || strings.Contains(err.Error(), "option groups need") {
+		t.Errorf("err = %v, want only the capability problem", err)
+	}
+}
+
 func TestLoad_ReportsEveryFile(t *testing.T) {
 	bad := valid()
 	bad["icon"] = "X"

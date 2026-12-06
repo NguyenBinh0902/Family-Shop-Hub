@@ -19,6 +19,7 @@ import (
 	"familyshop-hub/internal/platform/db/dbtest"
 	"familyshop-hub/internal/platform/httpserver"
 	"familyshop-hub/internal/platform/problem"
+	"familyshop-hub/internal/setup/storetypes"
 )
 
 func TestMain(m *testing.M) {
@@ -35,12 +36,27 @@ func newTestEngineWith(pool *pgxpool.Pool, clock kernel.Clock, logger *slog.Logg
 	a, err := newAPI(context.Background(), pool, logger, deps{
 		clock:   clock,
 		hasher:  testHasher(),
+		types:   mustTypes(),
 		cookies: cookies,
 	})
 	if err != nil {
 		panic(err)
 	}
 	return httpserver.NewEngine(logger, a.routes)
+}
+
+// mustTypes loads the store types of this build, as main does.
+func mustTypes() *storetypes.Registry {
+	r, err := storetypes.Load(storetypes.Files)
+	if err != nil {
+		panic(err)
+	}
+	return r
+}
+
+func testTypes(t *testing.T) *storetypes.Registry {
+	t.Helper()
+	return mustTypes()
 }
 
 func testHasher() *argon2.Hasher {

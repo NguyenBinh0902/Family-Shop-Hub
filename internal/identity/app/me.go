@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 
@@ -29,6 +30,47 @@ func (s *Service) Me(ctx context.Context, userID uuid.UUID) (Me, error) {
 		return err
 	})
 	return me, err
+}
+
+// ResolveStore implements tenant.Resolver for store routes (BR-02): the
+// store's household owner acts as OWNER, a member of that store with their
+// role there, anyone else is refused. The user-scoped transaction only finds
+// stores the user may enter, so a store of another household does not exist.
+func (s *Service) ResolveStore(ctx context.Context, userID, storeID uuid.UUID) (tenant.Scope, error) {
+	scope := tenant.Scope{StoreID: storeID, UserID: userID}
+	err := s.tx.InUserTx(ctx, userID, func(ctx context.Context, r Repos) error {
+		householdID, err := r.Stores.HouseholdOf(ctx, storeID)
+		if errors.Is(err, ErrNotFound) {
+			return tenant.ErrForbidden
+		}
+		if err != nil {
+			return err
+		}
+		scope.HouseholdID = householdID
+		own, err := r.Memberships.ListOwn(ctx, userID)
+		if err != nil {
+			return err
+		}
+		for _, m := range own {
+			if m.HouseholdID != householdID {
+				continue
+			}
+			role := m.Assignment.Role()
+			if role == kernel.RoleOwner || m.Assignment.StoreID() == storeID {
+				if scope.Role == kernel.RoleUnknown || role < scope.Role {
+					scope.Role = role
+				}
+			}
+		}
+		if scope.Role == kernel.RoleUnknown {
+			return tenant.ErrForbidden
+		}
+		return nil
+	})
+	if err != nil {
+		return tenant.Scope{}, err
+	}
+	return scope, nil
 }
 
 // ResolveHousehold implements tenant.Resolver: it turns the household in a URL

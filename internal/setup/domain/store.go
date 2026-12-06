@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -206,6 +207,15 @@ func (s *Store) Close(confirmName string, now time.Time) error {
 		})
 	}
 	s.s.Status, s.s.ClosedAt, s.s.UpdatedAt = StoreStatusClosed, &now, now
+	return nil
+}
+
+// CheckCanAddStore applies BR-27: open counts the household's stores that are
+// not closed, max comes from its plan. Count while the household is locked.
+func CheckCanAddStore(open, maxStores int) error {
+	if open >= maxStores {
+		return ErrStoreLimit.WithMessage(fmt.Sprintf("Hộ đã có đủ %d cửa hàng đang hoạt động. Đóng bớt cửa hàng để tạo mới.", maxStores))
+	}
 	return nil
 }
 

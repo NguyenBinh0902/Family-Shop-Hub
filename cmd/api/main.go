@@ -17,14 +17,16 @@ import (
 	"syscall"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	catalogpg "familyshop-hub/internal/catalog/adapter/postgres"
+	catalogapp "familyshop-hub/internal/catalog/app"
 	"familyshop-hub/internal/identity/adapter/argon2"
 	identityhttp "familyshop-hub/internal/identity/adapter/http"
 	"familyshop-hub/internal/identity/adapter/otplog"
 	identitypg "familyshop-hub/internal/identity/adapter/postgres"
+	identitystores "familyshop-hub/internal/identity/adapter/stores"
 	"familyshop-hub/internal/identity/app"
 	"familyshop-hub/internal/identity/domain"
 	"familyshop-hub/internal/kernel"
@@ -36,10 +38,12 @@ import (
 	"familyshop-hub/internal/platform/httpapi"
 	"familyshop-hub/internal/platform/httpserver"
 	"familyshop-hub/internal/platform/tenant"
+	setupcatalog "familyshop-hub/internal/setup/adapter/catalog"
 	"familyshop-hub/internal/setup/adapter/households"
 	setuphttp "familyshop-hub/internal/setup/adapter/http"
 	setuppg "familyshop-hub/internal/setup/adapter/postgres"
 	setupapp "familyshop-hub/internal/setup/app"
+	"familyshop-hub/internal/setup/storetypes"
 )
 
 func main() {
@@ -67,6 +71,13 @@ func run(ctx context.Context, lookup config.LookupFunc, logOut io.Writer) error 
 		gin.SetMode(gin.ReleaseMode)
 	}
 
+	// A broken store type file is a developer error: refuse to start rather
+	// than serve stores whose capabilities are unknown (store-types.md).
+	types, err := storetypes.Load(storetypes.Files)
+	if err != nil {
+		return err
+	}
+
 	pool, err := db.NewPool(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -78,6 +89,7 @@ func run(ctx context.Context, lookup config.LookupFunc, logOut io.Writer) error 
 		hasher:  argon2.New(argon2.DefaultParams, min(runtime.NumCPU(), maxHashes)),
 		cookies: auth.Cookies{Secure: cfg.CookieSecure, TTL: domain.SessionTTL},
 		sender:  newOTPSender(cfg, logger),
+		types:   types,
 	})
 	if err != nil {
 		return err
@@ -116,21 +128,14 @@ func newOTPSender(cfg config.API, logger *slog.Logger) app.OTPSender {
 	return otplog.New(logger)
 }
 
-// noStores is the store directory until stores exist (M2): every store id is
-// unknown, so store roles cannot be granted yet.
-type noStores struct{}
-
-func (noStores) Store(context.Context, uuid.UUID, uuid.UUID) (app.Store, error) {
-	return app.Store{}, app.ErrNotFound
-}
-
 // deps are the parts of the API that tests replace.
 type deps struct {
 	clock   kernel.Clock
 	hasher  app.PasswordHasher
 	cookies auth.Cookies
 	sender  app.OTPSender // nil disables password reset
-	stores  app.StoreDirectory
+	types   setupapp.StoreTypes
+	catalog func(pgx.Tx) setupapp.CatalogSeeder
 }
 
 // api is the assembled application.
@@ -143,33 +148,22 @@ type api struct {
 }
 
 func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps) (*api, error) {
-	stores := d.stores
-	if stores == nil {
-		stores = noStores{}
-	}
+	b := builders{clock: d.clock, catalog: d.catalog}
 	identity, err := app.NewService(ctx, app.Deps{
-		Tx: db.NewTxRunner(pool, func(tx pgx.Tx) app.Repos {
-			return identitypg.NewRepos(tx, d.clock)
-		}),
+		Tx:     db.NewTxRunner(pool, b.identity),
 		Hasher: d.hasher,
 		Clock:  d.clock,
 		Random: rand.Reader,
 		Sender: d.sender,
 		Logger: logger,
-		Stores: stores,
 	})
 	if err != nil {
 		return nil, err
 	}
 	setup := setupapp.NewService(setupapp.Deps{
-		Tx: db.NewTxRunner(pool, func(tx pgx.Tx) setupapp.Repos {
-			return setupapp.Repos{
-				Entities:   setuppg.NewEntities(tx),
-				Households: households.New(app.NewHouseholdGate(identitypg.NewRepos(tx, d.clock))),
-				Audit:      audit.NewWriter(tx, d.clock),
-			}
-		}),
+		Tx:    db.NewTxRunner(pool, b.setup),
 		Clock: d.clock,
+		Types: d.types,
 	})
 	return &api{
 		handlers: server{
@@ -182,6 +176,36 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 		tenant:   tenant.Middleware(identity, logger),
 		logger:   logger,
 	}, nil
+}
+
+// builders build each context's repositories from one transaction. When a
+// use case of one context needs another, the port is an adapter over the
+// other context's app layer, built from the same tx, so everything commits
+// or rolls back together (ADR-0004).
+type builders struct {
+	clock   kernel.Clock
+	catalog func(pgx.Tx) setupapp.CatalogSeeder // tests replace it; nil means the real catalog
+}
+
+func (b builders) identity(tx pgx.Tx) app.Repos {
+	r := identitypg.NewRepos(tx, b.clock)
+	r.Stores = identitystores.New(setupapp.NewStoreReader(b.setup(tx)))
+	return r
+}
+
+func (b builders) setup(tx pgx.Tx) setupapp.Repos {
+	var seeder setupapp.CatalogSeeder = setupcatalog.New(catalogapp.NewSeeder(catalogpg.NewCategories(tx), b.clock))
+	if b.catalog != nil {
+		seeder = b.catalog(tx)
+	}
+	return setupapp.Repos{
+		Entities: setuppg.NewEntities(tx),
+		Stores:   setuppg.NewStores(tx),
+		Catalog:  seeder,
+		// identity's own repositories, without stores: households need none.
+		Households: households.New(app.NewHouseholdGate(identitypg.NewRepos(tx, b.clock))),
+		Audit:      audit.NewWriter(tx, b.clock),
+	}
 }
 
 func (a *api) routes(r *gin.Engine) {

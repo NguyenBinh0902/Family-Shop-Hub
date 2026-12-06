@@ -20,6 +20,10 @@ var (
 		Message: "Không tìm thấy chủ thể kinh doanh."}
 	ErrAccountNotFound = &kernel.Error{Code: "ACCOUNT_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
 		Message: "Không tìm thấy tài khoản."}
+	ErrStoreLimit = &kernel.Error{Code: "BR-27", Kind: kernel.ErrorKindConflict,
+		Message: "Hộ đã có đủ số cửa hàng tối đa."}
+	ErrStoreNotFound = &kernel.Error{Code: "STORE_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
+		Message: "Không tìm thấy cửa hàng."}
 	ErrAccountInactive = &kernel.Error{Code: "ACCOUNT_INACTIVE", Kind: kernel.ErrorKindConflict,
 		Message: "Tài khoản này đã ngưng dùng."}
 )

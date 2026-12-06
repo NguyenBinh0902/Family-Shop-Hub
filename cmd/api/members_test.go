@@ -4,39 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
-	"familyshop-hub/internal/identity/app"
 	"familyshop-hub/internal/kernel"
 	"familyshop-hub/internal/platform/httpapi"
 )
 
-// fakeStores stands in for setup's store directory.
-type fakeStores struct {
-	mu     sync.Mutex
-	stores map[uuid.UUID]app.Store
-}
-
-func (f *fakeStores) Store(_ context.Context, _, storeID uuid.UUID) (app.Store, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	s, ok := f.stores[storeID]
-	if !ok {
-		return app.Store{}, app.ErrNotFound
-	}
-	return s, nil
-}
-
 // addStore creates a real store, with its business entity, in household h,
-// and makes the fake directory know it. The foreign keys from M2 refuse
-// roles in stores that do not exist.
+// directly in the database, for tests that are not about creating stores.
 func (e *env) addStore(household, name string, closed bool) uuid.UUID {
 	e.t.Helper()
 	entity, store := kernel.NewID(), kernel.NewID()
@@ -50,14 +30,6 @@ func (e *env) addStore(household, name string, closed bool) uuid.UUID {
 		allow_negative_stock, status, closed_at, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, 'blue', 'fnb.milk_tea', 1, true, $5, `+closedAt+`, now(), now())`,
 		store, household, entity, name, status)
-	if e.stores != nil {
-		e.stores.mu.Lock()
-		defer e.stores.mu.Unlock()
-		if e.stores.stores == nil {
-			e.stores.stores = map[uuid.UUID]app.Store{}
-		}
-		e.stores.stores[store] = app.Store{Name: name, Closed: closed}
-	}
 	return store
 }
 
@@ -252,19 +224,8 @@ func TestInvitation_UC03_Stores(t *testing.T) {
 		t.Errorf("preview = %s", b)
 	}
 	// The store closes before the invitation is used.
-	e.stores.mu.Lock()
-	e.stores.stores[open] = app.Store{Name: "Đang mở", Closed: true}
-	e.stores.mu.Unlock()
+	e.exec("UPDATE stores SET status = 'CLOSED', closed_at = now() WHERE id = $1", open)
 	e.accept(e.person("0902222222"), code).want(http.StatusConflict, "STORE_CLOSED")
-}
-
-func TestInvitation_M1_StoreRolesWaitForM2(t *testing.T) {
-	e := newEnv(t)
-	boss := e.person(phone)
-	e.stores = nil // newAPI then wires noStores, as in production until M2
-	e.build(slog.New(slog.DiscardHandler), testHasher(), e.sender)
-	e.invite(boss, boss.household, staffAt(kernel.NewID())).want(http.StatusUnprocessableEntity, "STORE_NOT_FOUND")
-	e.invite(boss, boss.household, owner()).want(http.StatusCreated, "")
 }
 
 func TestRegister_UC03_WithInvitation(t *testing.T) {

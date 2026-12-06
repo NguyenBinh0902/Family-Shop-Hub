@@ -29,9 +29,6 @@ func (s *Service) CreateInvitation(ctx context.Context, scope tenant.Scope, role
 	if err != nil {
 		return CreatedInvitation{}, err
 	}
-	if err := s.checkStore(ctx, scope.HouseholdID, a); err != nil {
-		return CreatedInvitation{}, err
-	}
 	code, hash, err := domain.NewToken(s.random)
 	if err != nil {
 		return CreatedInvitation{}, err
@@ -41,6 +38,9 @@ func (s *Service) CreateInvitation(ctx context.Context, scope tenant.Scope, role
 	err = s.tx.InTx(ctx, scope.HouseholdID, func(ctx context.Context, r Repos) error {
 		h, err := lockWritable(ctx, r, scope.HouseholdID)
 		if err != nil {
+			return err
+		}
+		if err := checkStore(ctx, r, scope.HouseholdID, a); err != nil {
 			return err
 		}
 		members, err := r.Memberships.CountMembers(ctx, scope.HouseholdID)
@@ -160,17 +160,18 @@ func (s *Service) LookupInvitation(ctx context.Context, code string) (Invitation
 		}
 		st := inv.State()
 		p = InvitationPreview{HouseholdName: h.State().Name, Assignment: st.Assignment, ExpiresAt: st.ExpiresAt}
-		return nil
+		if p.Assignment.Role() == kernel.RoleOwner {
+			return nil
+		}
+		store, err := r.Stores.Store(ctx, householdID, p.Assignment.StoreID())
+		p.StoreName = store.Name
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		return err
 	})
 	if err != nil {
 		return InvitationPreview{}, err
-	}
-	if p.Assignment.Role() != kernel.RoleOwner {
-		st, err := s.stores.Store(ctx, householdID, p.Assignment.StoreID())
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return InvitationPreview{}, err
-		}
-		p.StoreName = st.Name
 	}
 	return p, nil
 }
@@ -203,7 +204,7 @@ func (s *Service) accept(ctx context.Context, r Repos, householdID uuid.UUID, ha
 	}
 	a := inv.State().Assignment
 	// The store may have closed since the invitation was sent.
-	if err := s.checkStore(ctx, householdID, a); err != nil {
+	if err := checkStore(ctx, r, householdID, a); err != nil {
 		return err
 	}
 	held, err := r.Memberships.OfUser(ctx, householdID, userID)

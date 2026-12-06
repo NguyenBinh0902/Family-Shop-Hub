@@ -184,7 +184,7 @@ func TestWallet(t *testing.T) {
 func TestErrors_AreDistinct(t *testing.T) {
 	seen := map[string]bool{}
 	for _, e := range []*kernel.Error{ErrEntityHasStores, ErrEntityLocked, ErrStoreTypeUnavailable, ErrStoreSuspended,
-		ErrStoreClosed, ErrStoreNotSuspended, ErrAccountInactive, ErrEntityNotFound, ErrAccountNotFound} {
+		ErrStoreClosed, ErrStoreNotSuspended, ErrAccountInactive, ErrEntityNotFound, ErrAccountNotFound, ErrStoreLimit, ErrStoreNotFound} {
 		if e.Code == "" || e.Message == "" || e.Kind == kernel.ErrorKindUnknown || seen[e.Code] {
 			t.Errorf("error %+v is incomplete or reuses a code", e)
 		}

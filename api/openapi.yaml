@@ -435,6 +435,114 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BusinessEntity" }
         default: { $ref: "#/components/responses/Error" }
+  /store-types:
+    get:
+      operationId: listStoreTypes
+      tags: [setup]
+      summary: Các loại hình mở cho cửa hàng mới (UC-06)
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/StoreType" } }
+        default: { $ref: "#/components/responses/Error" }
+  /households/{householdId}/stores:
+    parameters:
+      - { name: householdId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: createStore
+      tags: [setup]
+      summary: Tạo cửa hàng theo loại hình, nạp dữ liệu mẫu (UC-06)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateStore" }
+      responses:
+        "201":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Store" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getStore
+      tags: [setup]
+      summary: Cửa hàng, kèm capability và vai trò của người xem
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Store" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateStore
+      tags: [setup]
+      summary: Sửa thông tin cửa hàng (UC-08)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateStore" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Store" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/suspend:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: suspendStore
+      tags: [setup]
+      summary: "Tạm ngưng cửa hàng: chỉ còn xem được (UC-08)"
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Store" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/resume:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: resumeStore
+      tags: [setup]
+      summary: Mở lại cửa hàng đang tạm ngưng (UC-08)
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Store" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/close:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: closeStore
+      tags: [setup]
+      summary: Đóng cửa hàng vĩnh viễn, phải gõ lại tên (UC-08, BR-05)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CloseStore" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Store" }
+        default: { $ref: "#/components/responses/Error" }
   /me:
     get:
       operationId: getMe
@@ -509,6 +617,88 @@ components:
     Role:
       type: string
       enum: [OWNER, MANAGER, STAFF]
+    Capability:
+      type: object
+      required: [code, name, description]
+      properties:
+        code: { type: string, example: inv.quantity }
+        name: { type: string }
+        description: { type: string }
+    StoreType:
+      type: object
+      required: [code, version, name, description, group, icon, capabilities]
+      properties:
+        code: { type: string, example: fnb.milk_tea }
+        version: { type: integer }
+        name: { type: string }
+        description: { type: string }
+        group: { type: string, enum: [FNB, SERIAL] }
+        icon: { type: string, description: Tên icon lucide. }
+        capabilities:
+          type: array
+          items: { $ref: "#/components/schemas/Capability" }
+    StoreColor:
+      type: string
+      enum: [red, orange, amber, green, teal, blue, violet, pink]
+    StoreStatus:
+      type: string
+      enum: [ACTIVE, SUSPENDED, CLOSED]
+    CreateStore:
+      type: object
+      required: [storeTypeCode, businessEntityId, name, color]
+      properties:
+        storeTypeCode: { type: string }
+        businessEntityId: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        phone: { type: string }
+        color: { $ref: "#/components/schemas/StoreColor" }
+    UpdateStore:
+      type: object
+      description: Chỉ các trường gửi lên được đổi.
+      properties:
+        name: { type: string }
+        address: { type: string }
+        phone: { type: string, description: Chuỗi rỗng để xóa số điện thoại. }
+        color: { $ref: "#/components/schemas/StoreColor" }
+        businessEntityId: { type: string, format: uuid }
+        allowNegativeStock: { type: boolean }
+        staffDiscountCapPercent: { type: integer, minimum: 0, maximum: 100 }
+    CloseStore:
+      type: object
+      required: [confirmName]
+      properties:
+        confirmName: { type: string, description: Tên cửa hàng gõ lại để xác nhận. }
+    Store:
+      type: object
+      required: [id, householdId, name, address, color, status, storeType, capabilities, businessEntityId,
+                 allowNegativeStock, staffDiscountCapPercent, costingMethod, hasTransactions, role]
+      properties:
+        id: { type: string, format: uuid }
+        householdId: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        phone: { type: string }
+        color: { $ref: "#/components/schemas/StoreColor" }
+        status: { $ref: "#/components/schemas/StoreStatus" }
+        storeType:
+          type: object
+          required: [code, version, name, icon]
+          properties:
+            code: { type: string }
+            version: { type: integer }
+            name: { type: string }
+            icon: { type: string }
+        capabilities:
+          type: array
+          description: Mã capability; giao diện ẩn chức năng theo danh sách này, không theo mã loại hình.
+          items: { type: string }
+        businessEntityId: { type: string, format: uuid }
+        allowNegativeStock: { type: boolean }
+        staffDiscountCapPercent: { type: integer }
+        costingMethod: { type: string, enum: [WEIGHTED_AVERAGE] }
+        hasTransactions: { type: boolean }
+        role: { $ref: "#/components/schemas/Role" }
     EntityInfo:
       type: object
       required: [legalName, ownerName]

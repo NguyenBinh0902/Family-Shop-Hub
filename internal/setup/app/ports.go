@@ -17,6 +17,8 @@ var ErrNotFound = errors.New("setup: not found")
 // Repos are the repositories of one transaction (ADR-0004).
 type Repos struct {
 	Entities   EntityRepository
+	Stores     StoreRepository
+	Catalog    CatalogSeeder
 	Households HouseholdGate
 	Audit      AuditLogger
 }
@@ -59,6 +61,32 @@ type EntityRepository interface {
 	WalletForUpdate(ctx context.Context, householdID, entityID, id uuid.UUID) (domain.Wallet, error)
 	CreateWallet(ctx context.Context, w domain.Wallet) error
 	SaveWallet(ctx context.Context, w domain.Wallet) error
+}
+
+// StoreRepository stores stores.
+type StoreRepository interface {
+	Create(ctx context.Context, s domain.Store) error
+	Get(ctx context.Context, householdID, id uuid.UUID) (domain.Store, error)
+	GetForUpdate(ctx context.Context, householdID, id uuid.UUID) (domain.Store, error)
+	Update(ctx context.Context, s domain.Store) error
+	// CountOpen counts stores that are not closed (BR-27).
+	CountOpen(ctx context.Context, householdID uuid.UUID) (int, error)
+	// HouseholdOf finds the household of a store. Inside a user-scoped
+	// transaction it only finds stores the user may enter (ADR-0005).
+	HouseholdOf(ctx context.Context, storeID uuid.UUID) (uuid.UUID, error)
+}
+
+// CatalogSeeder loads sample data into the catalog of a new store (UC-06).
+type CatalogSeeder interface {
+	SeedCategories(ctx context.Context, householdID, storeID uuid.UUID, names []string) error
+}
+
+// StoreTypes are the store types of this build. *storetypes.Registry
+// implements it.
+type StoreTypes interface {
+	Get(code string, version int) (domain.StoreType, bool)
+	Latest(code string) (domain.StoreType, bool)
+	Available() []domain.StoreType
 }
 
 // AuditLogger records sensitive actions (BR-26). *audit.Writer implements it.

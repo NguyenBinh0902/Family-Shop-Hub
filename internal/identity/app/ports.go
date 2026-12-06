@@ -25,6 +25,7 @@ type Repos struct {
 	Households    HouseholdRepository
 	Memberships   MembershipRepository
 	Invitations   InvitationRepository
+	Stores        StoreDirectory
 	Audit         AuditLogger
 }
 
@@ -138,10 +139,12 @@ type Store struct {
 	Closed bool
 }
 
-// StoreDirectory looks up stores of a household; ErrNotFound if there is none
-// with that id. Setup implements it from M2.
+// StoreDirectory looks up stores; setup implements it. Both methods return
+// ErrNotFound for a store that does not exist or, in a user-scoped
+// transaction, one the user may not enter.
 type StoreDirectory interface {
 	Store(ctx context.Context, householdID, storeID uuid.UUID) (Store, error)
+	HouseholdOf(ctx context.Context, storeID uuid.UUID) (uuid.UUID, error)
 }
 
 // AuditLogger records sensitive actions (BR-26). *audit.Writer implements it.

@@ -31,11 +31,11 @@ func lockWritable(ctx context.Context, r Repos, householdID uuid.UUID) (domain.H
 }
 
 // checkStore makes sure a store role names an open store of the household.
-func (s *Service) checkStore(ctx context.Context, householdID uuid.UUID, a domain.Assignment) error {
+func checkStore(ctx context.Context, r Repos, householdID uuid.UUID, a domain.Assignment) error {
 	if a.Role() == kernel.RoleOwner {
 		return nil
 	}
-	st, err := s.stores.Store(ctx, householdID, a.StoreID())
+	st, err := r.Stores.Store(ctx, householdID, a.StoreID())
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return domain.ErrStoreNotFound
@@ -107,12 +107,12 @@ func (s *Service) AddMembership(ctx context.Context, scope tenant.Scope, cmd Add
 	if err != nil {
 		return domain.MembershipState{}, err
 	}
-	if err := s.checkStore(ctx, scope.HouseholdID, a); err != nil {
-		return domain.MembershipState{}, err
-	}
 	m := domain.NewMembership(kernel.NewID(), scope.HouseholdID, cmd.UserID, a, s.clock.Now())
 	err = s.tx.InTx(ctx, scope.HouseholdID, func(ctx context.Context, r Repos) error {
 		if _, err := lockWritable(ctx, r, scope.HouseholdID); err != nil {
+			return err
+		}
+		if err := checkStore(ctx, r, scope.HouseholdID, a); err != nil {
 			return err
 		}
 		held, err := r.Memberships.OfUser(ctx, scope.HouseholdID, cmd.UserID)

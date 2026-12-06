@@ -180,9 +180,9 @@ func loadFile(fsys fs.FS, p string) (domain.StoreType, error) {
 	if f.Defaults.AllowNegativeStock == nil {
 		bad("defaults.allowNegativeStock is required (BR-13)")
 	}
-	caps, err := domain.NewCapabilitySet(f.Capabilities)
-	if err != nil {
-		bad("%v", err)
+	caps, capsErr := domain.NewCapabilitySet(f.Capabilities)
+	if capsErr != nil {
+		bad("%v", capsErr)
 	}
 
 	t := domain.StoreType{
@@ -241,7 +241,9 @@ func loadFile(fsys fs.FS, p string) (domain.StoreType, error) {
 	}
 	t.Seed.Categories = f.Seed.Categories
 
-	if len(f.Seed.OptionGroups) > 0 && !caps.Has(domain.FnbOptions) {
+	// Skipped when the capabilities themselves are broken: the set is empty
+	// then, and the message would point at the wrong problem.
+	if capsErr == nil && len(f.Seed.OptionGroups) > 0 && !caps.Has(domain.FnbOptions) {
 		bad("seed: option groups need capability %q", domain.FnbOptions)
 	}
 	var groupNames []string
