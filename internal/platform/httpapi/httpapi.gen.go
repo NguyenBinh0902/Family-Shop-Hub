@@ -89,6 +89,36 @@ type AuthConfig struct {
 	PasswordResetEnabled bool `json:"passwordResetEnabled"`
 }
 
+// BankAccount defines model for BankAccount.
+type BankAccount struct {
+	AccountHolder string             `json:"accountHolder"`
+	AccountNumber string             `json:"accountNumber"`
+	Active        bool               `json:"active"`
+	BankName      string             `json:"bankName"`
+	Id            openapi_types.UUID `json:"id"`
+}
+
+// BankAccountInfo defines model for BankAccountInfo.
+type BankAccountInfo struct {
+	AccountHolder string `json:"accountHolder"`
+	AccountNumber string `json:"accountNumber"`
+	BankName      string `json:"bankName"`
+}
+
+// BusinessEntity defines model for BusinessEntity.
+type BusinessEntity struct {
+	Address      string             `json:"address"`
+	BankAccounts []BankAccount      `json:"bankAccounts"`
+	Id           openapi_types.UUID `json:"id"`
+	LegalName    string             `json:"legalName"`
+
+	// MissingTaxCode Hiện nhắc "Bổ sung mã số thuế" (UC-05).
+	MissingTaxCode bool     `json:"missingTaxCode"`
+	OwnerName      string   `json:"ownerName"`
+	TaxCode        *string  `json:"taxCode,omitempty"`
+	Wallets        []Wallet `json:"wallets"`
+}
+
 // CreatedInvitation defines model for CreatedInvitation.
 type CreatedInvitation struct {
 	// Code Đưa vào link /invite#<code>.
@@ -98,6 +128,20 @@ type CreatedInvitation struct {
 	Id        openapi_types.UUID  `json:"id"`
 	Role      Role                `json:"role"`
 	StoreId   *openapi_types.UUID `json:"storeId,omitempty"`
+}
+
+// EntityInfo defines model for EntityInfo.
+type EntityInfo struct {
+	Address *string `json:"address,omitempty"`
+
+	// LegalName Tên hộ kinh doanh trên giấy đăng ký.
+	LegalName string `json:"legalName"`
+
+	// OwnerName Người đứng tên.
+	OwnerName string `json:"ownerName"`
+
+	// TaxCode Mã số thuế, 10-13 chữ số; bỏ trống nếu chưa có.
+	TaxCode *string `json:"taxCode,omitempty"`
 }
 
 // FieldProblem defines model for FieldProblem.
@@ -253,6 +297,24 @@ type User struct {
 	Phone       string             `json:"phone"`
 }
 
+// Wallet defines model for Wallet.
+type Wallet struct {
+	Account string             `json:"account"`
+	Active  bool               `json:"active"`
+	Id      openapi_types.UUID `json:"id"`
+
+	// Provider Example: MoMo
+	Provider string `json:"provider"`
+}
+
+// WalletInfo defines model for WalletInfo.
+type WalletInfo struct {
+	Account string `json:"account"`
+
+	// Provider Example: MoMo
+	Provider string `json:"provider"`
+}
+
 // Error Problem Details (RFC 9457) kèm hai trường mở rộng `code` và `errors`.
 type Error = Problem
 
@@ -270,6 +332,24 @@ type RequestPasswordResetJSONRequestBody = PasswordResetRequest
 
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest
+
+// CreateBusinessEntityJSONRequestBody defines body for CreateBusinessEntity for application/json ContentType.
+type CreateBusinessEntityJSONRequestBody = EntityInfo
+
+// UpdateBusinessEntityJSONRequestBody defines body for UpdateBusinessEntity for application/json ContentType.
+type UpdateBusinessEntityJSONRequestBody = EntityInfo
+
+// AddBankAccountJSONRequestBody defines body for AddBankAccount for application/json ContentType.
+type AddBankAccountJSONRequestBody = BankAccountInfo
+
+// UpdateBankAccountJSONRequestBody defines body for UpdateBankAccount for application/json ContentType.
+type UpdateBankAccountJSONRequestBody = BankAccountInfo
+
+// AddWalletJSONRequestBody defines body for AddWallet for application/json ContentType.
+type AddWalletJSONRequestBody = WalletInfo
+
+// UpdateWalletJSONRequestBody defines body for UpdateWallet for application/json ContentType.
+type UpdateWalletJSONRequestBody = WalletInfo
 
 // CreateInvitationJSONRequestBody defines body for CreateInvitation for application/json ContentType.
 type CreateInvitationJSONRequestBody = Assignment
@@ -306,6 +386,39 @@ type ServerInterface interface {
 	// GetHealthz Kiểm tra máy chủ và kết nối cơ sở dữ liệu
 	// (GET /healthz)
 	GetHealthz(c *gin.Context)
+	// ListBusinessEntities Chủ thể kinh doanh của hộ (UC-05)
+	// (GET /households/{householdId}/business-entities)
+	ListBusinessEntities(c *gin.Context, householdId openapi_types.UUID)
+	// CreateBusinessEntity Tạo chủ thể kinh doanh (UC-05)
+	// (POST /households/{householdId}/business-entities)
+	CreateBusinessEntity(c *gin.Context, householdId openapi_types.UUID)
+	// DeleteBusinessEntity Xóa chủ thể không còn cửa hàng nào (UC-05)
+	// (DELETE /households/{householdId}/business-entities/{entityId})
+	DeleteBusinessEntity(c *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID)
+	// GetBusinessEntity Một chủ thể kinh doanh
+	// (GET /households/{householdId}/business-entities/{entityId})
+	GetBusinessEntity(c *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID)
+	// UpdateBusinessEntity Sửa thông tin chủ thể (UC-05)
+	// (PUT /households/{householdId}/business-entities/{entityId})
+	UpdateBusinessEntity(c *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID)
+	// AddBankAccount Thêm tài khoản ngân hàng (TAX-02)
+	// (POST /households/{householdId}/business-entities/{entityId}/bank-accounts)
+	AddBankAccount(c *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID)
+	// DeactivateBankAccount Ngưng dùng tài khoản; bản ghi được giữ cho các thanh toán cũ
+	// (DELETE /households/{householdId}/business-entities/{entityId}/bank-accounts/{accountId})
+	DeactivateBankAccount(c *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID, accountId openapi_types.UUID)
+	// UpdateBankAccount Sửa tài khoản ngân hàng đang dùng
+	// (PUT /households/{householdId}/business-entities/{entityId}/bank-accounts/{accountId})
+	UpdateBankAccount(c *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID, accountId openapi_types.UUID)
+	// AddWallet Thêm ví điện tử (TAX-02)
+	// (POST /households/{householdId}/business-entities/{entityId}/wallets)
+	AddWallet(c *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID)
+	// DeactivateWallet Ngưng dùng ví; bản ghi được giữ cho các thanh toán cũ
+	// (DELETE /households/{householdId}/business-entities/{entityId}/wallets/{walletId})
+	DeactivateWallet(c *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID, walletId openapi_types.UUID)
+	// UpdateWallet Sửa ví đang dùng
+	// (PUT /households/{householdId}/business-entities/{entityId}/wallets/{walletId})
+	UpdateWallet(c *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID, walletId openapi_types.UUID)
 	// ListInvitations Lời mời còn chờ nhận
 	// (GET /households/{householdId}/invitations)
 	ListInvitations(c *gin.Context, householdId openapi_types.UUID)
@@ -436,6 +549,398 @@ func (siw *ServerInterfaceWrapper) GetHealthz(c *gin.Context) {
 	}
 
 	siw.Handler.GetHealthz(c)
+}
+
+// ListBusinessEntities operation middleware
+func (siw *ServerInterfaceWrapper) ListBusinessEntities(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListBusinessEntities(c, householdId)
+}
+
+// CreateBusinessEntity operation middleware
+func (siw *ServerInterfaceWrapper) CreateBusinessEntity(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateBusinessEntity(c, householdId)
+}
+
+// DeleteBusinessEntity operation middleware
+func (siw *ServerInterfaceWrapper) DeleteBusinessEntity(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "entityId" -------------
+	var entityId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entityId", c.Param("entityId"), &entityId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter entityId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteBusinessEntity(c, householdId, entityId)
+}
+
+// GetBusinessEntity operation middleware
+func (siw *ServerInterfaceWrapper) GetBusinessEntity(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "entityId" -------------
+	var entityId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entityId", c.Param("entityId"), &entityId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter entityId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetBusinessEntity(c, householdId, entityId)
+}
+
+// UpdateBusinessEntity operation middleware
+func (siw *ServerInterfaceWrapper) UpdateBusinessEntity(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "entityId" -------------
+	var entityId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entityId", c.Param("entityId"), &entityId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter entityId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateBusinessEntity(c, householdId, entityId)
+}
+
+// AddBankAccount operation middleware
+func (siw *ServerInterfaceWrapper) AddBankAccount(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "entityId" -------------
+	var entityId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entityId", c.Param("entityId"), &entityId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter entityId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.AddBankAccount(c, householdId, entityId)
+}
+
+// DeactivateBankAccount operation middleware
+func (siw *ServerInterfaceWrapper) DeactivateBankAccount(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "entityId" -------------
+	var entityId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entityId", c.Param("entityId"), &entityId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter entityId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", c.Param("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter accountId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeactivateBankAccount(c, householdId, entityId, accountId)
+}
+
+// UpdateBankAccount operation middleware
+func (siw *ServerInterfaceWrapper) UpdateBankAccount(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "entityId" -------------
+	var entityId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entityId", c.Param("entityId"), &entityId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter entityId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", c.Param("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter accountId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateBankAccount(c, householdId, entityId, accountId)
+}
+
+// AddWallet operation middleware
+func (siw *ServerInterfaceWrapper) AddWallet(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "entityId" -------------
+	var entityId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entityId", c.Param("entityId"), &entityId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter entityId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.AddWallet(c, householdId, entityId)
+}
+
+// DeactivateWallet operation middleware
+func (siw *ServerInterfaceWrapper) DeactivateWallet(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "entityId" -------------
+	var entityId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entityId", c.Param("entityId"), &entityId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter entityId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "walletId" -------------
+	var walletId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "walletId", c.Param("walletId"), &walletId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter walletId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeactivateWallet(c, householdId, entityId, walletId)
+}
+
+// UpdateWallet operation middleware
+func (siw *ServerInterfaceWrapper) UpdateWallet(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "entityId" -------------
+	var entityId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entityId", c.Param("entityId"), &entityId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter entityId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "walletId" -------------
+	var walletId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "walletId", c.Param("walletId"), &walletId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter walletId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateWallet(c, householdId, entityId, walletId)
 }
 
 // ListInvitations operation middleware
@@ -722,6 +1227,17 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/households/:householdId/invitations", wrapper.ListInvitations)
 	router.POST(options.BaseURL+"/households/:householdId/invitations", wrapper.CreateInvitation)
 	router.DELETE(options.BaseURL+"/households/:householdId/invitations/:invitationId", wrapper.RevokeInvitation)
+	router.GET(options.BaseURL+"/households/:householdId/business-entities", wrapper.ListBusinessEntities)
+	router.POST(options.BaseURL+"/households/:householdId/business-entities", wrapper.CreateBusinessEntity)
+	router.DELETE(options.BaseURL+"/households/:householdId/business-entities/:entityId", wrapper.DeleteBusinessEntity)
+	router.GET(options.BaseURL+"/households/:householdId/business-entities/:entityId", wrapper.GetBusinessEntity)
+	router.PUT(options.BaseURL+"/households/:householdId/business-entities/:entityId", wrapper.UpdateBusinessEntity)
+	router.POST(options.BaseURL+"/households/:householdId/business-entities/:entityId/bank-accounts", wrapper.AddBankAccount)
+	router.DELETE(options.BaseURL+"/households/:householdId/business-entities/:entityId/bank-accounts/:accountId", wrapper.DeactivateBankAccount)
+	router.PUT(options.BaseURL+"/households/:householdId/business-entities/:entityId/bank-accounts/:accountId", wrapper.UpdateBankAccount)
+	router.POST(options.BaseURL+"/households/:householdId/business-entities/:entityId/wallets", wrapper.AddWallet)
+	router.DELETE(options.BaseURL+"/households/:householdId/business-entities/:entityId/wallets/:walletId", wrapper.DeactivateWallet)
+	router.PUT(options.BaseURL+"/households/:householdId/business-entities/:entityId/wallets/:walletId", wrapper.UpdateWallet)
 	router.GET(options.BaseURL+"/me", wrapper.GetMe)
 }
 
@@ -1036,6 +1552,448 @@ func (response GetHealthz503ApplicationProblemPlusJSONResponse) VisitGetHealthzR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBusinessEntitiesRequestObject struct {
+	HouseholdId openapi_types.UUID `json:"householdId"`
+}
+
+type ListBusinessEntitiesResponseObject interface {
+	VisitListBusinessEntitiesResponse(w http.ResponseWriter) error
+}
+
+type ListBusinessEntities200JSONResponse []BusinessEntity
+
+func (response ListBusinessEntities200JSONResponse) VisitListBusinessEntitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBusinessEntitiesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListBusinessEntitiesdefaultApplicationProblemPlusJSONResponse) VisitListBusinessEntitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBusinessEntityRequestObject struct {
+	HouseholdId openapi_types.UUID `json:"householdId"`
+	Body        *CreateBusinessEntityJSONRequestBody
+}
+
+type CreateBusinessEntityResponseObject interface {
+	VisitCreateBusinessEntityResponse(w http.ResponseWriter) error
+}
+
+type CreateBusinessEntity201JSONResponse BusinessEntity
+
+func (response CreateBusinessEntity201JSONResponse) VisitCreateBusinessEntityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBusinessEntitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateBusinessEntitydefaultApplicationProblemPlusJSONResponse) VisitCreateBusinessEntityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteBusinessEntityRequestObject struct {
+	HouseholdId openapi_types.UUID `json:"householdId"`
+	EntityId    openapi_types.UUID `json:"entityId"`
+}
+
+type DeleteBusinessEntityResponseObject interface {
+	VisitDeleteBusinessEntityResponse(w http.ResponseWriter) error
+}
+
+type DeleteBusinessEntity204Response struct {
+}
+
+func (response DeleteBusinessEntity204Response) VisitDeleteBusinessEntityResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteBusinessEntitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteBusinessEntitydefaultApplicationProblemPlusJSONResponse) VisitDeleteBusinessEntityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBusinessEntityRequestObject struct {
+	HouseholdId openapi_types.UUID `json:"householdId"`
+	EntityId    openapi_types.UUID `json:"entityId"`
+}
+
+type GetBusinessEntityResponseObject interface {
+	VisitGetBusinessEntityResponse(w http.ResponseWriter) error
+}
+
+type GetBusinessEntity200JSONResponse BusinessEntity
+
+func (response GetBusinessEntity200JSONResponse) VisitGetBusinessEntityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBusinessEntitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetBusinessEntitydefaultApplicationProblemPlusJSONResponse) VisitGetBusinessEntityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateBusinessEntityRequestObject struct {
+	HouseholdId openapi_types.UUID `json:"householdId"`
+	EntityId    openapi_types.UUID `json:"entityId"`
+	Body        *UpdateBusinessEntityJSONRequestBody
+}
+
+type UpdateBusinessEntityResponseObject interface {
+	VisitUpdateBusinessEntityResponse(w http.ResponseWriter) error
+}
+
+type UpdateBusinessEntity200JSONResponse BusinessEntity
+
+func (response UpdateBusinessEntity200JSONResponse) VisitUpdateBusinessEntityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateBusinessEntitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateBusinessEntitydefaultApplicationProblemPlusJSONResponse) VisitUpdateBusinessEntityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddBankAccountRequestObject struct {
+	HouseholdId openapi_types.UUID `json:"householdId"`
+	EntityId    openapi_types.UUID `json:"entityId"`
+	Body        *AddBankAccountJSONRequestBody
+}
+
+type AddBankAccountResponseObject interface {
+	VisitAddBankAccountResponse(w http.ResponseWriter) error
+}
+
+type AddBankAccount201JSONResponse BusinessEntity
+
+func (response AddBankAccount201JSONResponse) VisitAddBankAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddBankAccountdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddBankAccountdefaultApplicationProblemPlusJSONResponse) VisitAddBankAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeactivateBankAccountRequestObject struct {
+	HouseholdId openapi_types.UUID `json:"householdId"`
+	EntityId    openapi_types.UUID `json:"entityId"`
+	AccountId   openapi_types.UUID `json:"accountId"`
+}
+
+type DeactivateBankAccountResponseObject interface {
+	VisitDeactivateBankAccountResponse(w http.ResponseWriter) error
+}
+
+type DeactivateBankAccount200JSONResponse BusinessEntity
+
+func (response DeactivateBankAccount200JSONResponse) VisitDeactivateBankAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeactivateBankAccountdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeactivateBankAccountdefaultApplicationProblemPlusJSONResponse) VisitDeactivateBankAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateBankAccountRequestObject struct {
+	HouseholdId openapi_types.UUID `json:"householdId"`
+	EntityId    openapi_types.UUID `json:"entityId"`
+	AccountId   openapi_types.UUID `json:"accountId"`
+	Body        *UpdateBankAccountJSONRequestBody
+}
+
+type UpdateBankAccountResponseObject interface {
+	VisitUpdateBankAccountResponse(w http.ResponseWriter) error
+}
+
+type UpdateBankAccount200JSONResponse BusinessEntity
+
+func (response UpdateBankAccount200JSONResponse) VisitUpdateBankAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateBankAccountdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateBankAccountdefaultApplicationProblemPlusJSONResponse) VisitUpdateBankAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddWalletRequestObject struct {
+	HouseholdId openapi_types.UUID `json:"householdId"`
+	EntityId    openapi_types.UUID `json:"entityId"`
+	Body        *AddWalletJSONRequestBody
+}
+
+type AddWalletResponseObject interface {
+	VisitAddWalletResponse(w http.ResponseWriter) error
+}
+
+type AddWallet201JSONResponse BusinessEntity
+
+func (response AddWallet201JSONResponse) VisitAddWalletResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddWalletdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddWalletdefaultApplicationProblemPlusJSONResponse) VisitAddWalletResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeactivateWalletRequestObject struct {
+	HouseholdId openapi_types.UUID `json:"householdId"`
+	EntityId    openapi_types.UUID `json:"entityId"`
+	WalletId    openapi_types.UUID `json:"walletId"`
+}
+
+type DeactivateWalletResponseObject interface {
+	VisitDeactivateWalletResponse(w http.ResponseWriter) error
+}
+
+type DeactivateWallet200JSONResponse BusinessEntity
+
+func (response DeactivateWallet200JSONResponse) VisitDeactivateWalletResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeactivateWalletdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeactivateWalletdefaultApplicationProblemPlusJSONResponse) VisitDeactivateWalletResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateWalletRequestObject struct {
+	HouseholdId openapi_types.UUID `json:"householdId"`
+	EntityId    openapi_types.UUID `json:"entityId"`
+	WalletId    openapi_types.UUID `json:"walletId"`
+	Body        *UpdateWalletJSONRequestBody
+}
+
+type UpdateWalletResponseObject interface {
+	VisitUpdateWalletResponse(w http.ResponseWriter) error
+}
+
+type UpdateWallet200JSONResponse BusinessEntity
+
+func (response UpdateWallet200JSONResponse) VisitUpdateWalletResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateWalletdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateWalletdefaultApplicationProblemPlusJSONResponse) VisitUpdateWalletResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1439,6 +2397,39 @@ type StrictServerInterface interface {
 	// GetHealthz Kiểm tra máy chủ và kết nối cơ sở dữ liệu
 	// (GET /healthz)
 	GetHealthz(ctx context.Context, request GetHealthzRequestObject) (GetHealthzResponseObject, error)
+	// ListBusinessEntities Chủ thể kinh doanh của hộ (UC-05)
+	// (GET /households/{householdId}/business-entities)
+	ListBusinessEntities(ctx context.Context, request ListBusinessEntitiesRequestObject) (ListBusinessEntitiesResponseObject, error)
+	// CreateBusinessEntity Tạo chủ thể kinh doanh (UC-05)
+	// (POST /households/{householdId}/business-entities)
+	CreateBusinessEntity(ctx context.Context, request CreateBusinessEntityRequestObject) (CreateBusinessEntityResponseObject, error)
+	// DeleteBusinessEntity Xóa chủ thể không còn cửa hàng nào (UC-05)
+	// (DELETE /households/{householdId}/business-entities/{entityId})
+	DeleteBusinessEntity(ctx context.Context, request DeleteBusinessEntityRequestObject) (DeleteBusinessEntityResponseObject, error)
+	// GetBusinessEntity Một chủ thể kinh doanh
+	// (GET /households/{householdId}/business-entities/{entityId})
+	GetBusinessEntity(ctx context.Context, request GetBusinessEntityRequestObject) (GetBusinessEntityResponseObject, error)
+	// UpdateBusinessEntity Sửa thông tin chủ thể (UC-05)
+	// (PUT /households/{householdId}/business-entities/{entityId})
+	UpdateBusinessEntity(ctx context.Context, request UpdateBusinessEntityRequestObject) (UpdateBusinessEntityResponseObject, error)
+	// AddBankAccount Thêm tài khoản ngân hàng (TAX-02)
+	// (POST /households/{householdId}/business-entities/{entityId}/bank-accounts)
+	AddBankAccount(ctx context.Context, request AddBankAccountRequestObject) (AddBankAccountResponseObject, error)
+	// DeactivateBankAccount Ngưng dùng tài khoản; bản ghi được giữ cho các thanh toán cũ
+	// (DELETE /households/{householdId}/business-entities/{entityId}/bank-accounts/{accountId})
+	DeactivateBankAccount(ctx context.Context, request DeactivateBankAccountRequestObject) (DeactivateBankAccountResponseObject, error)
+	// UpdateBankAccount Sửa tài khoản ngân hàng đang dùng
+	// (PUT /households/{householdId}/business-entities/{entityId}/bank-accounts/{accountId})
+	UpdateBankAccount(ctx context.Context, request UpdateBankAccountRequestObject) (UpdateBankAccountResponseObject, error)
+	// AddWallet Thêm ví điện tử (TAX-02)
+	// (POST /households/{householdId}/business-entities/{entityId}/wallets)
+	AddWallet(ctx context.Context, request AddWalletRequestObject) (AddWalletResponseObject, error)
+	// DeactivateWallet Ngưng dùng ví; bản ghi được giữ cho các thanh toán cũ
+	// (DELETE /households/{householdId}/business-entities/{entityId}/wallets/{walletId})
+	DeactivateWallet(ctx context.Context, request DeactivateWalletRequestObject) (DeactivateWalletResponseObject, error)
+	// UpdateWallet Sửa ví đang dùng
+	// (PUT /households/{householdId}/business-entities/{entityId}/wallets/{walletId})
+	UpdateWallet(ctx context.Context, request UpdateWalletRequestObject) (UpdateWalletResponseObject, error)
 	// ListInvitations Lời mời còn chờ nhận
 	// (GET /households/{householdId}/invitations)
 	ListInvitations(ctx context.Context, request ListInvitationsRequestObject) (ListInvitationsResponseObject, error)
@@ -1764,6 +2755,413 @@ func (sh *strictHandler) GetHealthz(ctx *gin.Context) {
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(GetHealthzResponseObject); ok {
 		if err := validResponse.VisitGetHealthzResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBusinessEntities operation middleware
+func (sh *strictHandler) ListBusinessEntities(ctx *gin.Context, householdId openapi_types.UUID) {
+	var request ListBusinessEntitiesRequestObject
+
+	request.HouseholdId = householdId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListBusinessEntities(ctx, request.(ListBusinessEntitiesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBusinessEntities")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListBusinessEntitiesResponseObject); ok {
+		if err := validResponse.VisitListBusinessEntitiesResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateBusinessEntity operation middleware
+func (sh *strictHandler) CreateBusinessEntity(ctx *gin.Context, householdId openapi_types.UUID) {
+	var request CreateBusinessEntityRequestObject
+
+	request.HouseholdId = householdId
+
+	var body CreateBusinessEntityJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreateBusinessEntity(ctx, request.(CreateBusinessEntityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateBusinessEntity")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateBusinessEntityResponseObject); ok {
+		if err := validResponse.VisitCreateBusinessEntityResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteBusinessEntity operation middleware
+func (sh *strictHandler) DeleteBusinessEntity(ctx *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID) {
+	var request DeleteBusinessEntityRequestObject
+
+	request.HouseholdId = householdId
+	request.EntityId = entityId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.DeleteBusinessEntity(ctx, request.(DeleteBusinessEntityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteBusinessEntity")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(DeleteBusinessEntityResponseObject); ok {
+		if err := validResponse.VisitDeleteBusinessEntityResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBusinessEntity operation middleware
+func (sh *strictHandler) GetBusinessEntity(ctx *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID) {
+	var request GetBusinessEntityRequestObject
+
+	request.HouseholdId = householdId
+	request.EntityId = entityId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetBusinessEntity(ctx, request.(GetBusinessEntityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBusinessEntity")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetBusinessEntityResponseObject); ok {
+		if err := validResponse.VisitGetBusinessEntityResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateBusinessEntity operation middleware
+func (sh *strictHandler) UpdateBusinessEntity(ctx *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID) {
+	var request UpdateBusinessEntityRequestObject
+
+	request.HouseholdId = householdId
+	request.EntityId = entityId
+
+	var body UpdateBusinessEntityJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.UpdateBusinessEntity(ctx, request.(UpdateBusinessEntityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateBusinessEntity")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(UpdateBusinessEntityResponseObject); ok {
+		if err := validResponse.VisitUpdateBusinessEntityResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddBankAccount operation middleware
+func (sh *strictHandler) AddBankAccount(ctx *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID) {
+	var request AddBankAccountRequestObject
+
+	request.HouseholdId = householdId
+	request.EntityId = entityId
+
+	var body AddBankAccountJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.AddBankAccount(ctx, request.(AddBankAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddBankAccount")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(AddBankAccountResponseObject); ok {
+		if err := validResponse.VisitAddBankAccountResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeactivateBankAccount operation middleware
+func (sh *strictHandler) DeactivateBankAccount(ctx *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID, accountId openapi_types.UUID) {
+	var request DeactivateBankAccountRequestObject
+
+	request.HouseholdId = householdId
+	request.EntityId = entityId
+	request.AccountId = accountId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.DeactivateBankAccount(ctx, request.(DeactivateBankAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeactivateBankAccount")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(DeactivateBankAccountResponseObject); ok {
+		if err := validResponse.VisitDeactivateBankAccountResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateBankAccount operation middleware
+func (sh *strictHandler) UpdateBankAccount(ctx *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID, accountId openapi_types.UUID) {
+	var request UpdateBankAccountRequestObject
+
+	request.HouseholdId = householdId
+	request.EntityId = entityId
+	request.AccountId = accountId
+
+	var body UpdateBankAccountJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.UpdateBankAccount(ctx, request.(UpdateBankAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateBankAccount")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(UpdateBankAccountResponseObject); ok {
+		if err := validResponse.VisitUpdateBankAccountResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddWallet operation middleware
+func (sh *strictHandler) AddWallet(ctx *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID) {
+	var request AddWalletRequestObject
+
+	request.HouseholdId = householdId
+	request.EntityId = entityId
+
+	var body AddWalletJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.AddWallet(ctx, request.(AddWalletRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddWallet")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(AddWalletResponseObject); ok {
+		if err := validResponse.VisitAddWalletResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeactivateWallet operation middleware
+func (sh *strictHandler) DeactivateWallet(ctx *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID, walletId openapi_types.UUID) {
+	var request DeactivateWalletRequestObject
+
+	request.HouseholdId = householdId
+	request.EntityId = entityId
+	request.WalletId = walletId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.DeactivateWallet(ctx, request.(DeactivateWalletRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeactivateWallet")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(DeactivateWalletResponseObject); ok {
+		if err := validResponse.VisitDeactivateWalletResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateWallet operation middleware
+func (sh *strictHandler) UpdateWallet(ctx *gin.Context, householdId openapi_types.UUID, entityId openapi_types.UUID, walletId openapi_types.UUID) {
+	var request UpdateWalletRequestObject
+
+	request.HouseholdId = householdId
+	request.EntityId = entityId
+	request.WalletId = walletId
+
+	var body UpdateWalletJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.UpdateWallet(ctx, request.(UpdateWalletRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateWallet")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(UpdateWalletResponseObject); ok {
+		if err := validResponse.VisitUpdateWalletResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

@@ -16,6 +16,8 @@ tags:
     description: Tình trạng hệ thống
   - name: identity
     description: Tài khoản, phiên đăng nhập, hộ
+  - name: setup
+    description: Chủ thể kinh doanh, cửa hàng, loại hình
 paths:
   /healthz:
     get:
@@ -261,6 +263,178 @@ paths:
       responses:
         "204": { description: Đã thu hồi }
         default: { $ref: "#/components/responses/Error" }
+  /households/{householdId}/business-entities:
+    parameters:
+      - { name: householdId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listBusinessEntities
+      tags: [setup]
+      summary: Chủ thể kinh doanh của hộ (UC-05)
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/BusinessEntity" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createBusinessEntity
+      tags: [setup]
+      summary: Tạo chủ thể kinh doanh (UC-05)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntityInfo" }
+      responses:
+        "201":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusinessEntity" }
+        default: { $ref: "#/components/responses/Error" }
+  /households/{householdId}/business-entities/{entityId}:
+    parameters:
+      - { name: householdId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: entityId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getBusinessEntity
+      tags: [setup]
+      summary: Một chủ thể kinh doanh
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusinessEntity" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateBusinessEntity
+      tags: [setup]
+      summary: Sửa thông tin chủ thể (UC-05)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntityInfo" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusinessEntity" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteBusinessEntity
+      tags: [setup]
+      summary: Xóa chủ thể không còn cửa hàng nào (UC-05)
+      responses:
+        "204": { description: Xong }
+        default: { $ref: "#/components/responses/Error" }
+  /households/{householdId}/business-entities/{entityId}/bank-accounts:
+    parameters:
+      - { name: householdId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: entityId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: addBankAccount
+      tags: [setup]
+      summary: Thêm tài khoản ngân hàng (TAX-02)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BankAccountInfo" }
+      responses:
+        "201":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusinessEntity" }
+        default: { $ref: "#/components/responses/Error" }
+  /households/{householdId}/business-entities/{entityId}/bank-accounts/{accountId}:
+    parameters:
+      - { name: householdId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: entityId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: accountId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateBankAccount
+      tags: [setup]
+      summary: Sửa tài khoản ngân hàng đang dùng
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BankAccountInfo" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusinessEntity" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deactivateBankAccount
+      tags: [setup]
+      summary: Ngưng dùng tài khoản; bản ghi được giữ cho các thanh toán cũ
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusinessEntity" }
+        default: { $ref: "#/components/responses/Error" }
+  /households/{householdId}/business-entities/{entityId}/wallets:
+    parameters:
+      - { name: householdId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: entityId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: addWallet
+      tags: [setup]
+      summary: Thêm ví điện tử (TAX-02)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WalletInfo" }
+      responses:
+        "201":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusinessEntity" }
+        default: { $ref: "#/components/responses/Error" }
+  /households/{householdId}/business-entities/{entityId}/wallets/{walletId}:
+    parameters:
+      - { name: householdId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: entityId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: walletId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateWallet
+      tags: [setup]
+      summary: Sửa ví đang dùng
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WalletInfo" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusinessEntity" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deactivateWallet
+      tags: [setup]
+      summary: Ngưng dùng ví; bản ghi được giữ cho các thanh toán cũ
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusinessEntity" }
+        default: { $ref: "#/components/responses/Error" }
   /me:
     get:
       operationId: getMe
@@ -335,6 +509,59 @@ components:
     Role:
       type: string
       enum: [OWNER, MANAGER, STAFF]
+    EntityInfo:
+      type: object
+      required: [legalName, ownerName]
+      properties:
+        legalName: { type: string, description: Tên hộ kinh doanh trên giấy đăng ký. }
+        ownerName: { type: string, description: Người đứng tên. }
+        taxCode: { type: string, description: "Mã số thuế, 10-13 chữ số; bỏ trống nếu chưa có." }
+        address: { type: string }
+    BankAccountInfo:
+      type: object
+      required: [bankName, accountNumber, accountHolder]
+      properties:
+        bankName: { type: string }
+        accountNumber: { type: string }
+        accountHolder: { type: string }
+    WalletInfo:
+      type: object
+      required: [provider, account]
+      properties:
+        provider: { type: string, example: MoMo }
+        account: { type: string }
+    BankAccount:
+      allOf:
+        - $ref: "#/components/schemas/BankAccountInfo"
+        - type: object
+          required: [id, active]
+          properties:
+            id: { type: string, format: uuid }
+            active: { type: boolean }
+    Wallet:
+      allOf:
+        - $ref: "#/components/schemas/WalletInfo"
+        - type: object
+          required: [id, active]
+          properties:
+            id: { type: string, format: uuid }
+            active: { type: boolean }
+    BusinessEntity:
+      type: object
+      required: [id, legalName, ownerName, address, missingTaxCode, bankAccounts, wallets]
+      properties:
+        id: { type: string, format: uuid }
+        legalName: { type: string }
+        ownerName: { type: string }
+        taxCode: { type: string }
+        address: { type: string }
+        missingTaxCode: { type: boolean, description: "Hiện nhắc \"Bổ sung mã số thuế\" (UC-05)." }
+        bankAccounts:
+          type: array
+          items: { $ref: "#/components/schemas/BankAccount" }
+        wallets:
+          type: array
+          items: { $ref: "#/components/schemas/Wallet" }
     Assignment:
       type: object
       required: [role]

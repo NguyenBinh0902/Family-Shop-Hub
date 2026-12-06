@@ -42,3 +42,9 @@ SELECT * FROM entity_wallets WHERE household_id = $1 AND business_entity_id = $2
 -- name: UpdateWallet :execrows
 UPDATE entity_wallets SET provider = $4, account = $5, status = $6
 WHERE household_id = $1 AND business_entity_id = $2 AND id = $3;
+
+-- name: GetBankAccountForUpdate :one
+SELECT * FROM entity_bank_accounts WHERE household_id = $1 AND business_entity_id = $2 AND id = $3 FOR UPDATE;
+
+-- name: GetWalletForUpdate :one
+SELECT * FROM entity_wallets WHERE household_id = $1 AND business_entity_id = $2 AND id = $3 FOR UPDATE;

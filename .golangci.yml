@@ -47,6 +47,20 @@ linters:
           deny:
             - pkg: familyshop-hub/internal/identity/adapter
               desc: app declares ports, adapters implement them (backend-go.md §2)
+        setup-domain:
+          files: ["**/internal/setup/domain/**"]
+          deny:
+            - pkg: familyshop-hub/internal/setup/app
+              desc: domain must not import app (backend-go.md §2)
+            - pkg: familyshop-hub/internal/setup/adapter
+              desc: domain must not import adapters (backend-go.md §2)
+        setup-app:
+          files: ["**/internal/setup/app/**", "!**/*_test.go"]
+          deny:
+            - pkg: familyshop-hub/internal/setup/adapter
+              desc: app declares ports, adapters implement them (backend-go.md §2)
+            - pkg: familyshop-hub/internal/identity
+              desc: reach identity through a port (backend-go.md §2)
         # Use cases talk to the outside through ports they declare themselves.
         app:
           files:

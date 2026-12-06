@@ -28,6 +28,7 @@ import (
 	"familyshop-hub/internal/identity/app"
 	"familyshop-hub/internal/identity/domain"
 	"familyshop-hub/internal/kernel"
+	"familyshop-hub/internal/platform/audit"
 	"familyshop-hub/internal/platform/auth"
 	"familyshop-hub/internal/platform/config"
 	"familyshop-hub/internal/platform/db"
@@ -35,6 +36,10 @@ import (
 	"familyshop-hub/internal/platform/httpapi"
 	"familyshop-hub/internal/platform/httpserver"
 	"familyshop-hub/internal/platform/tenant"
+	"familyshop-hub/internal/setup/adapter/households"
+	setuphttp "familyshop-hub/internal/setup/adapter/http"
+	setuppg "familyshop-hub/internal/setup/adapter/postgres"
+	setupapp "familyshop-hub/internal/setup/app"
 )
 
 func main() {
@@ -156,10 +161,21 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 	if err != nil {
 		return nil, err
 	}
+	setup := setupapp.NewService(setupapp.Deps{
+		Tx: db.NewTxRunner(pool, func(tx pgx.Tx) setupapp.Repos {
+			return setupapp.Repos{
+				Entities:   setuppg.NewEntities(tx),
+				Households: households.New(app.NewHouseholdGate(identitypg.NewRepos(tx, d.clock))),
+				Audit:      audit.NewWriter(tx, d.clock),
+			}
+		}),
+		Clock: d.clock,
+	})
 	return &api{
 		handlers: server{
 			healthHandler:   health.NewPostgresHandler(pool, logger),
 			identityHandler: identityhttp.NewHandler(identity, d.cookies),
+			setupHandler:    setuphttp.NewHandler(setup),
 		},
 		identity: identity,
 		authn:    auth.Middleware(identity, d.cookies, publicRoutes, logger),
@@ -179,6 +195,7 @@ func (a *api) routes(r *gin.Engine) {
 type server struct {
 	*healthHandler
 	*identityHandler
+	*setupHandler
 }
 
 // An embedded field is named after its type, and every context calls its
@@ -186,6 +203,7 @@ type server struct {
 type (
 	healthHandler   = health.Handler
 	identityHandler = identityhttp.Handler
+	setupHandler    = setuphttp.Handler
 )
 
 // Compile-time check: the build fails here if an operation in openapi.yaml

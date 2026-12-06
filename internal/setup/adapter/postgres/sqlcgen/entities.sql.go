@@ -133,6 +133,32 @@ func (q *Queries) DeleteEntity(ctx context.Context, arg DeleteEntityParams) (int
 	return result.RowsAffected(), nil
 }
 
+const getBankAccountForUpdate = `-- name: GetBankAccountForUpdate :one
+SELECT id, household_id, business_entity_id, bank_name, account_number, account_holder, status, created_at FROM entity_bank_accounts WHERE household_id = $1 AND business_entity_id = $2 AND id = $3 FOR UPDATE
+`
+
+type GetBankAccountForUpdateParams struct {
+	HouseholdID      uuid.UUID
+	BusinessEntityID uuid.UUID
+	ID               uuid.UUID
+}
+
+func (q *Queries) GetBankAccountForUpdate(ctx context.Context, arg GetBankAccountForUpdateParams) (EntityBankAccount, error) {
+	row := q.db.QueryRow(ctx, getBankAccountForUpdate, arg.HouseholdID, arg.BusinessEntityID, arg.ID)
+	var i EntityBankAccount
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.BusinessEntityID,
+		&i.BankName,
+		&i.AccountNumber,
+		&i.AccountHolder,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getEntity = `-- name: GetEntity :one
 SELECT id, household_id, legal_name, owner_name, tax_code, address, created_at, updated_at FROM business_entities WHERE household_id = $1 AND id = $2
 `
@@ -179,6 +205,31 @@ func (q *Queries) GetEntityForUpdate(ctx context.Context, arg GetEntityForUpdate
 		&i.Address,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getWalletForUpdate = `-- name: GetWalletForUpdate :one
+SELECT id, household_id, business_entity_id, provider, account, status, created_at FROM entity_wallets WHERE household_id = $1 AND business_entity_id = $2 AND id = $3 FOR UPDATE
+`
+
+type GetWalletForUpdateParams struct {
+	HouseholdID      uuid.UUID
+	BusinessEntityID uuid.UUID
+	ID               uuid.UUID
+}
+
+func (q *Queries) GetWalletForUpdate(ctx context.Context, arg GetWalletForUpdateParams) (EntityWallet, error) {
+	row := q.db.QueryRow(ctx, getWalletForUpdate, arg.HouseholdID, arg.BusinessEntityID, arg.ID)
+	var i EntityWallet
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.BusinessEntityID,
+		&i.Provider,
+		&i.Account,
+		&i.Status,
+		&i.CreatedAt,
 	)
 	return i, err
 }
