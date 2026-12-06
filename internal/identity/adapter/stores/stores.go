@@ -36,6 +36,23 @@ func (d Directory) Store(ctx context.Context, householdID, storeID uuid.UUID) (a
 	return app.Store{Name: st.Info.Name, Closed: st.Status == setupdomain.StoreStatusClosed}, nil
 }
 
+var statusCode = map[setupdomain.StoreStatus]string{
+	setupdomain.StoreStatusActive: "ACTIVE", setupdomain.StoreStatusSuspended: "SUSPENDED", setupdomain.StoreStatusClosed: "CLOSED",
+}
+
+// Visible implements app.StoreDirectory.
+func (d Directory) Visible(ctx context.Context) ([]app.StoreSummary, error) {
+	stores, err := d.setup.Visible(ctx)
+	if err != nil {
+		return nil, translate(err)
+	}
+	out := make([]app.StoreSummary, 0, len(stores))
+	for _, s := range stores {
+		out = append(out, app.StoreSummary{ID: s.ID, HouseholdID: s.HouseholdID, Name: s.Name, Color: string(s.Color), Status: statusCode[s.Status]})
+	}
+	return out, nil
+}
+
 // HouseholdOf implements app.StoreDirectory.
 func (d Directory) HouseholdOf(ctx context.Context, storeID uuid.UUID) (uuid.UUID, error) {
 	id, err := d.setup.HouseholdOf(ctx, storeID)

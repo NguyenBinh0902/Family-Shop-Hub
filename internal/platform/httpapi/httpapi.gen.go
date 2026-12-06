@@ -339,7 +339,10 @@ type MyHousehold struct {
 	Id          openapi_types.UUID `json:"id"`
 	Memberships []MyMembership     `json:"memberships"`
 	Name        string             `json:"name"`
-	Suspended   bool               `json:"suspended"`
+
+	// Stores Cửa hàng người dùng vào được (Chủ hộ thấy mọi cửa hàng của hộ), cả cửa hàng đã đóng (UC-07).
+	Stores    []MyStore `json:"stores"`
+	Suspended bool      `json:"suspended"`
 }
 
 // MyMembership defines model for MyMembership.
@@ -349,6 +352,15 @@ type MyMembership struct {
 
 	// StoreId Vắng mặt khi vai trò là OWNER.
 	StoreId *openapi_types.UUID `json:"storeId,omitempty"`
+}
+
+// MyStore defines model for MyStore.
+type MyStore struct {
+	Color  StoreColor         `json:"color"`
+	Id     openapi_types.UUID `json:"id"`
+	Name   string             `json:"name"`
+	Role   Role               `json:"role"`
+	Status StoreStatus        `json:"status"`
 }
 
 // PasswordResetConfirm defines model for PasswordResetConfirm.

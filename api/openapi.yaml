@@ -830,7 +830,7 @@ components:
           items: { $ref: "#/components/schemas/MyHousehold" }
     MyHousehold:
       type: object
-      required: [id, name, suspended, memberships]
+      required: [id, name, suspended, memberships, stores]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -838,6 +838,19 @@ components:
         memberships:
           type: array
           items: { $ref: "#/components/schemas/MyMembership" }
+        stores:
+          type: array
+          description: Cửa hàng người dùng vào được (Chủ hộ thấy mọi cửa hàng của hộ), cả cửa hàng đã đóng (UC-07).
+          items: { $ref: "#/components/schemas/MyStore" }
+    MyStore:
+      type: object
+      required: [id, name, color, status, role]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        color: { $ref: "#/components/schemas/StoreColor" }
+        status: { $ref: "#/components/schemas/StoreStatus" }
+        role: { $ref: "#/components/schemas/Role" }
     MyMembership:
       type: object
       required: [id, role]

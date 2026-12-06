@@ -145,6 +145,17 @@ type Store struct {
 type StoreDirectory interface {
 	Store(ctx context.Context, householdID, storeID uuid.UUID) (Store, error)
 	HouseholdOf(ctx context.Context, storeID uuid.UUID) (uuid.UUID, error)
+	// Visible lists the stores the user of a user-scoped transaction may
+	// enter, across households.
+	Visible(ctx context.Context) ([]StoreSummary, error)
+}
+
+// StoreSummary is a store as the store switcher shows it. Color and status
+// are setup's codes, passed through.
+type StoreSummary struct {
+	ID, HouseholdID uuid.UUID
+	Name            string
+	Color, Status   string
 }
 
 // AuditLogger records sensitive actions (BR-26). *audit.Writer implements it.

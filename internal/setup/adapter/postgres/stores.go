@@ -9,6 +9,7 @@ import (
 
 	"familyshop-hub/internal/kernel"
 	"familyshop-hub/internal/setup/adapter/postgres/sqlcgen"
+	"familyshop-hub/internal/setup/app"
 	"familyshop-hub/internal/setup/domain"
 )
 
@@ -88,6 +89,25 @@ func (r Stores) Update(ctx context.Context, st domain.Store) error {
 func (r Stores) CountOpen(ctx context.Context, householdID uuid.UUID) (int, error) {
 	n, err := r.q.CountOpenStores(ctx, householdID)
 	return int(n), wrap("count open stores", err)
+}
+
+// Visible implements app.StoreRepository.
+func (r Stores) Visible(ctx context.Context) ([]app.StoreSummary, error) {
+	rows, err := r.q.ListVisibleStores(ctx)
+	if err != nil {
+		return nil, wrap("list visible stores", err)
+	}
+	out := make([]app.StoreSummary, 0, len(rows))
+	for _, row := range rows {
+		st, err := toStore(sqlcgen.Store{ID: row.ID, Status: row.Status})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, app.StoreSummary{
+			ID: row.ID, HouseholdID: row.HouseholdID, Name: row.Name, Color: domain.Color(row.Color), Status: st.State().Status,
+		})
+	}
+	return out, nil
 }
 
 // HouseholdOf implements app.StoreRepository.

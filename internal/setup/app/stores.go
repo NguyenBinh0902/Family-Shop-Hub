@@ -244,6 +244,12 @@ func (sr StoreReader) Store(ctx context.Context, householdID, storeID uuid.UUID)
 	return st.State(), err
 }
 
+// Visible lists the stores the transaction may see: in a user-scoped one,
+// those the user may enter, across households (UC-07).
+func (sr StoreReader) Visible(ctx context.Context) ([]StoreSummary, error) {
+	return sr.r.Stores.Visible(ctx)
+}
+
 // HouseholdOf returns the household of a store, or ErrNotFound. In a
 // user-scoped transaction only stores the user may enter are found.
 func (sr StoreReader) HouseholdOf(ctx context.Context, storeID uuid.UUID) (uuid.UUID, error) {

@@ -74,6 +74,17 @@ type StoreRepository interface {
 	// HouseholdOf finds the household of a store. Inside a user-scoped
 	// transaction it only finds stores the user may enter (ADR-0005).
 	HouseholdOf(ctx context.Context, storeID uuid.UUID) (uuid.UUID, error)
+	// Visible lists every store RLS lets the transaction see; in a
+	// user-scoped transaction, the stores the user may enter.
+	Visible(ctx context.Context) ([]StoreSummary, error)
+}
+
+// StoreSummary is what a store switcher shows.
+type StoreSummary struct {
+	ID, HouseholdID uuid.UUID
+	Name            string
+	Color           domain.Color
+	Status          domain.StoreStatus
 }
 
 // CatalogSeeder loads sample data into the catalog of a new store (UC-06).

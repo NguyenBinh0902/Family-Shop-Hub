@@ -764,6 +764,16 @@ export interface components {
             name: string;
             suspended: boolean;
             memberships: components["schemas"]["MyMembership"][];
+            /** @description Cửa hàng người dùng vào được (Chủ hộ thấy mọi cửa hàng của hộ), cả cửa hàng đã đóng (UC-07). */
+            stores: components["schemas"]["MyStore"][];
+        };
+        MyStore: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            color: components["schemas"]["StoreColor"];
+            status: components["schemas"]["StoreStatus"];
+            role: components["schemas"]["Role"];
         };
         MyMembership: {
             /** Format: uuid */
