@@ -100,6 +100,10 @@ CREATE POLICY own_stores ON stores FOR SELECT
 REVOKE DELETE ON stores, entity_bank_accounts, entity_wallets FROM familyshop_app;
 
 -- +goose Down
+-- Store-level roles and invitations mean nothing without their stores, and
+-- left behind they would break the foreign keys when migrating up again.
+DELETE FROM invitations WHERE store_id IS NOT NULL;
+DELETE FROM memberships WHERE store_id IS NOT NULL;
 ALTER TABLE invitations DROP CONSTRAINT invitations_household_id_store_id_fkey;
 ALTER TABLE memberships DROP CONSTRAINT memberships_household_id_store_id_fkey;
 DROP TABLE stores;

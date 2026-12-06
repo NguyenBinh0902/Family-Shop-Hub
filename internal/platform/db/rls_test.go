@@ -427,6 +427,41 @@ func TestSchema_UniqueActiveMembership(t *testing.T) {
 	}
 }
 
+// TestMigrations_DownWithStoreRoles: rolling back the setup migration drops
+// stores, so store-level roles and invitations must go too, or applying it
+// again fails on the foreign keys it adds.
+func TestMigrations_DownWithStoreRoles(t *testing.T) {
+	d := dbtest.NewDB(t)
+	a := seedHousehold(t, d, "0901111111")
+	mustExec(t, d, `INSERT INTO memberships (id, household_id, user_id, store_id, role, created_at)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'STAFF', now())`, a.household, a.user, a.store)
+	mustExec(t, d, `INSERT INTO invitations (id, household_id, store_id, role, code_hash, created_by, created_at, expires_at)
+		VALUES (gen_random_uuid(), $1, $2, 'STAFF', sha256('y'), $3, now(), now())`, a.household, a.store, a.user)
+
+	ctx := context.Background()
+	sqlDB, err := migrations.OpenDB(d.OwnerURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sqlDB.Close() }()
+	p, err := migrations.NewProvider(sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, 3); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	if n := count(t, d, "memberships WHERE store_id IS NOT NULL") + count(t, d, "invitations WHERE store_id IS NOT NULL"); n != 0 {
+		t.Errorf("%d store-level rows left without stores", n)
+	}
+	if n := count(t, d, "memberships WHERE role = 'OWNER'"); n != 1 {
+		t.Errorf("owner memberships = %d, want 1 (household roles stay)", n)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+}
+
 func TestMigrations_DownThenUp(t *testing.T) {
 	d := dbtest.NewDB(t)
 	ctx := context.Background()
