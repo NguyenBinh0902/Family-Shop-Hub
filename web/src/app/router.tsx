@@ -9,7 +9,13 @@ import { RequireAuth } from '@/features/auth/RequireAuth'
 import { HouseholdsPage } from '@/features/households/HouseholdsPage'
 import { InviteMemberPage } from '@/features/households/InviteMemberPage'
 import { MembersPage } from '@/features/households/MembersPage'
+import { EntitiesPage } from '@/features/entities/EntitiesPage'
+import { EntityPage } from '@/features/entities/EntityPage'
+import { NewEntityPage } from '@/features/entities/NewEntityPage'
 import { OverviewPage } from '@/features/households/OverviewPage'
+import { CreateStorePage } from '@/features/stores/CreateStorePage'
+import { StoreHomePage } from '@/features/stores/StoreHomePage'
+import { StoreSettingsPage } from '@/features/stores/StoreSettingsPage'
 import { HomePage } from '@/routes/HomePage'
 
 import { AppLayout } from './AppLayout'
@@ -35,6 +41,12 @@ export const router = createBrowserRouter([
           { path: 'households/:householdId/overview', element: <OverviewPage /> },
           { path: 'households/:householdId/members', element: <MembersPage /> },
           { path: 'households/:householdId/members/invite', element: <InviteMemberPage /> },
+          { path: 'households/:householdId/stores/new', element: <CreateStorePage /> },
+          { path: 'households/:householdId/entities', element: <EntitiesPage /> },
+          { path: 'households/:householdId/entities/new', element: <NewEntityPage /> },
+          { path: 'households/:householdId/entities/:entityId', element: <EntityPage /> },
+          { path: 'stores/:storeId', element: <StoreHomePage /> },
+          { path: 'stores/:storeId/settings', element: <StoreSettingsPage /> },
         ],
       },
     ],

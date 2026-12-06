@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, ensureOk, unwrap } from '@/lib/api/client'
+import type { components } from '@/lib/api/schema'
 
 const path = { params: { path: { householdId: '' } } }
 const membersKey = (householdId: string) => ['households', householdId, 'members'] as const
@@ -84,12 +85,9 @@ export function useRevokeInvitation(householdId: string) {
 export function useCreateInvitation(householdId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async () =>
+    mutationFn: async (body: components['schemas']['Assignment']) =>
       unwrap(
-        await api.POST('/households/{householdId}/invitations', {
-          ...params(householdId),
-          body: { role: 'OWNER' },
-        }),
+        await api.POST('/households/{householdId}/invitations', { ...params(householdId), body }),
       ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: invitationsKey(householdId) })

@@ -1,38 +1,12 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-// Each run uses fresh numbers, so it also works against a database that
-// already has data.
-function randomPhone(): string {
-  return '09' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0')
-}
-
-const password = 'mật khẩu thử'
-
-async function shot(page: Page, name: string) {
-  if (process.env.E2E_SCREENSHOTS) {
-    await page.screenshot({ path: `${process.env.E2E_SCREENSHOTS}/${name}.png`, fullPage: true })
-  }
-}
-
-async function fill(page: Page, fields: Record<string, string>) {
-  for (const [label, value] of Object.entries(fields)) {
-    await page.getByLabel(label, { exact: true }).fill(value)
-  }
-}
-
-/** Fails if anything on the page is wider than the 360 px screen. */
-async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth,
-  )
-  expect(overflow).toBeLessThanOrEqual(0)
-}
+import { expectNoHorizontalScroll, fill, logout, password, randomPhone, shot } from './helpers.js'
 
 test('UC-01 to UC-04: register, log in, invite, join, remove', async ({ page, browser }) => {
   const ownerPhone = randomPhone()
   const guestPhone = randomPhone()
 
-  // UC-01: register and land in the new household.
+  // UC-01: register, then straight to creating the first store (M2).
   await page.goto('/')
   await expect(page).toHaveURL(/\/login$/)
   await shot(page, '1-login')
@@ -45,25 +19,26 @@ test('UC-01 to UC-04: register, log in, invite, join, remove', async ({ page, br
   })
   await shot(page, '2-register')
   await page.getByRole('button', { name: 'Đăng ký' }).click()
-  await expect(page.getByRole('heading', { name: 'Hộ Thử' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Thêm cửa hàng' })).toBeVisible()
   await expectNoHorizontalScroll(page)
-  await shot(page, '3-overview')
 
   // UC-02: log out, then wrong password, then the right one (typed with
   // spaces and +84, as people do).
-  await page.getByRole('button', { name: 'Đăng xuất' }).click()
-  await expect(page).toHaveURL(/\/login$/)
+  await logout(page)
   await fill(page, { 'Số điện thoại': ownerPhone, 'Mật khẩu': 'sai mật khẩu' })
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page.getByRole('alert')).toContainText('Số điện thoại hoặc mật khẩu không đúng')
   await fill(page, { 'Số điện thoại': '+84 ' + ownerPhone.slice(1), 'Mật khẩu': password })
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page.getByRole('heading', { name: 'Hộ Thử' })).toBeVisible()
+  await expect(page.getByText('Chưa có cửa hàng nào.')).toBeVisible()
+  await shot(page, '3-overview')
 
-  // UC-03: create a link.
+  // UC-03: invite another owner (no store needed).
   await page.getByRole('link', { name: 'Thành viên' }).click()
   await expect(page.getByText('Chủ Hộ Thử (bạn)')).toBeVisible()
   await page.getByRole('link', { name: 'Mời thành viên' }).click()
+  await page.getByRole('radio', { name: 'Chủ hộ' }).click()
   await page.getByRole('button', { name: 'Tạo link mời' }).click()
   const link = await page.getByLabel('Link mời').inputValue()
   expect(link).toMatch(/\/invite#[\w-]{43}$/)
@@ -124,8 +99,8 @@ test('?next= cannot leave the app', async ({ page }) => {
     'Tên hộ kinh doanh': 'Hộ',
   })
   await page.getByRole('button', { name: 'Đăng ký' }).click()
-  await expect(page.getByRole('heading', { name: 'Hộ' })).toBeVisible()
-  await page.getByRole('button', { name: 'Đăng xuất' }).click()
+  await expect(page.getByRole('heading', { name: 'Thêm cửa hàng' })).toBeVisible()
+  await logout(page)
   await page.goto('/login?next=//evil.example/x')
   await fill(page, { 'Số điện thoại': phone, 'Mật khẩu': password })
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
