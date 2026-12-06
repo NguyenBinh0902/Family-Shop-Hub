@@ -1,0 +1,23 @@
+{
+  "code": "fnb.restaurant",
+  "version": 1,
+  "name": "Quán ăn",
+  "description": "Gọi món theo bàn, gộp và tách bàn; tự trừ nguyên liệu theo công thức.",
+  "group": "FNB",
+  "icon": "utensils",
+  "available": true,
+  "capabilities": ["core.catalog", "core.pos", "core.cashbook", "core.customer",
+                   "inv.quantity", "fnb.options", "fnb.recipe", "fnb.table"],
+  "defaults": { "allowNegativeStock": true },
+  "productAttributes": [],
+  "seed": {
+    "categories": ["Món chính", "Món phụ", "Đồ uống", "Nguyên liệu"],
+    "optionGroups": [
+      { "name": "Phần ăn", "selection": "SINGLE", "required": true,
+        "options": [ { "name": "Thường", "priceDelta": 0 }, { "name": "Lớn", "priceDelta": 10000 } ] },
+      { "name": "Yêu cầu thêm", "selection": "MULTI", "required": false,
+        "options": [ { "name": "Không hành", "priceDelta": 0 }, { "name": "Ít cay", "priceDelta": 0 },
+                     { "name": "Nhiều cay", "priceDelta": 0 } ] }
+    ]
+  }
+}

@@ -1,16 +1,26 @@
 import { useMutation } from '@tanstack/react-query'
-import { Link, Outlet, useNavigate } from 'react-router'
+import { Link, Outlet, useNavigate, useParams } from 'react-router'
 
-import { Button } from '@/components/ui/button'
-import { useMe, useResetSession } from '@/features/auth/session'
+import { householdOfStore, useMe, useResetSession } from '@/features/auth/session'
+import { useStore } from '@/features/stores/api'
 import { api } from '@/lib/api/client'
 
+import { AppMenu } from './AppMenu'
+import { StoreSwitcher } from './StoreSwitcher'
+
 /**
- * Root layout: a thin header with the app name. M2 puts the store switcher
- * in the header (store name and color always visible, frontend.md §3).
+ * Root layout. The context comes from the URL only (frontend.md §3): a
+ * /stores/:storeId page shows that store's name and colour in the header, a
+ * /households/:householdId page that household.
  */
 export function AppLayout() {
   const me = useMe().data
+  const { storeId, householdId: householdParam } = useParams()
+  const store = useStore(me ? storeId : undefined).data
+  const householdId =
+    householdParam ??
+    store?.householdId ??
+    (me && storeId ? householdOfStore(me, storeId)?.id : undefined)
   const navigate = useNavigate()
   const resetSession = useResetSession()
   const logout = useMutation({
@@ -24,27 +34,29 @@ export function AppLayout() {
 
   return (
     <div className="bg-background text-foreground flex min-h-dvh flex-col">
-      <header className="flex h-14 items-center gap-3 border-b px-4">
-        <Link to="/" className="font-semibold">
-          FamilyShop Hub
-        </Link>
-        {/* Store switcher goes here (M2). */}
-        {me && (
-          <div className="ml-auto flex items-center gap-2">
-            <span className="text-muted-foreground hidden text-sm sm:inline">
-              {me.user.displayName}
-            </span>
-            <Button
-              variant="ghost"
-              className="h-11"
-              disabled={logout.isPending}
-              onClick={() => {
+      <header className="flex h-14 items-center gap-2 border-b px-3">
+        {me ? (
+          <>
+            <div className="min-w-0 flex-1">
+              <StoreSwitcher
+                me={me}
+                householdId={householdId}
+                current={store ? { id: store.id, name: store.name, color: store.color } : undefined}
+              />
+            </div>
+            <AppMenu
+              me={me}
+              householdId={householdId}
+              storeId={storeId}
+              onLogout={() => {
                 logout.mutate()
               }}
-            >
-              Đăng xuất
-            </Button>
-          </div>
+            />
+          </>
+        ) : (
+          <Link to="/" className="font-semibold">
+            FamilyShop Hub
+          </Link>
         )}
       </header>
       <main className="flex-1">

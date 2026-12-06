@@ -38,6 +38,20 @@ Trong lúc phát triển MVP, mọi loại hình ở bảng trên đều tạo �
 
 Cờ `available: false` dùng để ẩn loại hình khỏi màn hình tạo cửa hàng (ví dụ loại hình sau MVP đã khai báo nhưng chưa phát hành).
 
+Màn hình tạo cửa hàng xếp loại hình theo nhóm (`FNB` trước `SERIAL`) rồi theo **mã**. Không xếp theo tên vì so chuỗi trong Go là so byte, sai thứ tự tiếng Việt ("xe máy" đứng trước "điện thoại"). Cần thứ tự riêng thì thêm trường `order`.
+
+### Dữ liệu mẫu (v1)
+
+| Loại hình | `icon` | Nhóm sản phẩm mẫu | Nhóm tùy chọn mẫu | Thuộc tính động |
+| --- | --- | --- | --- | --- |
+| `fnb.milk_tea` | `cup-soda` | Trà sữa, Cà phê, Topping, Nguyên liệu | Size (M, L +6.000, bắt buộc); Mức đường (Ít đường, Bình thường) | `origin` Xuất xứ |
+| `fnb.restaurant` | `utensils` | Món chính, Món phụ, Đồ uống, Nguyên liệu | Phần ăn (Thường, Lớn +10.000, bắt buộc); Yêu cầu thêm (Không hành, Ít cay, Nhiều cay; chọn nhiều) | không có |
+| `fnb.bakery` | `croissant` | Bánh mì, Bánh ngọt, Bánh kem, Đồ uống, Nguyên liệu | Cỡ bánh kem (16 cm, 20 cm +80.000, 24 cm +150.000) | `shelf_life_days` Hạn dùng (ngày) |
+| `serial.phone` | `smartphone` | Điện thoại, Máy tính bảng, Phụ kiện | không có | `brand` Hãng, `storage` Dung lượng (select), `color` Màu, `condition` Tình trạng (select) |
+| `serial.motorbike` | `bike` | Xe số, Xe tay ga, Xe côn tay, Phụ tùng | không có | `brand` Hãng, `engine_cc` Dung tích, `color` Màu, `model_year` Năm sản xuất |
+
+Không trường động nào bắt buộc, để không chặn nhập sản phẩm nhanh. Nhóm sản phẩm mẫu được nạp từ M2. Nhóm tùy chọn mẫu đã khai trong file nhưng chưa nạp vì bảng tùy chọn thuộc M7; M7 nạp bù cho cửa hàng có `fnb.options` mà chưa có nhóm tùy chọn nào, theo version đã ghim.
+
 ## Lưu trữ cấu hình
 
 - Mỗi version của loại hình là một file JSON: `internal/setup/storetypes/<code>/v<version>.json`, nhúng vào binary bằng `go:embed`.
@@ -53,6 +67,7 @@ Ví dụ `internal/setup/storetypes/fnb.milk_tea/v1.json`:
   "name": "Trà sữa, cà phê",
   "description": "Bán đồ uống có size, topping; tự trừ nguyên liệu theo công thức.",
   "group": "FNB",
+  "icon": "cup-soda",
   "available": true,
   "capabilities": ["core.catalog", "core.pos", "core.cashbook", "core.customer",
                    "inv.quantity", "fnb.options", "fnb.recipe"],
@@ -73,6 +88,10 @@ Ví dụ `internal/setup/storetypes/fnb.milk_tea/v1.json`:
 ```
 
 Dữ liệu `seed` chỉ được nạp khi tạo cửa hàng; người dùng sửa thoải mái sau đó.
+
+`icon` là tên một icon của bộ lucide; frontend chỉ đóng gói các icon đang dùng (`web/src/lib/stores.ts`), tên lạ hiện icon cửa hàng chung. Thêm loại hình có icon mới thì thêm icon đó vào danh sách.
+
+Khi API khởi động, loader đọc nghiêm và gom mọi lỗi rồi từ chối chạy: trường lạ, capability lạ hoặc thiếu phụ thuộc, `code` không khớp thư mục, version trùng, key thuộc tính không phải snake_case, `select` không có `options`, nhóm mẫu trùng tên, `optionGroups` khi không có `fnb.options`.
 
 ## Version
 

@@ -50,3 +50,23 @@ sql:
         out: internal/identity/adapter/postgres/sqlcgen
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: setup
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/setup
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/setup/adapter/postgres/sqlcgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - name: catalog
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/catalog
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/catalog/adapter/postgres/sqlcgen
+        sql_package: pgx/v5
+        omit_unused_structs: true

@@ -1,0 +1,23 @@
+{
+  "code": "fnb.bakery",
+  "version": 1,
+  "name": "Tiệm bánh",
+  "description": "Bán bánh làm sẵn theo số lượng, có tùy chọn cỡ bánh kem.",
+  "group": "FNB",
+  "icon": "croissant",
+  "available": true,
+  "capabilities": ["core.catalog", "core.pos", "core.cashbook", "core.customer",
+                   "inv.quantity", "fnb.options"],
+  "defaults": { "allowNegativeStock": true },
+  "productAttributes": [
+    { "key": "shelf_life_days", "label": "Hạn dùng (ngày)", "type": "number", "required": false }
+  ],
+  "seed": {
+    "categories": ["Bánh mì", "Bánh ngọt", "Bánh kem", "Đồ uống", "Nguyên liệu"],
+    "optionGroups": [
+      { "name": "Cỡ bánh kem", "selection": "SINGLE", "required": false,
+        "options": [ { "name": "16 cm", "priceDelta": 0 }, { "name": "20 cm", "priceDelta": 80000 },
+                     { "name": "24 cm", "priceDelta": 150000 } ] }
+    ]
+  }
+}

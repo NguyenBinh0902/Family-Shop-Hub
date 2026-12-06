@@ -58,8 +58,12 @@ export function RegisterPage() {
     onSuccess: (me) => {
       pendingInvitation.clear()
       resetSession(me)
-      // UC-01 then leads to creating the first store, which comes with M2.
-      void navigate(homePath(me), { replace: true })
+      // UC-01 then leads to creating the first store; someone who joined
+      // through an invitation goes where the invitation put them.
+      const created = invitation ? undefined : me.households[0]
+      void navigate(created ? `/households/${created.id}/stores/new` : homePath(me), {
+        replace: true,
+      })
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code?.startsWith('INVITATION_')) pendingInvitation.clear()

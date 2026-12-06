@@ -1,0 +1,24 @@
+{
+  "code": "fnb.milk_tea",
+  "version": 1,
+  "name": "Trà sữa, cà phê",
+  "description": "Bán đồ uống có size, topping; tự trừ nguyên liệu theo công thức.",
+  "group": "FNB",
+  "icon": "cup-soda",
+  "available": true,
+  "capabilities": ["core.catalog", "core.pos", "core.cashbook", "core.customer",
+                   "inv.quantity", "fnb.options", "fnb.recipe"],
+  "defaults": { "allowNegativeStock": true },
+  "productAttributes": [
+    { "key": "origin", "label": "Xuất xứ", "type": "text", "required": false }
+  ],
+  "seed": {
+    "categories": ["Trà sữa", "Cà phê", "Topping", "Nguyên liệu"],
+    "optionGroups": [
+      { "name": "Size", "selection": "SINGLE", "required": true,
+        "options": [ { "name": "M", "priceDelta": 0 }, { "name": "L", "priceDelta": 6000 } ] },
+      { "name": "Mức đường", "selection": "SINGLE", "required": false,
+        "options": [ { "name": "Ít đường", "priceDelta": 0 }, { "name": "Bình thường", "priceDelta": 0 } ] }
+    ]
+  }
+}

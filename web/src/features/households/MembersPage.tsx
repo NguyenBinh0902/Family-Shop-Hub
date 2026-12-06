@@ -26,6 +26,8 @@ export function MembersPage() {
   const remove = useRemoveMember(householdId)
   const revokeInvitation = useRevokeInvitation(householdId)
   const failure = [revoke, remove, revokeInvitation].find((m) => m.isError)?.error
+  const stores = me?.households.find((h) => h.id === householdId)?.stores ?? []
+  const storeName = (id: string) => stores.find((s) => s.id === id)?.name ?? 'cửa hàng'
 
   return (
     <section className="mx-auto flex w-full max-w-md flex-col gap-3 p-4">
@@ -54,7 +56,10 @@ export function MembersPage() {
             <ul className="flex flex-col gap-1">
               {m.roles.map((r) => (
                 <li key={r.id} className="flex min-h-11 items-center justify-between gap-2">
-                  <span>{roleLabel[r.role]}</span>
+                  <span>
+                    {roleLabel[r.role]}
+                    {r.storeId ? ` · ${storeName(r.storeId)}` : ''}
+                  </span>
                   {m.roles.length > 1 && (
                     <Button
                       variant="outline"
@@ -94,7 +99,10 @@ export function MembersPage() {
             <Card key={i.id}>
               <CardContent className="flex items-center justify-between gap-2">
                 <div>
-                  <p>{roleLabel[i.role]}</p>
+                  <p>
+                    {roleLabel[i.role]}
+                    {i.storeId ? ` · ${storeName(i.storeId)}` : ''}
+                  </p>
                   <p className="text-muted-foreground text-sm">Hết hạn {formatDate(i.expiresAt)}</p>
                 </div>
                 <Button

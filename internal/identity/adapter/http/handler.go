@@ -116,6 +116,17 @@ func (h *Handler) GetMe(ctx context.Context, _ httpapi.GetMeRequestObject) (http
 		}
 		last.Memberships = append(last.Memberships, dto)
 	}
+	for i := range households {
+		households[i].Stores = []httpapi.MyStore{}
+		for _, st := range me.Stores {
+			if st.HouseholdID == households[i].Id {
+				households[i].Stores = append(households[i].Stores, httpapi.MyStore{
+					Id: st.ID, Name: st.Name, Color: httpapi.StoreColor(st.Color),
+					Status: httpapi.StoreStatus(st.Status), Role: httpapi.Role(st.Role.String()),
+				})
+			}
+		}
+	}
 	return httpapi.GetMe200JSONResponse{User: toUser(me.User), Households: households}, nil
 }
 

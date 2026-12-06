@@ -62,9 +62,9 @@ Bỏ khoảng trắng, dấu chấm, gạch; `+84` hoặc `84` ở đầu đổi
 ## Cung cấp cho context khác
 
 - Middleware xác thực: cookie → Session → User. Mọi route cần đăng nhập trừ danh sách công khai (mặc định chặn); request ghi từ website khác bị từ chối.
-- Middleware tenant: `householdId` trên URL → đọc membership của người dùng ở mỗi request (thu hồi có hiệu lực ngay request sau) → `tenant.Scope{HouseholdID, StoreID, UserID, Role}`. Route có `storeId` bị chặn cho tới M2.
+- Middleware tenant: `householdId` trên URL → đọc membership của người dùng ở mỗi request (thu hồi có hiệu lực ngay request sau) → `tenant.Scope{HouseholdID, StoreID, UserID, Role}`. Route có `storeId` (M2): tìm hộ của cửa hàng qua setup trong `InUserTx`, rồi lấy vai trò: Chủ hộ của hộ đó là `OWNER` ở mọi cửa hàng, người khác cần membership tại đúng cửa hàng; còn lại trả 403.
 - Đọc trước khi biết hộ (`/me`, middleware, lời mời) dùng RLS theo người dùng và hàm tra lời mời riêng (ADR-0005).
-- Port `StoreDirectory` (tên, trạng thái đóng của cửa hàng): M1 chưa có cửa hàng nào; M2 hiện thực bằng setup.
+- Port `StoreDirectory` (`Store`, `HouseholdOf`, `Visible`): adapter `identity/adapter/stores` gọi `setup/app`, dựng từ cùng transaction. `GET /me` trả mỗi hộ kèm `stores[]` (tên, màu, trạng thái, vai trò của người xem) cho bộ chuyển cửa hàng (UC-07).
 - Nhật ký BR-26 ghi qua `internal/platform/audit`, trong cùng transaction với thao tác.
 - `permission.Can(scope, perm)` theo `roles-permissions.md`; kiểm tra capability gọi sang `setup`.
 

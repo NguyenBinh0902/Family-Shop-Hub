@@ -281,6 +281,245 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/households/{householdId}/business-entities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+            };
+            cookie?: never;
+        };
+        /** Chủ thể kinh doanh của hộ (UC-05) */
+        get: operations["listBusinessEntities"];
+        put?: never;
+        /** Tạo chủ thể kinh doanh (UC-05) */
+        post: operations["createBusinessEntity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/business-entities/{entityId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        /** Một chủ thể kinh doanh */
+        get: operations["getBusinessEntity"];
+        /** Sửa thông tin chủ thể (UC-05) */
+        put: operations["updateBusinessEntity"];
+        post?: never;
+        /** Xóa chủ thể không còn cửa hàng nào (UC-05) */
+        delete: operations["deleteBusinessEntity"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/business-entities/{entityId}/bank-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Thêm tài khoản ngân hàng (TAX-02) */
+        post: operations["addBankAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/business-entities/{entityId}/bank-accounts/{accountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Sửa tài khoản ngân hàng đang dùng */
+        put: operations["updateBankAccount"];
+        post?: never;
+        /** Ngưng dùng tài khoản; bản ghi được giữ cho các thanh toán cũ */
+        delete: operations["deactivateBankAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/business-entities/{entityId}/wallets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Thêm ví điện tử (TAX-02) */
+        post: operations["addWallet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/business-entities/{entityId}/wallets/{walletId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+                walletId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Sửa ví đang dùng */
+        put: operations["updateWallet"];
+        post?: never;
+        /** Ngưng dùng ví; bản ghi được giữ cho các thanh toán cũ */
+        delete: operations["deactivateWallet"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Các loại hình mở cho cửa hàng mới (UC-06) */
+        get: operations["listStoreTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tạo cửa hàng theo loại hình, nạp dữ liệu mẫu (UC-06) */
+        post: operations["createStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Cửa hàng, kèm capability và vai trò của người xem */
+        get: operations["getStore"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Sửa thông tin cửa hàng (UC-08) */
+        patch: operations["updateStore"];
+        trace?: never;
+    };
+    "/stores/{storeId}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tạm ngưng cửa hàng: chỉ còn xem được (UC-08) */
+        post: operations["suspendStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mở lại cửa hàng đang tạm ngưng (UC-08) */
+        post: operations["resumeStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Đóng cửa hàng vĩnh viễn, phải gõ lại tên (UC-08, BR-05) */
+        post: operations["closeStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -342,6 +581,121 @@ export interface components {
         };
         /** @enum {string} */
         Role: "OWNER" | "MANAGER" | "STAFF";
+        Capability: {
+            /** @example inv.quantity */
+            code: string;
+            name: string;
+            description: string;
+        };
+        StoreType: {
+            /** @example fnb.milk_tea */
+            code: string;
+            version: number;
+            name: string;
+            description: string;
+            /** @enum {string} */
+            group: "FNB" | "SERIAL";
+            /** @description Tên icon lucide. */
+            icon: string;
+            capabilities: components["schemas"]["Capability"][];
+        };
+        /** @enum {string} */
+        StoreColor: "red" | "orange" | "amber" | "green" | "teal" | "blue" | "violet" | "pink";
+        /** @enum {string} */
+        StoreStatus: "ACTIVE" | "SUSPENDED" | "CLOSED";
+        CreateStore: {
+            storeTypeCode: string;
+            /** Format: uuid */
+            businessEntityId: string;
+            name: string;
+            address?: string;
+            phone?: string;
+            color: components["schemas"]["StoreColor"];
+        };
+        /** @description Chỉ các trường gửi lên được đổi. */
+        UpdateStore: {
+            name?: string;
+            address?: string;
+            /** @description Chuỗi rỗng để xóa số điện thoại. */
+            phone?: string;
+            color?: components["schemas"]["StoreColor"];
+            /** Format: uuid */
+            businessEntityId?: string;
+            allowNegativeStock?: boolean;
+            staffDiscountCapPercent?: number;
+        };
+        CloseStore: {
+            /** @description Tên cửa hàng gõ lại để xác nhận. */
+            confirmName: string;
+        };
+        Store: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            householdId: string;
+            name: string;
+            address: string;
+            phone?: string;
+            color: components["schemas"]["StoreColor"];
+            status: components["schemas"]["StoreStatus"];
+            storeType: {
+                code: string;
+                version: number;
+                name: string;
+                icon: string;
+            };
+            /** @description Mã capability; giao diện ẩn chức năng theo danh sách này, không theo mã loại hình. */
+            capabilities: string[];
+            /** Format: uuid */
+            businessEntityId: string;
+            allowNegativeStock: boolean;
+            staffDiscountCapPercent: number;
+            /** @enum {string} */
+            costingMethod: "WEIGHTED_AVERAGE";
+            hasTransactions: boolean;
+            role: components["schemas"]["Role"];
+        };
+        EntityInfo: {
+            /** @description Tên hộ kinh doanh trên giấy đăng ký. */
+            legalName: string;
+            /** @description Người đứng tên. */
+            ownerName: string;
+            /** @description Mã số thuế, 10-13 chữ số; bỏ trống nếu chưa có. */
+            taxCode?: string;
+            address?: string;
+        };
+        BankAccountInfo: {
+            bankName: string;
+            accountNumber: string;
+            accountHolder: string;
+        };
+        WalletInfo: {
+            /** @example MoMo */
+            provider: string;
+            account: string;
+        };
+        BankAccount: components["schemas"]["BankAccountInfo"] & {
+            /** Format: uuid */
+            id: string;
+            active: boolean;
+        };
+        Wallet: components["schemas"]["WalletInfo"] & {
+            /** Format: uuid */
+            id: string;
+            active: boolean;
+        };
+        BusinessEntity: {
+            /** Format: uuid */
+            id: string;
+            legalName: string;
+            ownerName: string;
+            taxCode?: string;
+            address: string;
+            /** @description Hiện nhắc "Bổ sung mã số thuế" (UC-05). */
+            missingTaxCode: boolean;
+            bankAccounts: components["schemas"]["BankAccount"][];
+            wallets: components["schemas"]["Wallet"][];
+        };
         Assignment: {
             role: components["schemas"]["Role"];
             /**
@@ -410,6 +764,16 @@ export interface components {
             name: string;
             suspended: boolean;
             memberships: components["schemas"]["MyMembership"][];
+            /** @description Cửa hàng người dùng vào được (Chủ hộ thấy mọi cửa hàng của hộ), cả cửa hàng đã đóng (UC-07). */
+            stores: components["schemas"]["MyStore"][];
+        };
+        MyStore: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            color: components["schemas"]["StoreColor"];
+            status: components["schemas"]["StoreStatus"];
+            role: components["schemas"]["Role"];
         };
         MyMembership: {
             /** Format: uuid */
@@ -861,6 +1225,465 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listBusinessEntities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessEntity"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createBusinessEntity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntityInfo"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessEntity"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getBusinessEntity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessEntity"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateBusinessEntity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntityInfo"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessEntity"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteBusinessEntity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Xong */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addBankAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankAccountInfo"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessEntity"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateBankAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankAccountInfo"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessEntity"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deactivateBankAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessEntity"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalletInfo"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessEntity"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+                walletId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalletInfo"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessEntity"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deactivateWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                entityId: string;
+                walletId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessEntity"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listStoreTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreType"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStore"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Store"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Store"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateStore"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Store"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    suspendStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Store"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    resumeStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Store"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    closeStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseStore"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Store"];
+                };
             };
             default: components["responses"]["Error"];
         };

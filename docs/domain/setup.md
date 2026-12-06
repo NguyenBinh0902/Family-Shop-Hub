@@ -17,7 +17,9 @@ Quản lý chủ thể kinh doanh, cửa hàng, loại hình và capability. Là
 | wallets | danh sách | `{id, provider, account}` (MoMo, ZaloPay...) |
 | created_at, updated_at | | |
 
-Tài khoản và ví có `id` riêng để `Payment` tham chiếu (TAX-02). Xóa một tài khoản đã được tham chiếu thì chỉ đánh dấu ngưng dùng.
+Tài khoản và ví có `id` riêng để `Payment` tham chiếu (TAX-02). Lưu ở hai bảng `entity_bank_accounts`, `entity_wallets` với `status` `ACTIVE` | `INACTIVE`. Xóa tài khoản hoặc ví **luôn** chỉ đánh dấu ngưng dùng, kể cả khi chưa có thanh toán nào tham chiếu (chốt ở M2); bản ghi ngưng dùng vẫn đọc được.
+
+Xóa chủ thể chỉ được khi không còn cửa hàng nào trỏ tới (cả cửa hàng đã đóng); có ghi nhật ký. MST trùng giữa các chủ thể trong hộ không bị chặn. Chỉ Chủ hộ xem được chủ thể (có MST, số tài khoản).
 
 **Store** (cấp cửa hàng, `household_id` + `id`)
 
@@ -25,8 +27,9 @@ Tài khoản và ví có `id` riêng để `Payment` tham chiếu (TAX-02). Xóa
 | --- | --- | --- |
 | id, household_id | UUID | |
 | business_entity_id | UUID | BR-03, BR-04 |
-| name, address, phone | string | |
-| color | string | Một trong bảng màu cố định (8 màu) để phân biệt cửa hàng |
+| name, address | string | Tên cửa hàng được trùng trong hộ |
+| phone | string, nullable | Không bắt buộc; chuẩn hóa như số người dùng |
+| color | string | Mã màu: `red`, `orange`, `amber`, `green`, `teal`, `blue`, `violet`, `pink`; frontend đổi mã thành màu cụ thể |
 | store_type_code, store_type_version | string, int | BR-03 |
 | costing_method | `WEIGHTED_AVERAGE` | Enum để mở rộng sau |
 | costing_locked_at | timestamptz, nullable | Đặt khi có giao dịch kho đầu tiên (BR-08) |
@@ -45,9 +48,13 @@ ACTIVE ⇄ SUSPENDED
 ACTIVE → CLOSED, SUSPENDED → CLOSED (không quay lại)
 ```
 
-`SUSPENDED` và `CLOSED`: chỉ đọc. `CLOSED` không tính vào giới hạn số cửa hàng.
+`SUSPENDED` và `CLOSED`: chỉ đọc, kể cả Chủ hộ (muốn sửa thì mở lại trước). `CLOSED` không tính vào giới hạn số cửa hàng (BR-27, kiểm khi đang khóa dòng hộ nên hai request song song không vượt giới hạn). Đóng cửa hàng phải gõ lại đúng tên; máy chủ kiểm tra. Membership tại cửa hàng đã đóng giữ nguyên để vẫn xem được.
+
+Tạo cửa hàng nạp nhóm sản phẩm mẫu (`seed.categories`) qua port sang catalog, trong cùng transaction: nạp lỗi thì không có cửa hàng.
 
 ## Cung cấp cho context khác
+
+Đã có từ M2: `StoreReader` (`Store`, `Visible`, `HouseholdOf`) cho identity. `StoreInfo` dưới đây **chưa làm**; M3 thêm khi inventory cần.
 
 ```go
 // Port mà các context khác khai báo trong app của mình, adapter gọi sang setup.

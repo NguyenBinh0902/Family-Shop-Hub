@@ -4,45 +4,33 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
-	"familyshop-hub/internal/identity/app"
 	"familyshop-hub/internal/kernel"
 	"familyshop-hub/internal/platform/httpapi"
 )
 
-// fakeStores stands in for setup until M2.
-type fakeStores struct {
-	mu     sync.Mutex
-	stores map[uuid.UUID]app.Store
-}
-
-func (f *fakeStores) add(name string, closed bool) uuid.UUID {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.stores == nil {
-		f.stores = map[uuid.UUID]app.Store{}
+// addStore creates a real store, with its business entity, in household h,
+// directly in the database, for tests that are not about creating stores.
+func (e *env) addStore(household, name string, closed bool) uuid.UUID {
+	e.t.Helper()
+	entity, store := kernel.NewID(), kernel.NewID()
+	e.exec(`INSERT INTO business_entities (id, household_id, legal_name, owner_name, created_at, updated_at)
+		VALUES ($1, $2, 'HKD', 'Chủ', now(), now())`, entity, household)
+	status, closedAt := "ACTIVE", "NULL"
+	if closed {
+		status, closedAt = "CLOSED", "now()"
 	}
-	id := kernel.NewID()
-	f.stores[id] = app.Store{Name: name, Closed: closed}
-	return id
-}
-
-func (f *fakeStores) Store(_ context.Context, _, storeID uuid.UUID) (app.Store, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	s, ok := f.stores[storeID]
-	if !ok {
-		return app.Store{}, app.ErrNotFound
-	}
-	return s, nil
+	e.exec(`INSERT INTO stores (id, household_id, business_entity_id, name, color, store_type_code, store_type_version,
+		allow_negative_stock, status, closed_at, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, 'blue', 'fnb.milk_tea', 1, true, $5, `+closedAt+`, now(), now())`,
+		store, household, entity, name, status)
+	return store
 }
 
 // person is a registered user.
@@ -109,7 +97,7 @@ func (e *env) roleIn(p person, household string) string {
 func TestInvitation_UC03_StaffJoinsStore(t *testing.T) {
 	e := newEnv(t)
 	boss, guest := e.person(phone), e.person("0902222222")
-	storeA := e.stores.add("Cửa hàng A", false)
+	storeA := e.addStore(boss.household, "Cửa hàng A", false)
 
 	code := e.inviteCode(boss, boss.household, staffAt(storeA))
 	if len(code) != 43 || e.scalar("SELECT count(*) FROM invitations WHERE code_hash = sha256($1::text::bytea)", code) != "1" {
@@ -199,7 +187,7 @@ func TestInvitation_UC03_ExpiredOrRevoked(t *testing.T) {
 func TestInvitation_UC03_AlreadyMember(t *testing.T) {
 	e := newEnv(t)
 	boss, guest := e.person(phone), e.person("0902222222")
-	storeA := e.stores.add("A", false)
+	storeA := e.addStore(boss.household, "A", false)
 	e.accept(boss, e.inviteCode(boss, boss.household, owner())).want(http.StatusConflict, "ALREADY_MEMBER")
 	e.accept(boss, e.inviteCode(boss, boss.household, staffAt(storeA))).want(http.StatusConflict, "ALREADY_MEMBER")
 
@@ -220,8 +208,8 @@ func TestInvitation_UC03_AlreadyMember(t *testing.T) {
 func TestInvitation_UC03_Stores(t *testing.T) {
 	e := newEnv(t)
 	boss := e.person(phone)
-	closed := e.stores.add("Đã đóng", true)
-	open := e.stores.add("Đang mở", false)
+	closed := e.addStore(boss.household, "Đã đóng", true)
+	open := e.addStore(boss.household, "Đang mở", false)
 	e.invite(boss, boss.household, staffAt(closed)).want(http.StatusConflict, "STORE_CLOSED")
 	e.invite(boss, boss.household, staffAt(kernel.NewID())).want(http.StatusUnprocessableEntity, "STORE_NOT_FOUND")
 	e.invite(boss, boss.household, map[string]any{"role": "STAFF"}).want(http.StatusUnprocessableEntity, "VALIDATION")
@@ -236,19 +224,8 @@ func TestInvitation_UC03_Stores(t *testing.T) {
 		t.Errorf("preview = %s", b)
 	}
 	// The store closes before the invitation is used.
-	e.stores.mu.Lock()
-	e.stores.stores[open] = app.Store{Name: "Đang mở", Closed: true}
-	e.stores.mu.Unlock()
+	e.exec("UPDATE stores SET status = 'CLOSED', closed_at = now() WHERE id = $1", open)
 	e.accept(e.person("0902222222"), code).want(http.StatusConflict, "STORE_CLOSED")
-}
-
-func TestInvitation_M1_StoreRolesWaitForM2(t *testing.T) {
-	e := newEnv(t)
-	boss := e.person(phone)
-	e.stores = nil // newAPI then wires noStores, as in production until M2
-	e.build(slog.New(slog.DiscardHandler), testHasher(), e.sender)
-	e.invite(boss, boss.household, staffAt(kernel.NewID())).want(http.StatusUnprocessableEntity, "STORE_NOT_FOUND")
-	e.invite(boss, boss.household, owner()).want(http.StatusCreated, "")
 }
 
 func TestRegister_UC03_WithInvitation(t *testing.T) {
@@ -299,7 +276,7 @@ func TestMembers_BR27_Limit(t *testing.T) {
 	e := newEnv(t)
 	boss := e.person(phone)
 	e.exec("UPDATE households SET max_members = 3")
-	staff := e.stores.add("A", false)
+	staff := e.addStore(boss.household, "A", false)
 	second := e.person("0902222222")
 	e.accept(second, e.inviteCode(boss, boss.household, staffAt(staff))).want(http.StatusOK, "")
 
@@ -341,7 +318,7 @@ func TestMembers_BR27_ParallelForLastSeat(t *testing.T) {
 func TestMembers_UC04_Revoke(t *testing.T) {
 	e := newEnv(t)
 	boss, guest := e.person(phone), e.person("0902222222")
-	storeA, storeB := e.stores.add("A", false), e.stores.add("B", false)
+	storeA, storeB := e.addStore(boss.household, "A", false), e.addStore(boss.household, "B", false)
 	e.accept(guest, e.inviteCode(boss, boss.household, staffAt(storeA))).want(http.StatusOK, "")
 	add := e.do("POST", "/households/"+boss.household+"/memberships", boss.token,
 		map[string]any{"userId": guest.id, "role": "MANAGER", "storeId": storeB})
@@ -446,7 +423,7 @@ func TestMembers_BR36_OwnersRevokeEachOther(t *testing.T) {
 func TestMembers_Permissions(t *testing.T) {
 	e := newEnv(t)
 	boss, staff, outsider := e.person(phone), e.person("0902222222"), e.person("0903333333")
-	storeA := e.stores.add("A", false)
+	storeA := e.addStore(boss.household, "A", false)
 	e.accept(staff, e.inviteCode(boss, boss.household, staffAt(storeA))).want(http.StatusOK, "")
 	own := e.scalar("SELECT id FROM memberships WHERE user_id = $1", boss.id)
 	inv := e.scalar("SELECT id FROM invitations LIMIT 1")
@@ -514,8 +491,8 @@ func TestInvitations_PendingList(t *testing.T) {
 func TestMembers_AddMembership_Rules(t *testing.T) {
 	e := newEnv(t)
 	boss, guest := e.person(phone), e.person("0902222222")
-	storeA, storeB := e.stores.add("A", false), e.stores.add("B", false)
-	closed := e.stores.add("Đã đóng", true)
+	storeA, storeB := e.addStore(boss.household, "A", false), e.addStore(boss.household, "B", false)
+	closed := e.addStore(boss.household, "Đã đóng", true)
 	e.accept(guest, e.inviteCode(boss, boss.household, staffAt(storeA))).want(http.StatusOK, "")
 	add := func(body map[string]any) response {
 		body["userId"] = guest.id
@@ -559,7 +536,7 @@ func TestMembers_AddMembership_Rules(t *testing.T) {
 func TestMembers_RevokedRolesAreNotListed(t *testing.T) {
 	e := newEnv(t)
 	boss, guest := e.person(phone), e.person("0902222222")
-	storeA, storeB := e.stores.add("A", false), e.stores.add("B", false)
+	storeA, storeB := e.addStore(boss.household, "A", false), e.addStore(boss.household, "B", false)
 	e.accept(guest, e.inviteCode(boss, boss.household, staffAt(storeA))).want(http.StatusOK, "")
 	e.do("POST", "/households/"+boss.household+"/memberships", boss.token,
 		map[string]any{"userId": guest.id, "role": "STAFF", "storeId": storeB}).want(http.StatusCreated, "")
@@ -575,7 +552,7 @@ func TestMembers_RevokedRolesAreNotListed(t *testing.T) {
 func TestMembers_BR27_OnePersonManyRolesCountsOnce(t *testing.T) {
 	e := newEnv(t)
 	boss, guest := e.person(phone), e.person("0902222222")
-	storeA, storeB := e.stores.add("A", false), e.stores.add("B", false)
+	storeA, storeB := e.addStore(boss.household, "A", false), e.addStore(boss.household, "B", false)
 	e.exec("UPDATE households SET max_members = 3")
 	e.accept(guest, e.inviteCode(boss, boss.household, staffAt(storeA))).want(http.StatusOK, "")
 	e.do("POST", "/households/"+boss.household+"/memberships", boss.token,
@@ -614,7 +591,7 @@ func TestMembers_BR36_OwnersRevokeEachOthersRole(t *testing.T) {
 func TestInvitation_AuditKeepsNoSecret(t *testing.T) {
 	e := newEnv(t)
 	boss := e.person(phone)
-	store := e.stores.add("A", false)
+	store := e.addStore(boss.household, "A", false)
 	e.inviteCode(boss, boss.household, owner())
 	e.inviteCode(boss, boss.household, staffAt(store))
 	got := e.scalar(`SELECT string_agg((SELECT string_agg(k, ',' ORDER BY k) FROM jsonb_object_keys(after) k), ' | ' ORDER BY occurred_at, id)

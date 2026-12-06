@@ -52,7 +52,6 @@ type env struct {
 	logs   *bytes.Buffer
 	api    *api
 	sender *fakeSender
-	stores *fakeStores
 }
 
 func newEnv(t *testing.T) *env {
@@ -61,7 +60,6 @@ func newEnv(t *testing.T) *env {
 		clock: &clock{t: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)}}
 	logger := slog.New(slog.NewJSONHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	e.sender = &fakeSender{codes: map[kernel.Phone][]string{}}
-	e.stores = &fakeStores{}
 	e.build(logger, testHasher(), e.sender)
 	return e
 }
@@ -70,7 +68,7 @@ func newEnv(t *testing.T) *env {
 func (e *env) build(logger *slog.Logger, hasher app.PasswordHasher, sender app.OTPSender) {
 	e.t.Helper()
 	a, err := newAPI(context.Background(), e.d.App, logger, deps{
-		clock: e.clock, hasher: hasher, sender: sender, stores: storesOrNil(e.stores), cookies: auth.Cookies{Secure: true, TTL: domain.SessionTTL},
+		clock: e.clock, hasher: hasher, sender: sender, types: testTypes(e.t), cookies: auth.Cookies{Secure: true, TTL: domain.SessionTTL},
 	})
 	if err != nil {
 		e.t.Fatal(err)
@@ -479,13 +477,13 @@ func TestBodySizeIsLimited(t *testing.T) {
 }
 
 // TestTenantScope_BR02 exercises the middleware on a route of its own, since
-// household endpoints come in a later step.
+// it is about the middleware, not an endpoint.
 func TestTenantScope_BR02(t *testing.T) {
 	e := newEnv(t)
 	logger := slog.New(slog.DiscardHandler)
 	e.engine = httpserver.NewEngine(logger, func(r *gin.Engine) {
 		a, err := newAPI(context.Background(), e.d.App, logger, deps{
-			clock: e.clock, hasher: testHasher(), cookies: auth.Cookies{Secure: true, TTL: domain.SessionTTL},
+			clock: e.clock, hasher: testHasher(), types: testTypes(t), cookies: auth.Cookies{Secure: true, TTL: domain.SessionTTL},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -499,7 +497,6 @@ func TestTenantScope_BR02(t *testing.T) {
 			}
 			c.String(http.StatusOK, "%s %s %s %s", s.HouseholdID, s.UserID, s.StoreID, s.Role)
 		})
-		g.GET("/api/v1/stores/:storeId", func(c *gin.Context) { c.Status(http.StatusOK) })
 	})
 	token := e.register(phone)
 	e.register("0902222222")
@@ -524,12 +521,12 @@ func TestTenantScope_BR02(t *testing.T) {
 	e.do("GET", "/stores/"+kernel.NewID().String(), token, nil).want(http.StatusForbidden, "FORBIDDEN")
 
 	// In a second household, with two roles: the URL decides, the highest wins.
-	add := "INSERT INTO memberships (id, household_id, user_id, store_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, gen_random_uuid(), $3, now())"
-	e.exec(add, hB, user, "STAFF")
+	add := "INSERT INTO memberships (id, household_id, user_id, store_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, now())"
+	e.exec(add, hB, user, e.addStore(hB, "B1", false), "STAFF")
 	expect(hB, "STAFF")
-	e.exec(add, hB, user, "MANAGER")
+	e.exec(add, hB, user, e.addStore(hB, "B2", false), "MANAGER")
 	expect(hB, "MANAGER")
-	e.exec(add, hB, user, "STAFF") // a lower role listed later changes nothing
+	e.exec(add, hB, user, e.addStore(hB, "B3", false), "STAFF") // a lower role listed later changes nothing
 	expect(hB, "MANAGER")
 	expect(hA, "OWNER")
 
@@ -549,12 +546,4 @@ func TestTenantScope_BR02(t *testing.T) {
 	if r := e.do("GET", "/me", token, nil); r.Code != 200 || !strings.Contains(r.Body.String(), `"households":[]`) {
 		t.Errorf("me without households: %d %s", r.Code, r.Body)
 	}
-}
-
-// storesOrNil keeps a nil *fakeStores from becoming a non-nil interface.
-func storesOrNil(f *fakeStores) app.StoreDirectory {
-	if f == nil {
-		return nil
-	}
-	return f
 }

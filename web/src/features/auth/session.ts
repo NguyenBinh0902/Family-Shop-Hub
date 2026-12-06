@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, isUnauthenticated, unwrap } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema'
+import { lastStore } from '@/lib/stores'
 
 export type Me = components['schemas']['Me']
 
@@ -27,13 +28,34 @@ export function useMe() {
   })
 }
 
-/** Where to go after logging in (UC-02). Store screens come with M2. */
+export type MyStore = components['schemas']['MyStore']
+export type MyHousehold = components['schemas']['MyHousehold']
+
+/** Every store the user may enter, across households. */
+export function allStores(me: Me): (MyStore & { householdId: string })[] {
+  return me.households.flatMap((h) => h.stores.map((s) => ({ ...s, householdId: h.id })))
+}
+
+/**
+ * Where to go after logging in or opening the app (UC-02, UC-07): the store
+ * chosen last on this browser if still reachable; otherwise the only store
+ * for someone working in one store; an owner's household; else the household
+ * list. Only registering leads into the store wizard (RegisterPage).
+ */
 export function homePath(me: Me): string {
-  const only = me.households.length === 1 ? me.households[0] : undefined
-  if (only?.memberships.some((m) => m.role === 'OWNER')) {
-    return `/households/${only.id}/overview`
-  }
+  const stores = allStores(me)
+  const last = lastStore.get(me.user.id)
+  if (last && stores.some((s) => s.id === last)) return `/stores/${last}`
+
+  const owned = me.households.filter((h) => h.memberships.some((m) => m.role === 'OWNER'))
+  if (owned.length === 0 && stores.length === 1) return `/stores/${stores[0].id}`
+  if (me.households.length === 1 && owned.length === 1) return `/households/${owned[0].id}/overview`
   return '/households'
+}
+
+/** The household a store belongs to, if the user may enter it. */
+export function householdOfStore(me: Me, storeId: string): MyHousehold | undefined {
+  return me.households.find((h) => h.stores.some((s) => s.id === storeId))
 }
 
 export function isOwnerOf(me: Me, householdId: string): boolean {

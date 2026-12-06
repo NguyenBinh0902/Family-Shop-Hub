@@ -4,12 +4,13 @@ import { Link, useNavigate } from 'react-router'
 
 import { FormError } from '@/components/form/FormError'
 import { Button } from '@/components/ui/button'
+import { lastStore } from '@/lib/stores'
 import { api, ApiError, errorMessage, unwrap } from '@/lib/api/client'
 import { formatDate } from '@/lib/format/format'
 import { roleLabel } from '@/lib/roles'
 
 import { AuthCard } from './AuthCard'
-import { meKey, pendingInvitation, useMe } from './session'
+import { isOwnerOf, meKey, pendingInvitation, useMe, type Me } from './session'
 
 /** Takes the code from the link (#code), then hides it from the address bar. */
 function useInvitationCode(): string | null {
@@ -44,7 +45,10 @@ export function InvitePage() {
     onSuccess: async (joined) => {
       pendingInvitation.clear()
       await queryClient.invalidateQueries({ queryKey: meKey })
-      void navigate(`/households/${joined.householdId}/overview`, { replace: true })
+      const fresh = queryClient.getQueryData<Me | null>(meKey)
+      void navigate(joinedPath(fresh, joined.householdId, preview.data?.storeName), {
+        replace: true,
+      })
     },
   })
 
@@ -104,4 +108,24 @@ export function InvitePage() {
       )}
     </AuthCard>
   )
+}
+
+/**
+ * Managers and staff land in the store they were invited to; owners on the
+ * household. The store is found by the name the invitation showed, since
+ * accepting returns only the household; names may repeat (setup Q7), so a
+ * doubtful match falls back to the household.
+ */
+function joinedPath(
+  me: Me | null | undefined,
+  householdId: string,
+  storeName: string | undefined,
+): string {
+  const household = me?.households.find((h) => h.id === householdId)
+  const matches = household?.stores.filter((s) => s.name === storeName) ?? []
+  if (me && storeName && matches.length === 1) {
+    lastStore.set(me.user.id, matches[0].id)
+    return `/stores/${matches[0].id}`
+  }
+  return me && isOwnerOf(me, householdId) ? `/households/${householdId}/overview` : '/households'
 }

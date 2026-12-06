@@ -1,0 +1,22 @@
+{
+  "code": "serial.motorbike",
+  "version": 1,
+  "name": "Cửa hàng xe máy",
+  "description": "Quản lý từng xe theo số khung, bảo hành, nhận cọc.",
+  "group": "SERIAL",
+  "icon": "bike",
+  "available": true,
+  "capabilities": ["core.catalog", "core.pos", "core.cashbook", "core.customer",
+                   "inv.serial", "serial.warranty", "serial.deposit"],
+  "defaults": { "allowNegativeStock": false },
+  "productAttributes": [
+    { "key": "brand", "label": "Hãng", "type": "text", "required": false },
+    { "key": "engine_cc", "label": "Dung tích (cc)", "type": "number", "required": false },
+    { "key": "color", "label": "Màu", "type": "text", "required": false },
+    { "key": "model_year", "label": "Năm sản xuất", "type": "number", "required": false }
+  ],
+  "seed": {
+    "categories": ["Xe số", "Xe tay ga", "Xe côn tay", "Phụ tùng"],
+    "optionGroups": []
+  }
+}
