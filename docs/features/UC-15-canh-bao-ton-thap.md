@@ -4,7 +4,7 @@
 - **Quyền:** `stock.view`
 
 ## Luồng chính
-1. Màn hình tồn kho có bộ lọc "Sắp hết": sản phẩm `QUANTITY` có `min_stock` và `on_hand ≤ min_stock`.
+1. Màn hình tồn kho có bộ lọc "Sắp hết": sản phẩm `QUANTITY` có `min_stock` và `on_hand ≤ min_stock`. Sản phẩm chưa nhập lần nào có tồn 0.
 2. Trang chủ cửa hàng hiển thị số sản phẩm sắp hết; bấm vào ra danh sách.
 3. Từ danh sách, bấm "Nhập hàng" mở UC-12 với các sản phẩm đó đã điền sẵn.
 

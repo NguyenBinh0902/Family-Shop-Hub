@@ -28,7 +28,7 @@ Mã quyền ở cột đầu được dùng trong code (`permission.Can(scope, p
 | `sale.cancel` | Hủy đơn đã hoàn tất | Có | Có | Không |
 | `deposit.create` | Nhận cọc | Có | Có | Có |
 | `deposit.cancel` | Hủy cọc (hoàn hoặc giữ tiền) | Có | Có | Không |
-| `stock.receive` | Nhập kho | Có | Có | Có |
+| `stock.receive` | Nhập kho, xem và tạo nhà cung cấp | Có | Có | Có |
 | `stock.adjust` | Kiểm kê, điều chỉnh tồn | Có | Có | Không |
 | `stock.view` | Xem tồn kho của cửa hàng mình | Có | Có | Có |
 | `cash.entry` | Ghi phiếu thu chi | Có | Có | Không |
@@ -37,7 +37,7 @@ Mã quyền ở cột đầu được dùng trong code (`permission.Can(scope, p
 | `customer.history.store` | Xem lịch sử, công nợ của khách tại cửa hàng mình | Có | Có | Có |
 | `customer.history.household` | Xem lịch sử, công nợ của khách ở mọi cửa hàng | Có | Không | Không |
 
-Nhân viên nhập kho thấy được giá nhập mình đang nhập, nhưng không xem được giá vốn bình quân hay lợi nhuận.
+Nhân viên nhập kho thấy được giá nhập mình đang nhập, nhưng không xem được giá vốn bình quân hay lợi nhuận. Lịch sử nhập hàng của Nhân viên chỉ gồm phiếu mình tạo.
 
 ## Quy tắc
 

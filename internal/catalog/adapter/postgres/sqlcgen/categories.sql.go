@@ -38,6 +38,49 @@ func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) 
 	return err
 }
 
+const deleteCategory = `-- name: DeleteCategory :execrows
+DELETE FROM categories WHERE household_id = $1 AND store_id = $2 AND id = $3
+`
+
+type DeleteCategoryParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	ID          uuid.UUID
+}
+
+// Products of the category become uncategorised (ON DELETE SET NULL).
+func (q *Queries) DeleteCategory(ctx context.Context, arg DeleteCategoryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCategory, arg.HouseholdID, arg.StoreID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getCategory = `-- name: GetCategory :one
+SELECT id, household_id, store_id, name, sort_order, created_at FROM categories WHERE household_id = $1 AND store_id = $2 AND id = $3
+`
+
+type GetCategoryParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	ID          uuid.UUID
+}
+
+func (q *Queries) GetCategory(ctx context.Context, arg GetCategoryParams) (Category, error) {
+	row := q.db.QueryRow(ctx, getCategory, arg.HouseholdID, arg.StoreID, arg.ID)
+	var i Category
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.StoreID,
+		&i.Name,
+		&i.SortOrder,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const listCategories = `-- name: ListCategories :many
 SELECT id, household_id, store_id, name, sort_order, created_at FROM categories WHERE household_id = $1 AND store_id = $2 ORDER BY sort_order, name, id
 `
@@ -72,4 +115,65 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const nextCategorySortOrder = `-- name: NextCategorySortOrder :one
+SELECT coalesce(max(sort_order) + 1, 0)::int FROM categories WHERE household_id = $1 AND store_id = $2
+`
+
+type NextCategorySortOrderParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+}
+
+func (q *Queries) NextCategorySortOrder(ctx context.Context, arg NextCategorySortOrderParams) (int32, error) {
+	row := q.db.QueryRow(ctx, nextCategorySortOrder, arg.HouseholdID, arg.StoreID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const renameCategory = `-- name: RenameCategory :execrows
+UPDATE categories SET name = $4 WHERE household_id = $1 AND store_id = $2 AND id = $3
+`
+
+type RenameCategoryParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	ID          uuid.UUID
+	Name        string
+}
+
+func (q *Queries) RenameCategory(ctx context.Context, arg RenameCategoryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameCategory,
+		arg.HouseholdID,
+		arg.StoreID,
+		arg.ID,
+		arg.Name,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setCategoryOrder = `-- name: SetCategoryOrder :execrows
+UPDATE categories c SET sort_order = o.pos - 1
+FROM unnest($3::uuid[]) WITH ORDINALITY AS o(id, pos)
+WHERE c.household_id = $1 AND c.store_id = $2 AND c.id = o.id
+`
+
+type SetCategoryOrderParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	Ids         []uuid.UUID
+}
+
+// Sets sort_order to each id's position in ids (0-based).
+func (q *Queries) SetCategoryOrder(ctx context.Context, arg SetCategoryOrderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setCategoryOrder, arg.HouseholdID, arg.StoreID, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

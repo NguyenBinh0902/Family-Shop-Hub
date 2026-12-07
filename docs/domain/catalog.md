@@ -4,7 +4,7 @@ Sản phẩm, nhóm sản phẩm, tùy chọn món, công thức, thuộc tính 
 
 ## Thực thể
 
-**Category**: `id`, `household_id`, `store_id`, `name`, `sort_order`.
+**Category**: `id`, `household_id`, `store_id`, `name` (duy nhất trong cửa hàng, không phân biệt hoa thường), `sort_order`. Xóa nhóm thì sản phẩm về "Chưa phân nhóm" (`category_id` rỗng).
 
 **Product**
 
@@ -12,9 +12,9 @@ Sản phẩm, nhóm sản phẩm, tùy chọn món, công thức, thuộc tính 
 | --- | --- | --- |
 | id, household_id, store_id | UUID | |
 | category_id | UUID, nullable | |
-| name | string | 1–120 ký tự, duy nhất trong cửa hàng (không phân biệt hoa thường) với sản phẩm `ACTIVE` |
-| sku | string, nullable | Duy nhất trong cửa hàng nếu có |
-| unit | string | Đơn vị tính hiển thị: ly, cái, chiếc, g, ml, kg... |
+| name | string | 1–120 ký tự, duy nhất trong cửa hàng với sản phẩm `ACTIVE` (không phân biệt hoa thường, có phân biệt dấu). Tìm kiếm thì không phân biệt dấu |
+| sku | string, nullable | Duy nhất trong cửa hàng nếu có, kể cả sản phẩm ngừng bán |
+| unit | string | Đơn vị tính hiển thị: ly, cái, chiếc, g, ml, kg... Khóa khi `has_transactions` |
 | sell_price | Money | ≥ 0; nguyên liệu có thể 0 |
 | is_sellable | bool | `false` cho nguyên liệu: không hiện ở POS |
 | stock_tracking | `NONE` \| `QUANTITY` \| `SERIAL` | BR-07 |

@@ -18,3 +18,23 @@ type Category struct {
 	SortOrder   int32
 	CreatedAt   time.Time
 }
+
+type Product struct {
+	ID              uuid.UUID
+	HouseholdID     uuid.UUID
+	StoreID         uuid.UUID
+	CategoryID      *uuid.UUID
+	Name            string
+	Sku             *string
+	Unit            string
+	SellPrice       int64
+	IsSellable      bool
+	StockTracking   string
+	MinStock        *int64
+	WarrantyMonths  *int32
+	Attributes      []byte
+	Status          string
+	HasTransactions bool
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}

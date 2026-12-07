@@ -86,7 +86,8 @@ type TxRunner interface {
 
 ## 7. Dữ liệu và thời gian
 
-- Tiền: `kernel.Money` (`int64`, đơn vị đồng). Cột DB `bigint`.
+- Tiền: `kernel.Money` (`int64`, đơn vị đồng). Cột DB `bigint`. Trên API là số nguyên.
+- Số lượng: `kernel.Quantity` (phần nghìn, BR-34). Cột DB `bigint`. Trên API là **chuỗi thập phân** tối đa 3 chữ số lẻ (`"0.5"`, `"15000"`), đọc bằng `kernel.ParseQuantity`, ghi bằng `Quantity.String()`.
 - ID: UUID v7 (sắp xếp được theo thời gian). Mã đơn do client sinh cũng là UUID v7.
 - Thời điểm: `time.Time` UTC, cột `timestamptz`. Ngày nghiệp vụ tính bằng `kernel.Clock` với location `Asia/Ho_Chi_Minh`. Không gọi `time.Now()` trong domain; nhận thời điểm qua tham số hoặc `Clock` để test được.
 - Thuộc tính động: cột `jsonb`, kiểm tra theo định nghĩa trường của loại hình trước khi lưu.
@@ -96,6 +97,9 @@ type TxRunner interface {
 - Handler mỏng: parse request → gọi use case → map kết quả. Không chứa nghiệp vụ.
 - Kiểu request/response sinh từ `api/openapi.yaml`. Sửa API thì sửa spec trước, rồi `make gen`.
 - Route nghiệp vụ dạng `/api/v1/stores/{storeId}/...`.
+- Danh sách nhỏ theo bản chất (sản phẩm, tồn, nhóm, nhà cung cấp) trả đủ, không phân trang. Danh sách lịch sử (phiếu nhập, kiểm kê, sau này đơn bán) mới nhất trước, phân trang keyset: query `limit` và `cursor` (id cuối trang trước, vì UUID v7 sắp theo thời gian); response có `nextCursor`, rỗng khi hết.
+- Chứng từ tạo một lần (phiếu nhập, phiếu kiểm kê, đơn bán) có `id` UUID v7 do client sinh; gửi lại cùng `id` trả chứng từ đã có thay vì tạo trùng.
+- Cửa hàng thiếu capability của thao tác → 404 `CAPABILITY_MISSING` (thao tác không tồn tại ở cửa hàng đó).
 
 ## 9. Logging và context
 
