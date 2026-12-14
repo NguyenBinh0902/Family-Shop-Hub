@@ -61,6 +61,8 @@ type ProductRepository interface {
 	Create(ctx context.Context, p domain.Product) error
 	Get(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.Product, error)
 	GetForUpdate(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.Product, error)
+	// GetMany returns the products of the store among ids; others are absent.
+	GetMany(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) ([]domain.Product, error)
 	List(ctx context.Context, householdID, storeID uuid.UUID, f ProductFilter) ([]domain.Product, error)
 	Update(ctx context.Context, p domain.Product) error
 	// Delete removes a product without transactions; one that has some,

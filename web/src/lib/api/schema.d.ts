@@ -698,6 +698,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Nhà cung cấp của cả hộ (Q10) */
+        get: operations["listSuppliers"];
+        put?: never;
+        /** Thêm nhà cung cấp cho cả hộ */
+        post: operations["createSupplier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/payment-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23) */
+        get: operations["listPaymentAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/purchase-receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Lịch sử nhập hàng, mới nhất trước; Nhân viên chỉ thấy phiếu mình tạo (Q25) */
+        get: operations["listPurchaseReceipts"];
+        put?: never;
+        /** Nhập hàng (UC-12); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai */
+        post: operations["createPurchaseReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/purchase-receipts/{receiptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                receiptId: string;
+            };
+            cookie?: never;
+        };
+        /** Một phiếu nhập với các dòng */
+        get: operations["getPurchaseReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1027,6 +1106,94 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        SupplierInput: {
+            name: string;
+            phone?: string;
+            address?: string;
+            note?: string;
+        };
+        Supplier: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone?: string;
+            address: string;
+            note: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {string} */
+        PaymentMethod: "CASH" | "BANK_TRANSFER" | "EWALLET";
+        PaymentAccount: {
+            /** Format: uuid */
+            id: string;
+            method: components["schemas"]["PaymentMethod"];
+            /** @description Tên ngân hàng hoặc ví. */
+            name: string;
+            /** @description 4 ký tự cuối của số tài khoản; không trả số đầy đủ. */
+            last4: string;
+        };
+        PurchaseReceiptLineInput: {
+            /** Format: uuid */
+            productId: string;
+            quantity: components["schemas"]["Quantity"];
+            lineTotal: components["schemas"]["Money"];
+        };
+        PurchaseReceiptInput: {
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh; gửi lại cùng id không nhập lần hai (Q7).
+             */
+            id: string;
+            /** Format: uuid */
+            supplierId?: string;
+            note?: string;
+            paymentMethod: components["schemas"]["PaymentMethod"];
+            /**
+             * Format: uuid
+             * @description Không bắt buộc; không dùng với tiền mặt.
+             */
+            paymentAccountId?: string;
+            lines: components["schemas"]["PurchaseReceiptLineInput"][];
+        };
+        PurchaseReceiptLine: {
+            lineNo: number;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            unit: string;
+            quantity: components["schemas"]["Quantity"];
+            /** @description Thành tiền chia số lượng */
+            unitCost: components["schemas"]["Money"];
+            lineTotal: components["schemas"]["Money"];
+        };
+        PurchaseReceiptSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            supplierId?: string;
+            supplierName?: string;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: uuid */
+            createdBy: string;
+            note: string;
+            total: components["schemas"]["Money"];
+            paymentMethod: components["schemas"]["PaymentMethod"];
+            /** Format: uuid */
+            paymentAccountId?: string;
+        };
+        PurchaseReceipt: components["schemas"]["PurchaseReceiptSummary"] & {
+            lines: components["schemas"]["PurchaseReceiptLine"][];
+        };
+        PurchaseReceiptPage: {
+            items: components["schemas"]["PurchaseReceiptSummary"][];
+            /**
+             * Format: uuid
+             * @description Không có khi đã hết.
+             */
+            nextCursor?: string;
         };
         Health: {
             /** @enum {string} */
@@ -2279,6 +2446,169 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSuppliers: {
+        parameters: {
+            query?: {
+                /** @description Tìm theo tên (không phân biệt hoa thường và dấu) hoặc số điện thoại. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supplier"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createSupplier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supplier"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listPaymentAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentAccount"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listPurchaseReceipts: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description nextCursor của trang trước. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseReceiptPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createPurchaseReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseReceiptInput"];
+            };
+        };
+        responses: {
+            /** @description Phiếu đã có với id này */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseReceipt"];
+                };
+            };
+            /** @description Phiếu mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseReceipt"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPurchaseReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                receiptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseReceipt"];
                 };
             };
             default: components["responses"]["Error"];

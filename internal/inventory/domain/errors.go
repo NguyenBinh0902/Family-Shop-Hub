@@ -22,3 +22,9 @@ var (
 	ErrStockOverflow = &kernel.Error{Code: "STOCK_OVERFLOW", Kind: kernel.ErrorKindInvalid,
 		Message: "Số lượng hoặc số tiền quá lớn."}
 )
+
+// ErrDocumentIDTaken reports that the id the client generated belongs to a
+// document it cannot see. With UUID v7 this only happens to a misbehaving
+// client.
+var ErrDocumentIDTaken = &kernel.Error{Code: "DOCUMENT_ID_TAKEN", Kind: kernel.ErrorKindConflict,
+	Message: "Mã chứng từ đã được dùng. Hãy tải lại trang rồi thử lại."}

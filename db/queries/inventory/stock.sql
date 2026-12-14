@@ -16,10 +16,13 @@ FOR UPDATE;
 UPDATE stock_levels SET on_hand = $4, avg_cost = $5, updated_at = $6
 WHERE household_id = $1 AND store_id = $2 AND product_id = $3;
 
--- name: InsertStockMovements :copyfrom
+-- name: InsertStockMovements :exec
+-- COPY is refused on tables with row-level security, so batches are
+-- inserted from parallel arrays with unnest.
 INSERT INTO stock_movements (id, household_id, store_id, product_id, type, quantity_delta, unit_cost,
     ref_type, ref_id, occurred_at, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
+SELECT unnest(@ids::uuid[]), @household_id, @store_id, unnest(@product_ids::uuid[]), unnest(@types::text[]),
+    unnest(@quantity_deltas::bigint[]), unnest(@unit_costs::bigint[]), @ref_type, @ref_id, @occurred_at, @created_by;
 
 -- name: ListStock :many
 -- UC-15: every QUANTITY product of the store with its stock; a product never

@@ -62,14 +62,35 @@ func (q *Queries) InsertStockCount(ctx context.Context, arg InsertStockCountPara
 	return err
 }
 
+const insertStockCountLines = `-- name: InsertStockCountLines :exec
+INSERT INTO stock_count_lines (household_id, store_id, count_id, product_id, system_qty, counted_qty, delta)
+SELECT $1, $2, $3, unnest($4::uuid[]), unnest($5::bigint[]),
+    unnest($6::bigint[]), unnest($7::bigint[])
+`
+
 type InsertStockCountLinesParams struct {
 	HouseholdID uuid.UUID
 	StoreID     uuid.UUID
 	CountID     uuid.UUID
-	ProductID   uuid.UUID
-	SystemQty   int64
-	CountedQty  int64
-	Delta       int64
+	ProductIds  []uuid.UUID
+	SystemQtys  []int64
+	CountedQtys []int64
+	Deltas      []int64
+}
+
+// COPY is refused on tables with row-level security, so batches are
+// inserted from parallel arrays with unnest.
+func (q *Queries) InsertStockCountLines(ctx context.Context, arg InsertStockCountLinesParams) error {
+	_, err := q.db.Exec(ctx, insertStockCountLines,
+		arg.HouseholdID,
+		arg.StoreID,
+		arg.CountID,
+		arg.ProductIds,
+		arg.SystemQtys,
+		arg.CountedQtys,
+		arg.Deltas,
+	)
+	return err
 }
 
 const listStockCountLines = `-- name: ListStockCountLines :many

@@ -91,6 +91,7 @@ type TxRunner interface {
 - ID: UUID v7 (sắp xếp được theo thời gian). Mã đơn do client sinh cũng là UUID v7.
 - Thời điểm: `time.Time` UTC, cột `timestamptz`. Ngày nghiệp vụ tính bằng `kernel.Clock` với location `Asia/Ho_Chi_Minh`. Không gọi `time.Now()` trong domain; nhận thời điểm qua tham số hoặc `Clock` để test được.
 - Thuộc tính động: cột `jsonb`, kiểm tra theo định nghĩa trường của loại hình trước khi lưu.
+- Ghi nhiều dòng một lần: Postgres từ chối `COPY` trên bảng có RLS khi chạy bằng role ứng dụng, nên không dùng `:copyfrom` của sqlc. Dùng `INSERT ... SELECT unnest(@a::kiểu[]), unnest(@b::kiểu[])` với mảng song song (một câu lệnh cho cả lô).
 
 ## 8. HTTP
 

@@ -92,15 +92,37 @@ func (q *Queries) InsertPurchaseReceipt(ctx context.Context, arg InsertPurchaseR
 	return err
 }
 
+const insertPurchaseReceiptLines = `-- name: InsertPurchaseReceiptLines :exec
+INSERT INTO purchase_receipt_lines (household_id, store_id, receipt_id, line_no, product_id, quantity, unit_cost, line_total)
+SELECT $1, $2, $3, unnest($4::int[]), unnest($5::uuid[]),
+    unnest($6::bigint[]), unnest($7::bigint[]), unnest($8::bigint[])
+`
+
 type InsertPurchaseReceiptLinesParams struct {
 	HouseholdID uuid.UUID
 	StoreID     uuid.UUID
 	ReceiptID   uuid.UUID
-	LineNo      int32
-	ProductID   uuid.UUID
-	Quantity    int64
-	UnitCost    int64
-	LineTotal   int64
+	LineNos     []int32
+	ProductIds  []uuid.UUID
+	Quantities  []int64
+	UnitCosts   []int64
+	LineTotals  []int64
+}
+
+// COPY is refused on tables with row-level security, so batches are
+// inserted from parallel arrays with unnest.
+func (q *Queries) InsertPurchaseReceiptLines(ctx context.Context, arg InsertPurchaseReceiptLinesParams) error {
+	_, err := q.db.Exec(ctx, insertPurchaseReceiptLines,
+		arg.HouseholdID,
+		arg.StoreID,
+		arg.ReceiptID,
+		arg.LineNos,
+		arg.ProductIds,
+		arg.Quantities,
+		arg.UnitCosts,
+		arg.LineTotals,
+	)
+	return err
 }
 
 const listPurchaseReceiptLines = `-- name: ListPurchaseReceiptLines :many

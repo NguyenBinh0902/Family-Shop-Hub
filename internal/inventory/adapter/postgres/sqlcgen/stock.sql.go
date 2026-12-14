@@ -55,18 +55,44 @@ func (q *Queries) EnsureStockLevels(ctx context.Context, arg EnsureStockLevelsPa
 	return err
 }
 
+const insertStockMovements = `-- name: InsertStockMovements :exec
+INSERT INTO stock_movements (id, household_id, store_id, product_id, type, quantity_delta, unit_cost,
+    ref_type, ref_id, occurred_at, created_by)
+SELECT unnest($1::uuid[]), $2, $3, unnest($4::uuid[]), unnest($5::text[]),
+    unnest($6::bigint[]), unnest($7::bigint[]), $8, $9, $10, $11
+`
+
 type InsertStockMovementsParams struct {
-	ID            uuid.UUID
-	HouseholdID   uuid.UUID
-	StoreID       uuid.UUID
-	ProductID     uuid.UUID
-	Type          string
-	QuantityDelta int64
-	UnitCost      int64
-	RefType       string
-	RefID         uuid.UUID
-	OccurredAt    time.Time
-	CreatedBy     uuid.UUID
+	Ids            []uuid.UUID
+	HouseholdID    uuid.UUID
+	StoreID        uuid.UUID
+	ProductIds     []uuid.UUID
+	Types          []string
+	QuantityDeltas []int64
+	UnitCosts      []int64
+	RefType        string
+	RefID          uuid.UUID
+	OccurredAt     time.Time
+	CreatedBy      uuid.UUID
+}
+
+// COPY is refused on tables with row-level security, so batches are
+// inserted from parallel arrays with unnest.
+func (q *Queries) InsertStockMovements(ctx context.Context, arg InsertStockMovementsParams) error {
+	_, err := q.db.Exec(ctx, insertStockMovements,
+		arg.Ids,
+		arg.HouseholdID,
+		arg.StoreID,
+		arg.ProductIds,
+		arg.Types,
+		arg.QuantityDeltas,
+		arg.UnitCosts,
+		arg.RefType,
+		arg.RefID,
+		arg.OccurredAt,
+		arg.CreatedBy,
+	)
+	return err
 }
 
 const listStock = `-- name: ListStock :many

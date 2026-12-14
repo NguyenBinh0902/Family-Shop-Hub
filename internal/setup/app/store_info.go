@@ -65,3 +65,59 @@ func (si StoreInfo) MarkCostingLocked(ctx context.Context, householdID, storeID 
 func (si StoreInfo) MarkHasTransactions(ctx context.Context, householdID, storeID uuid.UUID) error {
 	return si.r.Stores.MarkHasTransactions(ctx, householdID, storeID)
 }
+
+// PaymentAccountKind says whether a payment account is a bank account or an
+// e-wallet.
+type PaymentAccountKind int
+
+// Payment account kinds.
+const (
+	PaymentAccountUnknown PaymentAccountKind = iota
+	PaymentAccountBank
+	PaymentAccountWallet
+)
+
+// PaymentAccount is an active bank account or wallet of a store's business
+// entity, as a payment form lists it: the bank or wallet name and the last
+// four characters of the number, never the whole number (UC-12, Q23).
+type PaymentAccount struct {
+	ID    uuid.UUID
+	Kind  PaymentAccountKind
+	Name  string
+	Last4 string
+}
+
+// PaymentAccounts lists the active accounts and wallets of the store's
+// business entity, banks first.
+func (si StoreInfo) PaymentAccounts(ctx context.Context, householdID, storeID uuid.UUID) ([]PaymentAccount, error) {
+	st, err := si.r.Stores.Get(ctx, householdID, storeID)
+	if err != nil {
+		return nil, err
+	}
+	entityID := st.State().BusinessEntityID
+	banks, err := si.r.Entities.BankAccounts(ctx, householdID, entityID)
+	if err != nil {
+		return nil, err
+	}
+	wallets, err := si.r.Entities.Wallets(ctx, householdID, entityID)
+	if err != nil {
+		return nil, err
+	}
+	var out []PaymentAccount
+	for _, a := range banks {
+		if s := a.State(); s.Status == domain.AccountStatusActive {
+			out = append(out, PaymentAccount{ID: s.ID, Kind: PaymentAccountBank, Name: s.BankName, Last4: last4(s.AccountNumber)})
+		}
+	}
+	for _, w := range wallets {
+		if s := w.State(); s.Status == domain.AccountStatusActive {
+			out = append(out, PaymentAccount{ID: s.ID, Kind: PaymentAccountWallet, Name: s.Provider, Last4: last4(s.Account)})
+		}
+	}
+	return out, nil
+}
+
+func last4(s string) string {
+	r := []rune(s)
+	return string(r[max(0, len(r)-4):])
+}

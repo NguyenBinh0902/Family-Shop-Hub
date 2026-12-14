@@ -2,9 +2,12 @@
 INSERT INTO stock_counts (id, household_id, store_id, counted_at, created_by, reason)
 VALUES ($1, $2, $3, $4, $5, $6);
 
--- name: InsertStockCountLines :copyfrom
+-- name: InsertStockCountLines :exec
+-- COPY is refused on tables with row-level security, so batches are
+-- inserted from parallel arrays with unnest.
 INSERT INTO stock_count_lines (household_id, store_id, count_id, product_id, system_qty, counted_qty, delta)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+SELECT @household_id, @store_id, @count_id, unnest(@product_ids::uuid[]), unnest(@system_qtys::bigint[]),
+    unnest(@counted_qtys::bigint[]), unnest(@deltas::bigint[]);
 
 -- name: GetStockCount :one
 SELECT * FROM stock_counts WHERE household_id = $1 AND store_id = $2 AND id = $3;

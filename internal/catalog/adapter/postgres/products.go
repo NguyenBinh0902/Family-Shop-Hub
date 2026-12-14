@@ -105,6 +105,23 @@ func (r Products) Get(ctx context.Context, householdID, storeID, id uuid.UUID) (
 	return toProduct(row)
 }
 
+// GetMany implements app.ProductRepository.
+func (r Products) GetMany(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) ([]domain.Product, error) {
+	rows, err := r.q.GetProductsByIDs(ctx, sqlcgen.GetProductsByIDsParams{HouseholdID: householdID, StoreID: storeID, Ids: ids})
+	if err != nil {
+		return nil, wrap("get products", err)
+	}
+	out := make([]domain.Product, 0, len(rows))
+	for _, row := range rows {
+		p, err := toProduct(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
 // GetForUpdate implements app.ProductRepository.
 func (r Products) GetForUpdate(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.Product, error) {
 	row, err := r.q.GetProductForUpdate(ctx, sqlcgen.GetProductForUpdateParams{HouseholdID: householdID, StoreID: storeID, ID: id})

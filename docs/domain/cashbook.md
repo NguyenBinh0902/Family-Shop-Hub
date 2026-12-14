@@ -41,7 +41,7 @@ Giữ tiền cọc (hủy cọc kiểu `FORFEIT`) không tạo phiếu thu chi, 
 
 ## Cung cấp cho context khác
 
-`RecordSystemEntry(ctx, scope, entry)` chạy trong transaction của bên gọi.
+`cashbook/app.Recorder.RecordSystemEntry(ctx, entry)` chạy trong transaction của bên gọi (ADR-0004). `entry` ghi chứng từ gốc (`ref_type`, `ref_id`), số tiền > 0, hình thức và tài khoản; ngày nghiệp vụ lấy theo `Asia/Ho_Chi_Minh` lúc ghi. Danh mục phải là danh mục hệ thống ở bảng trên.
 
 ## Use case
 

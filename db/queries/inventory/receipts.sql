@@ -3,9 +3,12 @@ INSERT INTO purchase_receipts (id, household_id, store_id, supplier_id, received
     payment_method, payment_account_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
--- name: InsertPurchaseReceiptLines :copyfrom
+-- name: InsertPurchaseReceiptLines :exec
+-- COPY is refused on tables with row-level security, so batches are
+-- inserted from parallel arrays with unnest.
 INSERT INTO purchase_receipt_lines (household_id, store_id, receipt_id, line_no, product_id, quantity, unit_cost, line_total)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+SELECT @household_id, @store_id, @receipt_id, unnest(@line_nos::int[]), unnest(@product_ids::uuid[]),
+    unnest(@quantities::bigint[]), unnest(@unit_costs::bigint[]), unnest(@line_totals::bigint[]);
 
 -- name: GetPurchaseReceipt :one
 SELECT r.*, s.name AS supplier_name

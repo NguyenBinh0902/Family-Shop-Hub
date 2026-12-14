@@ -43,7 +43,7 @@ Thường gặp: đồ uống pha chế là `NONE` + có công thức; nguyên l
 ## Cung cấp cho context khác
 
 - Sales: lấy thông tin sản phẩm để tạo dòng đơn (giá, tùy chọn hợp lệ, công thức đã "trải phẳng" thành danh sách nguyên liệu × số lượng).
-- Inventory: kiểu theo dõi tồn, đơn vị.
+- Inventory: kiểu theo dõi tồn, đơn vị. Từ M3: `catalog/app.ProductInfo` (`Products` theo danh sách id của một cửa hàng, `MarkHaveTransactions` cho BR-06 và Q9), dựng từ cùng transaction với bên gọi (ADR-0004).
 
 ## Use case
 

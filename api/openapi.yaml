@@ -20,6 +20,8 @@ tags:
     description: Chủ thể kinh doanh, cửa hàng, loại hình
   - name: catalog
     description: Sản phẩm, nhóm sản phẩm
+  - name: inventory
+    description: Nhà cung cấp, nhập hàng, kiểm kê, tồn kho
 paths:
   /healthz:
     get:
@@ -754,6 +756,105 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
         default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/suppliers:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listSuppliers
+      tags: [inventory]
+      summary: Nhà cung cấp của cả hộ (Q10)
+      parameters:
+        - { name: q, in: query, description: Tìm theo tên (không phân biệt hoa thường và dấu) hoặc số điện thoại., schema: { type: string } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Supplier" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createSupplier
+      tags: [inventory]
+      summary: Thêm nhà cung cấp cho cả hộ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupplierInput" }
+      responses:
+        "201":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Supplier" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/payment-accounts:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listPaymentAccounts
+      tags: [inventory]
+      summary: Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23)
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/PaymentAccount" } }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/purchase-receipts:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listPurchaseReceipts
+      tags: [inventory]
+      summary: Lịch sử nhập hàng, mới nhất trước; Nhân viên chỉ thấy phiếu mình tạo (Q25)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PurchaseReceiptPage" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createPurchaseReceipt
+      tags: [inventory]
+      summary: Nhập hàng (UC-12); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PurchaseReceiptInput" }
+      responses:
+        "200":
+          description: Phiếu đã có với id này
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PurchaseReceipt" }
+        "201":
+          description: Phiếu mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PurchaseReceipt" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/purchase-receipts/{receiptId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: receiptId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getPurchaseReceipt
+      tags: [inventory]
+      summary: Một phiếu nhập với các dòng
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PurchaseReceipt" }
+        default: { $ref: "#/components/responses/Error" }
 components:
   headers:
     SessionCookie:
@@ -1145,6 +1246,95 @@ components:
         hasTransactions: { type: boolean, description: Đã có giao dịch thì không xóa được (BR-06) và không đổi đơn vị tính. }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    SupplierInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        phone: { type: string }
+        address: { type: string }
+        note: { type: string }
+    Supplier:
+      type: object
+      required: [id, name, address, note, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
+        address: { type: string }
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
+    PaymentMethod:
+      type: string
+      enum: [CASH, BANK_TRANSFER, EWALLET]
+    PaymentAccount:
+      type: object
+      required: [id, method, name, last4]
+      properties:
+        id: { type: string, format: uuid }
+        method: { $ref: "#/components/schemas/PaymentMethod" }
+        name: { type: string, description: Tên ngân hàng hoặc ví. }
+        last4: { type: string, description: 4 ký tự cuối của số tài khoản; không trả số đầy đủ. }
+    PurchaseReceiptLineInput:
+      type: object
+      required: [productId, quantity, lineTotal]
+      properties:
+        productId: { type: string, format: uuid }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        lineTotal: { $ref: "#/components/schemas/Money" }
+    PurchaseReceiptInput:
+      type: object
+      required: [id, paymentMethod, lines]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh; gửi lại cùng id không nhập lần hai (Q7). }
+        supplierId: { type: string, format: uuid }
+        note: { type: string }
+        paymentMethod: { $ref: "#/components/schemas/PaymentMethod" }
+        paymentAccountId: { type: string, format: uuid, description: Không bắt buộc; không dùng với tiền mặt. }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/PurchaseReceiptLineInput" }
+    PurchaseReceiptLine:
+      type: object
+      required: [lineNo, productId, productName, unit, quantity, unitCost, lineTotal]
+      properties:
+        lineNo: { type: integer }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        unit: { type: string }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        unitCost: { $ref: "#/components/schemas/Money", description: Thành tiền chia số lượng, làm tròn tới đồng; chỉ để hiển thị. }
+        lineTotal: { $ref: "#/components/schemas/Money" }
+    PurchaseReceiptSummary:
+      type: object
+      required: [id, receivedAt, createdBy, note, total, paymentMethod]
+      properties:
+        id: { type: string, format: uuid }
+        supplierId: { type: string, format: uuid }
+        supplierName: { type: string }
+        receivedAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        note: { type: string }
+        total: { $ref: "#/components/schemas/Money" }
+        paymentMethod: { $ref: "#/components/schemas/PaymentMethod" }
+        paymentAccountId: { type: string, format: uuid }
+    PurchaseReceipt:
+      allOf:
+        - { $ref: "#/components/schemas/PurchaseReceiptSummary" }
+        - type: object
+          required: [lines]
+          properties:
+            lines:
+              type: array
+              items: { $ref: "#/components/schemas/PurchaseReceiptLine" }
+    PurchaseReceiptPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PurchaseReceiptSummary" }
+        nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
     Health:
       type: object
       required: [status, database]

@@ -18,6 +18,8 @@
 - Số lượng ≤ 0 hoặc thành tiền < 0 → lỗi trường. Hai dòng cùng sản phẩm → lỗi trường.
 - Cửa hàng không `ACTIVE` → từ chối.
 - Phiếu đã ghi không sửa, không hủy; sai thì điều chỉnh bằng kiểm kê (UC-14).
+- `id` không phải UUID v7 → lỗi trường `id`. `id` đã dùng cho phiếu của cửa hàng khác → 409 `DOCUMENT_ID_TAKEN`.
+- Phiếu tổng 0 đ (hàng tặng) vẫn nhập kho nhưng không tạo CashEntry, vì không có tiền ra.
 
 ## Tiêu chí chấp nhận
 - **Given** sữa tồn 10.000 ml giá vốn 30 đ/ml **When** nhập 5.000 ml giá 36 đ/ml **Then** tồn 15.000 ml, giá vốn 32 đ/ml.
@@ -29,4 +31,4 @@
 - **Given** gửi cùng một phiếu hai lần (cùng `id`) **Then** chỉ có một phiếu, tồn và phiếu chi chỉ tăng một lần.
 
 ## API gợi ý
-`POST /api/v1/stores/{storeId}/purchase-receipts` · `GET .../purchase-receipts` · `GET .../purchase-receipts/{id}` · `GET/POST /api/v1/stores/{storeId}/suppliers` (nhà cung cấp của cả hộ, quyền `stock.receive`) · `GET .../payment-accounts` (tài khoản/ví đang dùng, chỉ hiện 4 số cuối)
+`POST /api/v1/stores/{storeId}/purchase-receipts` (201 phiếu mới, 200 khi gửi lại cùng `id`) · `GET .../purchase-receipts` · `GET .../purchase-receipts/{id}` · `GET/POST /api/v1/stores/{storeId}/suppliers` (nhà cung cấp của cả hộ, quyền `stock.receive`) · `GET .../payment-accounts` (tài khoản/ví đang dùng, chỉ hiện 4 số cuối)

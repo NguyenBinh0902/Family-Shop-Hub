@@ -20,6 +20,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	cashpg "familyshop-hub/internal/cashbook/adapter/postgres"
+	cashapp "familyshop-hub/internal/cashbook/app"
 	cataloghttp "familyshop-hub/internal/catalog/adapter/http"
 	catalogpg "familyshop-hub/internal/catalog/adapter/postgres"
 	catalogsetup "familyshop-hub/internal/catalog/adapter/setup"
@@ -31,6 +33,12 @@ import (
 	identitystores "familyshop-hub/internal/identity/adapter/stores"
 	"familyshop-hub/internal/identity/app"
 	"familyshop-hub/internal/identity/domain"
+	inventorycash "familyshop-hub/internal/inventory/adapter/cashbook"
+	inventorycatalog "familyshop-hub/internal/inventory/adapter/catalog"
+	inventoryhttp "familyshop-hub/internal/inventory/adapter/http"
+	inventorypg "familyshop-hub/internal/inventory/adapter/postgres"
+	inventorysetup "familyshop-hub/internal/inventory/adapter/setup"
+	inventoryapp "familyshop-hub/internal/inventory/app"
 	"familyshop-hub/internal/kernel"
 	"familyshop-hub/internal/platform/audit"
 	"familyshop-hub/internal/platform/auth"
@@ -171,12 +179,17 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 		Tx:    db.NewTxRunner(pool, b.catalog),
 		Clock: d.clock,
 	})
+	inventory := inventoryapp.NewService(inventoryapp.Deps{
+		Tx:    db.NewTxRunner(pool, b.inventory),
+		Clock: d.clock,
+	})
 	return &api{
 		handlers: server{
-			healthHandler:   health.NewPostgresHandler(pool, logger),
-			identityHandler: identityhttp.NewHandler(identity, d.cookies),
-			setupHandler:    setuphttp.NewHandler(setup),
-			catalogHandler:  cataloghttp.NewHandler(catalog),
+			healthHandler:    health.NewPostgresHandler(pool, logger),
+			identityHandler:  identityhttp.NewHandler(identity, d.cookies),
+			setupHandler:     setuphttp.NewHandler(setup),
+			catalogHandler:   cataloghttp.NewHandler(catalog),
+			inventoryHandler: inventoryhttp.NewHandler(inventory),
 		},
 		identity: identity,
 		authn:    auth.Middleware(identity, d.cookies, publicRoutes, logger),
@@ -225,6 +238,17 @@ func (b builders) catalog(tx pgx.Tx) catalogapp.Repos {
 	}
 }
 
+func (b builders) inventory(tx pgx.Tx) inventoryapp.Repos {
+	return inventoryapp.Repos{
+		Suppliers: inventorypg.NewSuppliers(tx),
+		Receipts:  inventorypg.NewReceipts(tx),
+		Stock:     inventorypg.NewStock(tx),
+		Products:  inventorycatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx))),
+		Stores:    inventorysetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
+		Cash:      inventorycash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
+	}
+}
+
 func (a *api) routes(r *gin.Engine) {
 	httpapi.Register(r.Group("", a.authn, a.tenant), a.handlers, a.logger)
 }
@@ -238,15 +262,17 @@ type server struct {
 	*identityHandler
 	*setupHandler
 	*catalogHandler
+	*inventoryHandler
 }
 
 // An embedded field is named after its type, and every context calls its
 // handler Handler, so two of them would collide. Aliases give distinct names.
 type (
-	healthHandler   = health.Handler
-	identityHandler = identityhttp.Handler
-	setupHandler    = setuphttp.Handler
-	catalogHandler  = cataloghttp.Handler
+	healthHandler    = health.Handler
+	identityHandler  = identityhttp.Handler
+	setupHandler     = setuphttp.Handler
+	catalogHandler   = cataloghttp.Handler
+	inventoryHandler = inventoryhttp.Handler
 )
 
 // Compile-time check: the build fails here if an operation in openapi.yaml
