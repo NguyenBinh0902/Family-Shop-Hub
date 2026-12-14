@@ -70,3 +70,54 @@ func TestMulDivRound_BR33(t *testing.T) {
 		})
 	}
 }
+
+func TestMulAddDivRound_BR33(t *testing.T) {
+	tests := []struct {
+		name          string
+		a, b, c, d, n int64
+		want          int64
+		overflow      bool
+	}{
+		// domain/inventory.md: 10 kg at 50.000 plus 5 kg for 280.000, in
+		// thousandths of a kg: (10000×50000 + 1000×280000) / 15000.
+		{"BR-09 example", 10000, 50000, 1000, 280000, 15000, 52000, false},
+		// 3 cups at 10.000 plus 4 cups for 44.000: 74.000 / 7 = 10.571,43.
+		{"BR-33 rounds down below half", 3000, 10000, 1000, 44000, 7000, 10571, false},
+		{"exact half rounds up", 1, 1, 0, 0, 2, 1, false},
+		{"just below half", 2, 1, 0, 0, 5, 0, false},
+		{"zero numerator", 0, 5, 0, 7, 3, 0, false},
+		// Each product alone overflows int64; the average fits.
+		{"128-bit numerator", math.MaxInt64, 4, math.MaxInt64, 4, 8, math.MaxInt64, false},
+		{"result too large", math.MaxInt64, 2, 0, 0, 1, 0, true},
+		{"largest numerator", math.MaxInt64, math.MaxInt64, math.MaxInt64, math.MaxInt64, math.MaxInt64, 0, true},
+		// 2^32 × 2^32 = 2^64: the high word equals the divisor.
+		{"quotient of exactly 2^64", 1 << 32, 1 << 32, 0, 0, 1, 0, true},
+		{"quotient 2^63 is past int64", 1 << 32, 1 << 32, 0, 0, 2, 0, true},
+		{"quotient 2^62 fits", 1 << 32, 1 << 32, 0, 0, 4, 1 << 62, false},
+	}
+	for _, tt := range tests {
+		got, err := MulAddDivRound(tt.a, tt.b, tt.c, tt.d, tt.n)
+		if tt.overflow {
+			if !errors.Is(err, ErrOverflow) {
+				t.Errorf("%s: got %d, %v; want ErrOverflow", tt.name, got, err)
+			}
+			continue
+		}
+		if err != nil || got != tt.want {
+			t.Errorf("%s: got %d, %v; want %d", tt.name, got, err, tt.want)
+		}
+	}
+}
+
+func TestMulAddDivRound_PanicsOnNegative(t *testing.T) {
+	for _, args := range [][5]int64{{-1, 1, 1, 1, 1}, {1, 1, 1, -1, 1}, {1, 1, 1, 1, 0}} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%v did not panic", args)
+				}
+			}()
+			_, _ = MulAddDivRound(args[0], args[1], args[2], args[3], args[4])
+		}()
+	}
+}

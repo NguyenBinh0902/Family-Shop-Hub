@@ -79,3 +79,33 @@ func absUint(v int64) uint64 {
 	}
 	return uint64(v)
 }
+
+// MulAddDivRound returns (a*b + c*d)/den rounded half up (BR-33), with the
+// two products and their sum kept in 128 bits. It serves weighted averages
+// such as the average cost (Q×C + q×c)/(Q+q), whose numerator can exceed
+// int64 while the result does not; ErrOverflow is returned only when the
+// result itself does not fit.
+//
+// Every argument must be non-negative and den positive, as in an average;
+// anything else is a programming error and panics.
+func MulAddDivRound(a, b, c, d, den int64) (int64, error) {
+	if a < 0 || b < 0 || c < 0 || d < 0 || den <= 0 {
+		panic("kernel: MulAddDivRound needs non-negative terms and a positive divisor")
+	}
+	hi1, lo1 := bits.Mul64(uint64(a), uint64(b))
+	hi2, lo2 := bits.Mul64(uint64(c), uint64(d))
+	// Both products are below 2^126, so their sum cannot carry out of
+	// 128 bits.
+	lo, carry := bits.Add64(lo1, lo2, 0)
+	hi, _ := bits.Add64(hi1, hi2, carry)
+	// The quotient fits in 64 bits only when hi < den (bits.Div64 panics
+	// otherwise).
+	if hi >= uint64(den) {
+		return 0, ErrOverflow
+	}
+	q, r := bits.Div64(hi, lo, uint64(den))
+	if r >= uint64(den)-r {
+		q++
+	}
+	return signed(q, false)
+}
