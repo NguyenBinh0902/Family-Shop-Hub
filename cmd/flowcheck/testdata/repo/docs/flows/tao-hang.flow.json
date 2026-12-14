@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "tao-hang", "name": "Tạo hàng", "summary": "Tạo một mặt hàng.",
+    "entrypoint": {"method": "POST", "path": "/api/v1/stores/{storeId}/items", "operationId": "createItem"},
+    "useCases": ["UC-01"], "contexts": ["shop"], "status": "implemented", "updatedAt": "2026-12-14"
+  },
+  "nodes": [
+    {"id": "actor", "kind": "actor", "label": "Chủ hộ", "description": "Người dùng.", "status": "implemented"},
+    {"id": "uc.create", "kind": "usecase", "layer": "application", "context": "shop", "label": "CreateItem",
+     "symbol": "internal/shop/app.(*Service).CreateItem", "file": "internal/shop/app/svc.go", "line": 1,
+     "signature": "func (s *Service) CreateItem(ctx context.Context, name string) (string, error)",
+     "description": "Tạo hàng.", "status": "implemented"},
+    {"id": "dom.rename", "kind": "entity", "layer": "domain", "label": "Rename",
+     "symbol": "internal/shop/domain.(*Item).Rename", "file": "internal/shop/domain/item.go", "line": 1,
+     "signature": "func (i *Item) Rename(name string) error", "description": "Đổi tên.", "status": "implemented"},
+    {"id": "q.insert", "kind": "repository", "layer": "adapter-out", "label": "InsertItem",
+     "symbol": "query:InsertItem", "file": "db/queries/shop/items.sql", "line": 1, "description": "Ghi.", "status": "implemented"},
+    {"id": "tbl.items", "kind": "db-table", "layer": "adapter-out", "label": "items",
+     "symbol": "table:items", "file": "db/migrations/0001_items.sql", "line": 1, "description": "Bảng.", "status": "implemented"}
+  ],
+  "edges": [
+    {"id": "e1", "from": "actor", "to": "uc.create", "label": "POST", "order": 1, "path": "happy", "group": "tx"},
+    {"id": "e2", "from": "uc.create", "to": "dom.rename", "label": "Rename", "order": 2, "path": "happy", "group": "tx"},
+    {"id": "e3", "from": "uc.create", "to": "q.insert", "label": "insert", "order": 3, "path": "happy", "group": "tx"},
+    {"id": "e4", "from": "q.insert", "to": "tbl.items", "label": "INSERT", "order": 4, "path": "happy", "group": "tx"},
+    {"id": "e5", "from": "uc.create", "to": "actor", "label": "409", "order": 5, "path": "error", "condition": "trùng tên"}
+  ],
+  "groups": [{"id": "tx", "label": "Transaction"}],
+  "entities": [
+    {"name": "Item", "symbol": "internal/shop/domain.Item", "file": "internal/shop/domain/item.go", "line": 1,
+     "fields": [{"name": "Name", "type": "string", "meaning": "Tên"}, {"name": "Price", "type": "int64", "meaning": "Giá"}],
+     "invariants": [{"text": "Giá ≥ 0", "rule": "BR-01"}], "relations": [{"to": "ItemRow", "kind": "1-1"}]},
+    {"name": "ItemRow", "symbol": "table:items", "file": "db/migrations/0001_items.sql", "line": 1,
+     "fields": [{"name": "price", "meaning": "Giá"}]}
+  ],
+  "states": [{"entity": "Item", "from": "A", "to": "B", "trigger": "Rename"}],
+  "errors": [{"id": "err.taken", "code": "NAME_TAKEN", "status": 409, "title": "Trùng tên", "condition": "trùng",
+              "node": "uc.create", "symbol": "internal/shop/domain.ErrTaken", "file": "internal/shop/domain/item.go", "line": 1}],
+  "rules": [{"id": "BR-01", "text": "Giá không âm", "symbol": "table:items", "file": "db/migrations/0001_items.sql", "line": 1}]
+}

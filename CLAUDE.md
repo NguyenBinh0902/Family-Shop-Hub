@@ -15,6 +15,7 @@
 | Stack và quyết định kiến trúc | `docs/adr/` |
 | Quy ước code backend Go | `docs/conventions/backend-go.md` |
 | Frontend | `web/CLAUDE.md` |
+| Sơ đồ luồng đã có code, đọc code nhanh | `docs/flows/` (`make flows`, skill `/flow-viz`) |
 
 Khi code dẫn chiếu một quy tắc nghiệp vụ, ghi mã của nó (`BR-15`, `UC-16`) trong comment, tên test và commit message.
 
@@ -33,6 +34,8 @@ db/migrations/      migration SQL (goose)
 db/queries/         query SQL cho sqlc, chia theo context
 web/                frontend
 docs/               tài liệu nghiệp vụ, ADR, quy ước
+docs/flows/         sơ đồ luồng (flow.json) và viewer tĩnh
+cmd/flowcheck/      kiểm tra flow.json khớp code
 ```
 
 ## Lệnh
@@ -45,9 +48,11 @@ Chạy `make help` để xem đủ danh sách. Cần Go 1.27, Node 22, Docker (t
 | `make dev-db` rồi `make dev-api` + `make dev-web` | Phát triển nhanh: Postgres trong Docker, API chạy trên máy (cổng 8081), Vite hot reload proxy `/api` |
 | `make test` | `go test -race ./...` (gồm test tích hợp với Postgres thật) và typecheck frontend |
 | `go test -short ./...` | Chỉ unit test, bỏ qua test cần Docker |
-| `make lint` | `go vet`, `golangci-lint` (có depguard chặn `domain` import hạ tầng), ESLint, Prettier |
+| `make lint` | `go vet`, `golangci-lint` (có depguard chặn `domain` import hạ tầng), ESLint, Prettier, `flows-check` |
 | `make gen` | Sinh lại code sqlc, oapi-codegen và client TypeScript sau khi sửa `db/queries/` hoặc `api/openapi.yaml` |
 | `make gen-check` | Báo lỗi nếu code sinh ra chưa khớp (CI chạy lệnh này) |
+| `make flows` | Mở viewer sơ đồ luồng tại http://localhost:8099/viewer/ |
+| `make flows-check` / `flows-fix` | Kiểm tra `docs/flows/*.flow.json` khớp code (có trong `make lint`) / cập nhật số dòng, định dạng, `index.json` |
 | `make migrate-new name=add_products` | Tạo `db/migrations/NNNN_add_products.sql` |
 | `make migrate-up` / `migrate-down` / `migrate-status` | Áp dụng, lùi, xem migration trên DB dev |
 
@@ -71,3 +76,9 @@ Công cụ sinh code được pin trong `tools/go.mod`, gọi qua `go tool -modf
 - **Plan trước, code sau:** mỗi milestone hoặc feature lớn bắt đầu bằng plan được chủ repo duyệt (quy trình ở cuối `docs/roadmap.md`). Tài liệu chưa rõ thì liệt kê câu hỏi, không tự đoán.
 - **Ngôn ngữ:** UI tiếng Việt. Identifier, comment, commit message bằng tiếng Anh. Tài liệu trong `docs/` bằng tiếng Việt.
 - Thêm dependency mới (Go hoặc npm) phải nêu lý do và hỏi trước.
+
+## Definition of Done
+
+- Trước khi implement một luồng mới (một UC hoặc endpoint), chạy `/flow-viz plan` và chờ chủ repo duyệt sơ đồ.
+- Khi một luồng hoàn thành hoặc thay đổi, chạy `/flow-viz sync` để `docs/flows/<slug>.flow.json` khớp code.
+- Task chưa xong nếu `make flows-check` fail.

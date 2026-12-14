@@ -12,7 +12,7 @@ GO_TOOL := go tool -modfile=tools/go.mod
 WITH_ENV := set -a && source ./.env && set +a &&
 
 .PHONY: help dev down dev-db dev-api dev-web test test-go test-web lint lint-go lint-web \
-	gen gen-check e2e migrate-up migrate-down migrate-status migrate-new
+	gen gen-check e2e migrate-up migrate-down migrate-status migrate-new flows flows-check flows-fix
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -58,7 +58,7 @@ test-web: web/node_modules
 e2e: web/node_modules ## Run the Playwright tests against http://localhost:8080
 	cd web && npx playwright test
 
-lint: lint-go lint-web ## Run go vet, golangci-lint, ESLint and Prettier
+lint: lint-go lint-web flows-check ## Run go vet, golangci-lint, ESLint, Prettier and flows-check
 
 lint-go:
 	go vet ./...
@@ -82,6 +82,23 @@ gen-check: gen ## Fail if generated code is out of date (used by CI)
 	git diff --exit-code -- $(GENERATED)
 	@if [ -n "$$(git status --porcelain --untracked-files=all -- $(GENERATED))" ]; then \
 		echo "generated files are not committed:"; git status --short -- $(GENERATED); exit 1; fi
+
+# --- Business flows (docs/flows) -----------------------------------------
+
+FLOWS_PORT ?= 8099
+
+# local.json tells the viewer where the repo is, for "open in VS Code" links
+# into WSL; it is machine-specific and not committed.
+flows: ## Serve the flow viewer on http://localhost:8099/viewer/
+	@printf '{"repoRoot": "%s", "wslDistro": "%s"}\n' "$(CURDIR)" "$(WSL_DISTRO_NAME)" > docs/flows/local.json
+	@echo "Flow viewer: http://localhost:$(FLOWS_PORT)/viewer/"
+	python3 -m http.server -d docs/flows $(FLOWS_PORT)
+
+flows-check: ## Fail if a flow in docs/flows no longer matches the code
+	go run ./cmd/flowcheck
+
+flows-fix: ## Update moved lines, formatting and docs/flows/index.json
+	go run ./cmd/flowcheck -fix
 
 # --- Database --------------------------------------------------------------
 
