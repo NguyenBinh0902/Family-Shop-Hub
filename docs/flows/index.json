@@ -1,3 +1,22 @@
 {
-  "flows": []
+  "flows": [
+    {
+      "slug": "uc-12-nhap-hang",
+      "name": "Nhập hàng theo số lượng",
+      "summary": "Nhân viên trở lên ghi phiếu nhập: hàng vào kho, giá vốn bình quân tính lại từ thành tiền, tiền trả nhà cung cấp vào sổ thu chi, tất cả trong một transaction. Gửi lại cùng id không nhập lần hai.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/purchase-receipts",
+        "operationId": "createPurchaseReceipt"
+      },
+      "useCases": [
+        "UC-12"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 37,
+      "updatedAt": "2026-12-14",
+      "commit": "077d5a6"
+    }
+  ]
 }

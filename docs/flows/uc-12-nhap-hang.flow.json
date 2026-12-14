@@ -1,0 +1,1623 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-12-nhap-hang",
+    "name": "Nhập hàng theo số lượng",
+    "summary": "Nhân viên trở lên ghi phiếu nhập: hàng vào kho, giá vốn bình quân tính lại từ thành tiền, tiền trả nhà cung cấp vào sổ thu chi, tất cả trong một transaction. Gửi lại cùng id không nhập lần hai.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/purchase-receipts",
+      "operationId": "createPurchaseReceipt"
+    },
+    "useCases": [
+      "UC-12"
+    ],
+    "contexts": [
+      "inventory",
+      "catalog",
+      "setup",
+      "cashbook"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-14",
+    "commit": "077d5a6"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Người có quyền stock.receive ở cửa hàng. Client sinh id phiếu (UUID v7) trước khi gửi, để gửi lại không nhập hai lần.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò của người dùng tại cửa hàng trong URL, gắn tenant.Scope vào context. Người không thuộc cửa hàng bị chặn ở đây.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.create",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "inventory",
+      "label": "CreatePurchaseReceipt",
+      "symbol": "internal/inventory/adapter/http.(*Handler).CreatePurchaseReceipt",
+      "file": "internal/inventory/adapter/http/receipts.go",
+      "line": 37,
+      "signature": "func (h *Handler) CreatePurchaseReceipt(ctx context.Context, req httpapi.CreatePurchaseReceiptRequestObject) (httpapi.CreatePurchaseReceiptResponseObject, error)",
+      "description": "Đổi body JSON sang domain.ReceiptInput (mã hình thức trả tiền, số lượng dạng chuỗi) rồi gọi ReceiveStock. Trả 201 khi phiếu mới, 200 khi id đã được ghi trước đó.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.receive",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "ReceiveStock",
+      "symbol": "internal/inventory/app.(*Service).ReceiveStock",
+      "file": "internal/inventory/app/receipts.go",
+      "line": 38,
+      "signature": "func (s *Service) ReceiveStock(ctx context.Context, scope tenant.Scope, id uuid.UUID, in domain.ReceiptInput) (view ReceiptView, created bool, err error)",
+      "description": "Kiểm tra quyền và id, dựng phiếu từ form, rồi chạy phần ghi trong một transaction. Gửi lại cùng id trả phiếu đã có, kể cả khi hai request cùng id chạy song song.",
+      "rules": [
+        "UC-12",
+        "Q7"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "uc.receiveTx",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "receive",
+      "symbol": "internal/inventory/app.(*Service).receive",
+      "file": "internal/inventory/app/receipts.go",
+      "line": 80,
+      "signature": "func (s *Service) receive(ctx context.Context, r Repos, scope tenant.Scope, receipt domain.PurchaseReceipt) error",
+      "description": "Phần ghi trong transaction: kiểm tra cửa hàng và các tham chiếu, khóa tồn, cộng kho, ghi phiếu, biến động, phiếu chi và đánh dấu đã có giao dịch.",
+      "rules": [
+        "BR-08",
+        "BR-32",
+        "BR-37"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "uc.qstore",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "quantityStore",
+      "symbol": "internal/inventory/app.quantityStore",
+      "file": "internal/inventory/app/service.go",
+      "line": 50,
+      "signature": "func quantityStore(ctx context.Context, r Repos, scope tenant.Scope) (Store, error)",
+      "description": "Đọc cửa hàng qua port StoreInfo; cửa hàng không có capability inv.quantity thì thao tác không tồn tại (Q8).",
+      "rules": [
+        "Q8"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "uc.refs",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "checkReceiptRefs",
+      "symbol": "internal/inventory/app.(*Service).checkReceiptRefs",
+      "file": "internal/inventory/app/receipts.go",
+      "line": 134,
+      "signature": "func (s *Service) checkReceiptRefs(ctx context.Context, r Repos, scope tenant.Scope, receipt domain.PurchaseReceipt) error",
+      "description": "Kiểm tra những gì phiếu trỏ tới: sản phẩm QUANTITY của cửa hàng, nhà cung cấp của hộ, tài khoản đang dùng đúng hình thức trả tiền. Gom mọi lỗi trường trả một lần.",
+      "rules": [
+        "Q23"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StoreInfo",
+      "symbol": "internal/inventory/app.StoreInfo",
+      "file": "internal/inventory/app/ports.go",
+      "line": 56,
+      "description": "Port inventory khai để hỏi setup về cửa hàng và tài khoản trả tiền, và để đánh dấu cửa hàng đã có giao dịch.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.suppliers",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "SupplierRepository",
+      "symbol": "internal/inventory/app.SupplierRepository",
+      "file": "internal/inventory/app/ports.go",
+      "line": 95,
+      "description": "Port lưu nhà cung cấp của hộ.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.products",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "ProductCatalog",
+      "symbol": "internal/inventory/app.ProductCatalog",
+      "file": "internal/inventory/app/ports.go",
+      "line": 73,
+      "description": "Port inventory khai để hỏi catalog về sản phẩm và đánh dấu sản phẩm đã có giao dịch.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stock",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockRepository",
+      "symbol": "internal/inventory/app.StockRepository",
+      "file": "internal/inventory/app/ports.go",
+      "line": 104,
+      "description": "Port lưu mức tồn và biến động kho; Lock khóa các mức tồn tới hết transaction.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.receipts",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "ReceiptRepository",
+      "symbol": "internal/inventory/app.ReceiptRepository",
+      "file": "internal/inventory/app/ports.go",
+      "line": 133,
+      "description": "Port lưu phiếu nhập; Create báo ErrDuplicate khi id đã có.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.cash",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "CashRecorder",
+      "symbol": "internal/inventory/app.CashRecorder",
+      "file": "internal/inventory/app/ports.go",
+      "line": 90,
+      "description": "Port inventory khai để ghi khoản trả nhà cung cấp vào sổ thu chi.",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.newReceipt",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "inventory",
+      "label": "NewPurchaseReceipt",
+      "symbol": "internal/inventory/domain.NewPurchaseReceipt",
+      "file": "internal/inventory/domain/receipt.go",
+      "line": 67,
+      "signature": "func NewPurchaseReceipt(id, householdID, storeID, createdBy uuid.UUID, in ReceiptInput, receivedAt time.Time) (PurchaseReceipt, error)",
+      "description": "Kiểm tra form: hình thức trả tiền, 1–200 dòng, mỗi sản phẩm một dòng, số lượng > 0 tối đa 3 chữ số lẻ, thành tiền 0–100 tỷ. Tính đơn giá hiển thị và tổng phiếu.",
+      "rules": [
+        "BR-34",
+        "Q19"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.apply",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "inventory",
+      "label": "PurchaseReceipt.Apply",
+      "symbol": "internal/inventory/domain.PurchaseReceipt.Apply",
+      "file": "internal/inventory/domain/receipt.go",
+      "line": 139,
+      "signature": "func (r PurchaseReceipt) Apply(levels map[uuid.UUID]*StockLevel) ([]Movement, error)",
+      "description": "Cộng từng dòng vào mức tồn đã khóa và sinh đúng một movement RECEIPT cho mỗi dòng.",
+      "rules": [
+        "BR-37"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.receive",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "inventory",
+      "label": "StockLevel.Receive",
+      "symbol": "internal/inventory/domain.(*StockLevel).Receive",
+      "file": "internal/inventory/domain/stock_level.go",
+      "line": 38,
+      "signature": "func (s *StockLevel) Receive(q kernel.Quantity, lineTotal kernel.Money) error",
+      "description": "Cộng tồn và tính lại giá vốn bình quân từ thành tiền: round((Q×C + 1000×T)/(Q+q)); tồn ≤ 0 hoặc chưa có giá vốn thì round(1000×T/q).",
+      "rules": [
+        "BR-09",
+        "BR-28",
+        "BR-33"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.cashEntry",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "cashbook",
+      "label": "NewSystemEntry",
+      "symbol": "internal/cashbook/domain.NewSystemEntry",
+      "file": "internal/cashbook/domain/entry.go",
+      "line": 100,
+      "signature": "func NewSystemEntry(id uuid.UUID, in SystemEntryInput, now time.Time) (Entry, error)",
+      "description": "Dựng phiếu chi hệ thống EXPENSE / PURCHASE_PAYMENT trỏ về phiếu nhập, ngày nghiệp vụ theo giờ Việt Nam.",
+      "rules": [
+        "BR-32",
+        "BR-23"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ad.setup",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "setup.Stores",
+      "symbol": "internal/inventory/adapter/setup.Stores",
+      "file": "internal/inventory/adapter/setup/setup.go",
+      "line": 20,
+      "description": "Hiện thực port StoreInfo bằng app của setup trên cùng transaction (ADR-0004); dịch capability, trạng thái, tài khoản sang kiểu của inventory.",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.catalog",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "catalog.Products",
+      "symbol": "internal/inventory/adapter/catalog.Products",
+      "file": "internal/inventory/adapter/catalog/catalog.go",
+      "line": 16,
+      "description": "Hiện thực port ProductCatalog bằng ProductInfo của catalog trên cùng transaction (ADR-0004).",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.cash",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "cashbook.Recorder",
+      "symbol": "internal/inventory/adapter/cashbook.Recorder.RecordPurchasePayment",
+      "file": "internal/inventory/adapter/cashbook/cashbook.go",
+      "line": 27,
+      "signature": "func (r Recorder) RecordPurchasePayment(ctx context.Context, p app.PurchasePayment) error",
+      "description": "Hiện thực port CashRecorder: biến khoản trả nhà cung cấp thành phiếu chi PURCHASE_PAYMENT của cashbook.",
+      "rules": [
+        "BR-32"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "x.setupApp",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "setup",
+      "label": "setup StoreInfo",
+      "symbol": "internal/setup/app.StoreInfo",
+      "file": "internal/setup/app/store_info.go",
+      "line": 32,
+      "description": "Phần app của setup phục vụ context khác: snapshot cửa hàng, tài khoản đang dùng của chủ thể, đánh dấu costing_locked_at và has_transactions.",
+      "status": "implemented"
+    },
+    {
+      "id": "x.catalogApp",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "catalog",
+      "label": "catalog ProductInfo",
+      "symbol": "internal/catalog/app.ProductInfo",
+      "file": "internal/catalog/app/product_info.go",
+      "line": 15,
+      "description": "Phần app của catalog phục vụ context khác: sản phẩm theo danh sách id của một cửa hàng, đánh dấu đã có giao dịch (BR-06, Q9).",
+      "status": "implemented"
+    },
+    {
+      "id": "x.cashApp",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "Recorder.RecordSystemEntry",
+      "symbol": "internal/cashbook/app.Recorder.RecordSystemEntry",
+      "file": "internal/cashbook/app/recorder.go",
+      "line": 32,
+      "signature": "func (r Recorder) RecordSystemEntry(ctx context.Context, in domain.SystemEntryInput) error",
+      "description": "Ghi phiếu thu chi hệ thống của context khác trong transaction của bên gọi.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.receipts",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "postgres.Receipts",
+      "symbol": "internal/inventory/adapter/postgres.Receipts",
+      "file": "internal/inventory/adapter/postgres/receipts.go",
+      "line": 17,
+      "description": "Hiện thực ReceiptRepository bằng sqlc; lỗi khóa chính purchase_receipts_pkey đổi thành ErrDuplicate.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.suppliers",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "postgres.Suppliers",
+      "symbol": "internal/inventory/adapter/postgres.Suppliers",
+      "file": "internal/inventory/adapter/postgres/suppliers.go",
+      "line": 15,
+      "description": "Hiện thực SupplierRepository bằng sqlc.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.stock",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "postgres.Stock",
+      "symbol": "internal/inventory/adapter/postgres.Stock",
+      "file": "internal/inventory/adapter/postgres/stock.go",
+      "line": 17,
+      "description": "Hiện thực StockRepository: tạo mức tồn còn thiếu rồi khóa theo thứ tự product_id; ghi biến động cả lô bằng unnest.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.cash",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "cashbook",
+      "label": "postgres.Entries.Insert",
+      "symbol": "internal/cashbook/adapter/postgres.Entries.Insert",
+      "file": "internal/cashbook/adapter/postgres/entries.go",
+      "line": 30,
+      "signature": "func (r Entries) Insert(ctx context.Context, e domain.Entry) error",
+      "description": "Ghi một phiếu thu chi bằng sqlc.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.stores",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "stores",
+      "symbol": "table:stores",
+      "file": "db/migrations/0004_setup.sql",
+      "line": 43,
+      "description": "Cửa hàng: trạng thái, capability theo loại hình, costing_locked_at, has_transactions.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.bank",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "entity_bank_accounts",
+      "symbol": "table:entity_bank_accounts",
+      "file": "db/migrations/0004_setup.sql",
+      "line": 20,
+      "description": "Tài khoản ngân hàng của chủ thể kinh doanh.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.wallets",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "entity_wallets",
+      "symbol": "table:entity_wallets",
+      "file": "db/migrations/0004_setup.sql",
+      "line": 32,
+      "description": "Ví điện tử của chủ thể kinh doanh.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.products",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "products",
+      "symbol": "table:products",
+      "file": "db/migrations/0006_catalog_products.sql",
+      "line": 22,
+      "description": "Sản phẩm của cửa hàng; has_transactions khóa xóa (BR-06) và đơn vị (Q9).",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.suppliers",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "suppliers",
+      "symbol": "table:suppliers",
+      "file": "db/migrations/0007_inventory.sql",
+      "line": 6,
+      "description": "Nhà cung cấp của cả hộ.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.levels",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "stock_levels",
+      "symbol": "table:stock_levels",
+      "file": "db/migrations/0007_inventory.sql",
+      "line": 20,
+      "description": "Tồn và giá vốn bình quân của mỗi sản phẩm ở mỗi cửa hàng.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.movements",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "stock_movements",
+      "symbol": "table:stock_movements",
+      "file": "db/migrations/0007_inventory.sql",
+      "line": 33,
+      "description": "Biến động kho, chỉ thêm (BR-37); role ứng dụng không UPDATE/DELETE được.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.receipts",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "purchase_receipts",
+      "symbol": "table:purchase_receipts",
+      "file": "db/migrations/0007_inventory.sql",
+      "line": 60,
+      "description": "Phiếu nhập; id do client sinh, bất biến.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.lines",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "purchase_receipt_lines",
+      "symbol": "table:purchase_receipt_lines",
+      "file": "db/migrations/0007_inventory.sql",
+      "line": 83,
+      "description": "Dòng phiếu nhập: số lượng (phần nghìn), thành tiền, đơn giá hiển thị.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.cash",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "cash_entries",
+      "symbol": "table:cash_entries",
+      "file": "db/migrations/0008_cashbook.sql",
+      "line": 6,
+      "description": "Phiếu thu chi, bất biến (BR-23).",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST /api/v1/stores/{storeId}/purchase-receipts",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.create",
+      "label": "gắn tenant.Scope (hộ, cửa hàng, vai trò)",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.create",
+      "to": "uc.receive",
+      "label": "ReceiveStock(scope, id, input)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.receive",
+      "to": "dom.newReceipt",
+      "label": "NewPurchaseReceipt(id, …, input, now)",
+      "order": 4,
+      "path": "happy"
+    },
+    {
+      "id": "e5",
+      "from": "uc.receive",
+      "to": "port.receipts",
+      "label": "Get(id): phiếu đã có chưa?",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "port.receipts",
+      "to": "repo.receipts",
+      "label": "Get",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "repo.receipts",
+      "to": "tbl.receipts",
+      "label": "GetPurchaseReceipt",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.receive",
+      "to": "uc.receiveTx",
+      "label": "receive(r, scope, receipt)",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "uc.receiveTx",
+      "to": "uc.qstore",
+      "label": "quantityStore",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "uc.qstore",
+      "to": "port.stores",
+      "label": "Store(hộ, cửa hàng)",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "port.stores",
+      "to": "ad.setup",
+      "label": "Store",
+      "order": 11,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e12",
+      "from": "ad.setup",
+      "to": "x.setupApp",
+      "label": "Snapshot",
+      "order": 12,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e13",
+      "from": "x.setupApp",
+      "to": "tbl.stores",
+      "label": "đọc cửa hàng",
+      "order": 13,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e14",
+      "from": "uc.receiveTx",
+      "to": "uc.refs",
+      "label": "checkReceiptRefs(receipt)",
+      "order": 14,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e15",
+      "from": "uc.refs",
+      "to": "port.suppliers",
+      "label": "Get(supplierId)",
+      "order": 15,
+      "path": "happy",
+      "condition": "phiếu có supplierId",
+      "group": "tx"
+    },
+    {
+      "id": "e16",
+      "from": "port.suppliers",
+      "to": "repo.suppliers",
+      "label": "Get",
+      "order": 16,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e17",
+      "from": "repo.suppliers",
+      "to": "tbl.suppliers",
+      "label": "GetSupplier",
+      "order": 17,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e18",
+      "from": "uc.refs",
+      "to": "port.stores",
+      "label": "PaymentAccounts",
+      "order": 18,
+      "path": "happy",
+      "condition": "phiếu có paymentAccountId",
+      "group": "tx"
+    },
+    {
+      "id": "e19",
+      "from": "port.stores",
+      "to": "ad.setup",
+      "label": "PaymentAccounts",
+      "order": 19,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e20",
+      "from": "ad.setup",
+      "to": "x.setupApp",
+      "label": "PaymentAccounts",
+      "order": 20,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e21",
+      "from": "x.setupApp",
+      "to": "tbl.bank",
+      "label": "tài khoản đang dùng của chủ thể",
+      "order": 21,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e22",
+      "from": "x.setupApp",
+      "to": "tbl.wallets",
+      "label": "ví đang dùng của chủ thể",
+      "order": 22,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e23",
+      "from": "uc.refs",
+      "to": "port.products",
+      "label": "Products(ids)",
+      "order": 23,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e24",
+      "from": "port.products",
+      "to": "ad.catalog",
+      "label": "Products",
+      "order": 24,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e25",
+      "from": "ad.catalog",
+      "to": "x.catalogApp",
+      "label": "Products",
+      "order": 25,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e26",
+      "from": "x.catalogApp",
+      "to": "tbl.products",
+      "label": "GetProductsByIDs",
+      "order": 26,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e27",
+      "from": "uc.receiveTx",
+      "to": "port.stock",
+      "label": "Lock(productIDs)",
+      "order": 27,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e28",
+      "from": "port.stock",
+      "to": "repo.stock",
+      "label": "Lock",
+      "order": 28,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e29",
+      "from": "repo.stock",
+      "to": "tbl.levels",
+      "label": "EnsureStockLevels, LockStockLevels … FOR UPDATE theo product_id",
+      "order": 29,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e30",
+      "from": "uc.receiveTx",
+      "to": "dom.apply",
+      "label": "Apply(levels)",
+      "order": 30,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e31",
+      "from": "dom.apply",
+      "to": "dom.receive",
+      "label": "Receive(q, lineTotal) cho từng dòng",
+      "order": 31,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e32",
+      "from": "uc.receiveTx",
+      "to": "port.receipts",
+      "label": "Create(receipt)",
+      "order": 32,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e33",
+      "from": "port.receipts",
+      "to": "repo.receipts",
+      "label": "Create",
+      "order": 33,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e34",
+      "from": "repo.receipts",
+      "to": "tbl.receipts",
+      "label": "InsertPurchaseReceipt",
+      "order": 34,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e35",
+      "from": "repo.receipts",
+      "to": "tbl.lines",
+      "label": "InsertPurchaseReceiptLines (unnest)",
+      "order": 35,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e36",
+      "from": "uc.receiveTx",
+      "to": "port.stock",
+      "label": "AddMovements(moves)",
+      "order": 36,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e37",
+      "from": "port.stock",
+      "to": "repo.stock",
+      "label": "AddMovements",
+      "order": 37,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e38",
+      "from": "repo.stock",
+      "to": "tbl.movements",
+      "label": "InsertStockMovements (unnest)",
+      "order": 38,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e39",
+      "from": "uc.receiveTx",
+      "to": "port.stock",
+      "label": "Save(levels)",
+      "order": 39,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e40",
+      "from": "port.stock",
+      "to": "repo.stock",
+      "label": "Save",
+      "order": 40,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e41",
+      "from": "repo.stock",
+      "to": "tbl.levels",
+      "label": "UpdateStockLevel",
+      "order": 41,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e42",
+      "from": "uc.receiveTx",
+      "to": "port.cash",
+      "label": "RecordPurchasePayment(tổng phiếu)",
+      "order": 42,
+      "path": "happy",
+      "condition": "tổng phiếu > 0",
+      "group": "tx"
+    },
+    {
+      "id": "e43",
+      "from": "port.cash",
+      "to": "ad.cash",
+      "label": "RecordPurchasePayment",
+      "order": 43,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e44",
+      "from": "ad.cash",
+      "to": "x.cashApp",
+      "label": "RecordSystemEntry(PURCHASE_PAYMENT)",
+      "order": 44,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e45",
+      "from": "x.cashApp",
+      "to": "dom.cashEntry",
+      "label": "NewSystemEntry",
+      "order": 45,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e46",
+      "from": "x.cashApp",
+      "to": "repo.cash",
+      "label": "Insert",
+      "order": 46,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e47",
+      "from": "repo.cash",
+      "to": "tbl.cash",
+      "label": "InsertCashEntry",
+      "order": 47,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e48",
+      "from": "uc.receiveTx",
+      "to": "port.stores",
+      "label": "MarkCostingLocked, MarkHasTransactions",
+      "order": 48,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e49",
+      "from": "port.stores",
+      "to": "ad.setup",
+      "label": "MarkCostingLocked, MarkHasTransactions",
+      "order": 49,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e50",
+      "from": "ad.setup",
+      "to": "x.setupApp",
+      "label": "MarkCostingLocked, MarkHasTransactions",
+      "order": 50,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e51",
+      "from": "x.setupApp",
+      "to": "tbl.stores",
+      "label": "đặt costing_locked_at nếu chưa có, has_transactions",
+      "order": 51,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e52",
+      "from": "uc.receiveTx",
+      "to": "port.products",
+      "label": "MarkHaveTransactions(ids)",
+      "order": 52,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e53",
+      "from": "port.products",
+      "to": "ad.catalog",
+      "label": "MarkHaveTransactions",
+      "order": 53,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e54",
+      "from": "ad.catalog",
+      "to": "x.catalogApp",
+      "label": "MarkHaveTransactions",
+      "order": 54,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e55",
+      "from": "x.catalogApp",
+      "to": "tbl.products",
+      "label": "MarkProductsHaveTransactions",
+      "order": 55,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e56",
+      "from": "uc.receive",
+      "to": "port.receipts",
+      "label": "Get(id): đọc lại phiếu vừa ghi",
+      "order": 56,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e57",
+      "from": "uc.receive",
+      "to": "h.create",
+      "label": "ReceiptView, created = true",
+      "order": 57,
+      "path": "happy"
+    },
+    {
+      "id": "e58",
+      "from": "h.create",
+      "to": "user",
+      "label": "201 Created + phiếu",
+      "order": 58,
+      "path": "happy"
+    },
+    {
+      "id": "e59",
+      "from": "uc.receive",
+      "to": "h.create",
+      "label": "trả phiếu đã có, created = false",
+      "order": 7,
+      "path": "alt",
+      "condition": "Get(id) tìm thấy phiếu: gửi lại cùng id (Q7)"
+    },
+    {
+      "id": "e60",
+      "from": "h.create",
+      "to": "user",
+      "label": "200 OK + phiếu đã có",
+      "order": 7,
+      "path": "alt",
+      "condition": "gửi lại cùng id (Q7)"
+    },
+    {
+      "id": "e61",
+      "from": "uc.receiveTx",
+      "to": "port.stores",
+      "label": "bỏ qua phiếu chi",
+      "order": 42,
+      "path": "alt",
+      "condition": "tổng phiếu = 0 (hàng tặng): không có tiền ra"
+    },
+    {
+      "id": "e62",
+      "from": "repo.receipts",
+      "to": "uc.receive",
+      "label": "ErrDuplicate, rollback cả transaction",
+      "order": 34,
+      "path": "alt",
+      "condition": "request khác cùng id commit trước; transaction này chờ khóa chính purchase_receipts_pkey rồi lỗi",
+      "group": "tx"
+    },
+    {
+      "id": "e63",
+      "from": "uc.receive",
+      "to": "port.receipts",
+      "label": "InReadTx: Get(id) phiếu của request kia",
+      "order": 34,
+      "path": "alt",
+      "condition": "sau ErrDuplicate"
+    },
+    {
+      "id": "e64",
+      "from": "uc.receive",
+      "to": "h.create",
+      "label": "phiếu đã có, created = false → 200",
+      "order": 34,
+      "path": "alt",
+      "condition": "sau ErrDuplicate, phiếu thuộc cửa hàng này"
+    },
+    {
+      "id": "e65",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 2,
+      "path": "error",
+      "condition": "người dùng không thuộc cửa hàng"
+    },
+    {
+      "id": "e66",
+      "from": "uc.receive",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 3,
+      "path": "error",
+      "condition": "vai trò không có stock.receive"
+    },
+    {
+      "id": "e67",
+      "from": "uc.receive",
+      "to": "user",
+      "label": "422 VALIDATION (id)",
+      "order": 3,
+      "path": "error",
+      "condition": "id không phải UUID v7"
+    },
+    {
+      "id": "e68",
+      "from": "dom.newReceipt",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 4,
+      "path": "error",
+      "condition": "form sai: số lượng, thành tiền, dòng trùng sản phẩm, tiền mặt kèm tài khoản…"
+    },
+    {
+      "id": "e69",
+      "from": "uc.qstore",
+      "to": "user",
+      "label": "404 CAPABILITY_MISSING",
+      "order": 10,
+      "path": "error",
+      "condition": "cửa hàng không có inv.quantity (Q8)"
+    },
+    {
+      "id": "e70",
+      "from": "uc.receiveTx",
+      "to": "user",
+      "label": "409 STORE_SUSPENDED / BR-05",
+      "order": 13,
+      "path": "error",
+      "condition": "cửa hàng tạm ngưng hoặc đã đóng"
+    },
+    {
+      "id": "e71",
+      "from": "uc.refs",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 26,
+      "path": "error",
+      "condition": "sản phẩm của cửa hàng khác hoặc không theo dõi số lượng; nhà cung cấp không có; tài khoản không dùng được"
+    },
+    {
+      "id": "e72",
+      "from": "dom.receive",
+      "to": "user",
+      "label": "422 STOCK_OVERFLOW",
+      "order": 31,
+      "path": "error",
+      "condition": "số lượng hoặc số tiền vượt giới hạn int64"
+    },
+    {
+      "id": "e73",
+      "from": "uc.receive",
+      "to": "user",
+      "label": "409 DOCUMENT_ID_TAKEN",
+      "order": 34,
+      "path": "error",
+      "condition": "sau ErrDuplicate, id thuộc phiếu của cửa hàng khác"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "entities": [
+    {
+      "name": "PurchaseReceipt",
+      "symbol": "internal/inventory/domain.ReceiptState",
+      "file": "internal/inventory/domain/receipt.go",
+      "line": 46,
+      "fields": [
+        {
+          "name": "ID",
+          "type": "uuid.UUID",
+          "meaning": "Do client sinh (UUID v7); gửi lại cùng id trả phiếu đã có"
+        },
+        {
+          "name": "SupplierID",
+          "type": "*uuid.UUID",
+          "meaning": "Nhà cung cấp của hộ, có thể bỏ trống"
+        },
+        {
+          "name": "ReceivedAt",
+          "type": "time.Time",
+          "meaning": "Thời điểm server nhận phiếu (UTC)"
+        },
+        {
+          "name": "CreatedBy",
+          "type": "uuid.UUID",
+          "meaning": "Người nhập; Nhân viên chỉ thấy phiếu của mình (Q25)"
+        },
+        {
+          "name": "Total",
+          "type": "kernel.Money",
+          "meaning": "Tổng thành tiền các dòng"
+        },
+        {
+          "name": "PaymentMethod",
+          "type": "PaymentMethod",
+          "meaning": "Tiền mặt, chuyển khoản hoặc ví"
+        },
+        {
+          "name": "PaymentAccountID",
+          "type": "*uuid.UUID",
+          "meaning": "Tài khoản hoặc ví đang dùng của chủ thể; không có với tiền mặt (Q23)"
+        },
+        {
+          "name": "Lines",
+          "type": "[]ReceiptLine",
+          "meaning": "Các dòng, mỗi sản phẩm một dòng"
+        }
+      ],
+      "invariants": [
+        {
+          "text": "Đã ghi thì không sửa, không hủy; sai thì điều chỉnh bằng kiểm kê",
+          "rule": "UC-12"
+        },
+        {
+          "text": "Total = Σ LineTotal của các dòng"
+        },
+        {
+          "text": "Mỗi sản phẩm xuất hiện ở đúng một dòng",
+          "rule": "Q19"
+        },
+        {
+          "text": "Trả tiền mặt thì không có tài khoản",
+          "rule": "Q23"
+        }
+      ],
+      "relations": [
+        {
+          "to": "ReceiptLine",
+          "kind": "1-n",
+          "label": "gồm các dòng"
+        },
+        {
+          "to": "Movement",
+          "kind": "1-n",
+          "label": "mỗi dòng một movement RECEIPT"
+        },
+        {
+          "to": "CashEntry",
+          "kind": "1-1",
+          "label": "phiếu chi PURCHASE_PAYMENT khi tổng > 0"
+        }
+      ]
+    },
+    {
+      "name": "ReceiptLine",
+      "symbol": "internal/inventory/domain.ReceiptLine",
+      "file": "internal/inventory/domain/receipt.go",
+      "line": 37,
+      "fields": [
+        {
+          "name": "LineNo",
+          "type": "int",
+          "meaning": "Số thứ tự dòng, từ 1"
+        },
+        {
+          "name": "ProductID",
+          "type": "uuid.UUID",
+          "meaning": "Sản phẩm QUANTITY của cửa hàng"
+        },
+        {
+          "name": "Quantity",
+          "type": "kernel.Quantity",
+          "meaning": "Số lượng tính bằng phần nghìn đơn vị"
+        },
+        {
+          "name": "UnitCost",
+          "type": "kernel.Money",
+          "meaning": "round(1000 × LineTotal / Quantity), chỉ để hiển thị"
+        },
+        {
+          "name": "LineTotal",
+          "type": "kernel.Money",
+          "meaning": "Thành tiền người dùng nhập; giá vốn tính từ số này"
+        }
+      ],
+      "invariants": [
+        {
+          "text": "Quantity > 0, tối đa 3 chữ số lẻ",
+          "rule": "BR-34"
+        },
+        {
+          "text": "0 ≤ LineTotal ≤ 100 tỷ"
+        }
+      ],
+      "relations": [
+        {
+          "to": "StockLevel",
+          "kind": "n-1",
+          "label": "cộng vào tồn của sản phẩm"
+        }
+      ]
+    },
+    {
+      "name": "StockLevel",
+      "symbol": "internal/inventory/domain.StockLevel",
+      "file": "internal/inventory/domain/stock_level.go",
+      "line": 12,
+      "fields": [
+        {
+          "name": "OnHand",
+          "type": "kernel.Quantity",
+          "meaning": "Tồn hiện tại (phần nghìn); có thể âm nếu cửa hàng cho bán khi thiếu hàng"
+        },
+        {
+          "name": "AvgCost",
+          "type": "*kernel.Money",
+          "meaning": "Giá vốn bình quân; nil khi chưa nhập lần nào có giá"
+        }
+      ],
+      "invariants": [
+        {
+          "text": "on_hand = Σ quantity_delta của các movement",
+          "rule": "BR-37"
+        },
+        {
+          "text": "Tồn ≤ 0 hoặc chưa có giá vốn thì lần nhập sau đặt lại giá vốn",
+          "rule": "BR-28"
+        },
+        {
+          "text": "Làm tròn nửa đồng lên",
+          "rule": "BR-33"
+        }
+      ],
+      "relations": [
+        {
+          "to": "Movement",
+          "kind": "1-n",
+          "label": "mỗi thay đổi tồn có một movement"
+        }
+      ]
+    },
+    {
+      "name": "Movement",
+      "symbol": "internal/inventory/domain.Movement",
+      "file": "internal/inventory/domain/movement.go",
+      "line": 33,
+      "fields": [
+        {
+          "name": "Type",
+          "type": "MovementType",
+          "meaning": "RECEIPT khi nhập hàng"
+        },
+        {
+          "name": "QuantityDelta",
+          "type": "kernel.Quantity",
+          "meaning": "Số lượng thay đổi, dương với RECEIPT"
+        },
+        {
+          "name": "UnitCost",
+          "type": "kernel.Money",
+          "meaning": "Đơn giá của dòng phiếu"
+        },
+        {
+          "name": "RefType",
+          "type": "string",
+          "meaning": "purchase_receipt"
+        },
+        {
+          "name": "RefID",
+          "type": "uuid.UUID",
+          "meaning": "Id phiếu nhập"
+        }
+      ],
+      "invariants": [
+        {
+          "text": "Chỉ thêm, không sửa, không xóa",
+          "rule": "BR-37"
+        }
+      ]
+    },
+    {
+      "name": "CashEntry",
+      "symbol": "internal/cashbook/domain.Entry",
+      "file": "internal/cashbook/domain/entry.go",
+      "line": 65,
+      "fields": [
+        {
+          "name": "Direction",
+          "type": "Direction",
+          "meaning": "EXPENSE"
+        },
+        {
+          "name": "Category",
+          "type": "Category",
+          "meaning": "PURCHASE_PAYMENT, không tính vào chi phí vận hành"
+        },
+        {
+          "name": "Amount",
+          "type": "kernel.Money",
+          "meaning": "Tổng phiếu nhập"
+        },
+        {
+          "name": "Method",
+          "type": "Method",
+          "meaning": "Theo hình thức trả nhà cung cấp"
+        },
+        {
+          "name": "AccountID",
+          "type": "*uuid.UUID",
+          "meaning": "Tài khoản hoặc ví đã trả"
+        },
+        {
+          "name": "OccurredOn",
+          "type": "kernel.Date",
+          "meaning": "Ngày nghiệp vụ theo giờ Việt Nam"
+        },
+        {
+          "name": "Source",
+          "type": "Source",
+          "meaning": "SYSTEM: do context khác ghi, không điều chỉnh tay"
+        },
+        {
+          "name": "RefID",
+          "type": "*uuid.UUID",
+          "meaning": "Id phiếu nhập"
+        }
+      ],
+      "invariants": [
+        {
+          "text": "Bất biến; sửa bằng phiếu điều chỉnh",
+          "rule": "BR-23"
+        },
+        {
+          "text": "PURCHASE_PAYMENT không phải chi phí vận hành",
+          "rule": "BR-32"
+        }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "người dùng không thuộc cửa hàng trong URL",
+      "node": "h.tenant",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.noPermission",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "vai trò không có stock.receive",
+      "node": "uc.receive",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.id",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Mã chứng từ phải là UUID v7",
+      "condition": "id không phải UUID v7",
+      "node": "uc.receive",
+      "symbol": "internal/inventory/app.checkDocumentID",
+      "file": "internal/inventory/app/service.go",
+      "line": 64
+    },
+    {
+      "id": "err.form",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Lỗi theo từng ô của form",
+      "condition": "số lượng, thành tiền, số dòng, dòng trùng sản phẩm, hình thức trả tiền",
+      "node": "dom.newReceipt",
+      "symbol": "internal/inventory/domain.NewPurchaseReceipt",
+      "file": "internal/inventory/domain/receipt.go",
+      "line": 67
+    },
+    {
+      "id": "err.capability",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng này không có chức năng kho theo số lượng",
+      "condition": "loại hình cửa hàng không có inv.quantity",
+      "node": "uc.qstore",
+      "symbol": "internal/inventory/domain.ErrCapabilityMissing",
+      "file": "internal/inventory/domain/errors.go",
+      "line": 14
+    },
+    {
+      "id": "err.suspended",
+      "code": "STORE_SUSPENDED",
+      "status": 409,
+      "title": "Cửa hàng đang tạm ngưng",
+      "condition": "cửa hàng tạm ngưng",
+      "node": "uc.receiveTx",
+      "symbol": "internal/setup/domain.ErrStoreSuspended",
+      "file": "internal/setup/domain/errors.go",
+      "line": 13
+    },
+    {
+      "id": "err.closed",
+      "code": "BR-05",
+      "status": 409,
+      "title": "Cửa hàng đã đóng",
+      "condition": "cửa hàng đã đóng",
+      "node": "uc.receiveTx",
+      "symbol": "internal/setup/domain.ErrStoreClosed",
+      "file": "internal/setup/domain/errors.go",
+      "line": 15
+    },
+    {
+      "id": "err.refs",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Sản phẩm, nhà cung cấp hoặc tài khoản không hợp lệ",
+      "condition": "lines[i].productId, supplierId hoặc paymentAccountId không dùng được",
+      "node": "uc.refs",
+      "symbol": "internal/inventory/app.(*Service).checkReceiptRefs",
+      "file": "internal/inventory/app/receipts.go",
+      "line": 134
+    },
+    {
+      "id": "err.overflow",
+      "code": "STOCK_OVERFLOW",
+      "status": 422,
+      "title": "Số lượng hoặc số tiền quá lớn",
+      "condition": "tồn sau khi cộng vượt int64",
+      "node": "dom.receive",
+      "symbol": "internal/inventory/domain.ErrStockOverflow",
+      "file": "internal/inventory/domain/errors.go",
+      "line": 22
+    },
+    {
+      "id": "err.idTaken",
+      "code": "DOCUMENT_ID_TAKEN",
+      "status": 409,
+      "title": "Mã chứng từ đã được dùng",
+      "condition": "id thuộc phiếu của cửa hàng hoặc hộ khác",
+      "node": "uc.receive",
+      "symbol": "internal/inventory/domain.ErrDocumentIDTaken",
+      "file": "internal/inventory/domain/errors.go",
+      "line": 29
+    }
+  ],
+  "rules": [
+    {
+      "id": "BR-09",
+      "text": "Giá vốn bình quân tính từ thành tiền của dòng, không từ đơn giá đã làm tròn: round((Q×C + 1000×T)/(Q+q)).",
+      "symbol": "internal/inventory/domain.(*StockLevel).Receive",
+      "file": "internal/inventory/domain/stock_level.go",
+      "line": 38
+    },
+    {
+      "id": "BR-28",
+      "text": "Tồn ≤ 0 hoặc chưa có giá vốn: giá vốn mới = round(1000×T/q).",
+      "symbol": "internal/inventory/domain.(*StockLevel).Receive",
+      "file": "internal/inventory/domain/stock_level.go",
+      "line": 38
+    },
+    {
+      "id": "BR-33",
+      "text": "Làm tròn nửa đồng lên; tử số giữ ở 128 bit để không tràn int64.",
+      "symbol": "internal/kernel.MulAddDivRound",
+      "file": "internal/kernel/rounding.go",
+      "line": 91
+    },
+    {
+      "id": "BR-37",
+      "text": "Mỗi dòng phiếu sinh đúng một movement RECEIPT; on_hand luôn bằng tổng các movement.",
+      "symbol": "internal/inventory/domain.PurchaseReceipt.Apply",
+      "file": "internal/inventory/domain/receipt.go",
+      "line": 139
+    },
+    {
+      "id": "BR-32",
+      "text": "Tiền trả nhà cung cấp ghi thành phiếu chi PURCHASE_PAYMENT, không tính vào chi phí vận hành.",
+      "symbol": "internal/inventory/adapter/cashbook.Recorder.RecordPurchasePayment",
+      "file": "internal/inventory/adapter/cashbook/cashbook.go",
+      "line": 27
+    },
+    {
+      "id": "BR-08",
+      "text": "Giao dịch kho đầu tiên đặt costing_locked_at; lần sau giữ nguyên thời điểm đầu.",
+      "symbol": "internal/setup/app.StoreInfo.MarkCostingLocked",
+      "file": "internal/setup/app/store_info.go",
+      "line": 58
+    },
+    {
+      "id": "Q7",
+      "text": "Phiếu idempotent theo id do client sinh: gửi lại trả phiếu đã có, request song song thua thì đọc phiếu của bên thắng.",
+      "symbol": "internal/inventory/app.(*Service).ReceiveStock",
+      "file": "internal/inventory/app/receipts.go",
+      "line": 38
+    },
+    {
+      "id": "BR-01",
+      "text": "Mọi query lọc household_id và store_id tường minh; RLS là lớp bảo vệ thứ hai.",
+      "symbol": "query:GetPurchaseReceipt",
+      "file": "db/queries/inventory/receipts.sql",
+      "line": 13
+    },
+    {
+      "id": "LOCK-ORDER",
+      "text": "Mức tồn được khóa theo thứ tự product_id, nên hai giao dịch cùng sản phẩm không deadlock.",
+      "symbol": "query:LockStockLevels",
+      "file": "db/queries/inventory/stock.sql",
+      "line": 7
+    },
+    {
+      "id": "Q23",
+      "text": "Tài khoản trả tiền phải đang dùng, thuộc chủ thể của cửa hàng và đúng hình thức (ngân hàng ↔ chuyển khoản, ví ↔ ví).",
+      "symbol": "internal/inventory/app.hasAccount",
+      "file": "internal/inventory/app/receipts.go",
+      "line": 175
+    }
+  ]
+}
