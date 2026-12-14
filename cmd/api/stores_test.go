@@ -94,7 +94,7 @@ func TestCreateStore_UC06(t *testing.T) {
 	r := e.createStore(boss, "fnb.milk_tea", e.entity(boss), map[string]any{"address": "1 Lê Lợi", "phone": "+84 901 234 567", "color": "pink"})
 	r.want(http.StatusCreated, "")
 	st := decodeStore(t, r)
-	if st.StoreType.Code != "fnb.milk_tea" || st.StoreType.Version != 1 || !st.AllowNegativeStock || st.Status != httpapi.ACTIVE ||
+	if st.StoreType.Code != "fnb.milk_tea" || st.StoreType.Version != 1 || !st.AllowNegativeStock || st.Status != httpapi.StoreStatusACTIVE ||
 		st.Color != httpapi.Pink || st.Phone == nil || *st.Phone != "0901234567" || st.StaffDiscountCapPercent != 0 ||
 		st.CostingMethod != httpapi.WEIGHTEDAVERAGE || st.HasTransactions || st.Role != httpapi.OWNER {
 		t.Errorf("store = %+v", st)
@@ -196,7 +196,7 @@ func TestCreateStore_UC06_SeedFailureRollsBack(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	a, err := newAPI(context.Background(), e.d.App, logger, deps{
 		clock: e.clock, hasher: testHasher(), types: testTypes(t), cookies: auth.Cookies{Secure: true, TTL: domain.SessionTTL},
-		catalog: func(pgx.Tx) setupapp.CatalogSeeder { return failingSeeder{} },
+		seeder: func(pgx.Tx) setupapp.CatalogSeeder { return failingSeeder{} },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -303,7 +303,7 @@ func TestStoreLifecycle_UC08_BR05(t *testing.T) {
 	}
 	r := e.do("POST", path+"/close", boss.token, map[string]any{"confirmName": "Cửa hàng fnb.milk_tea"})
 	r.want(http.StatusOK, "")
-	if decodeStore(t, r).Status != httpapi.CLOSED || e.scalar("SELECT closed_at IS NOT NULL FROM stores") != "true" {
+	if decodeStore(t, r).Status != httpapi.StoreStatusCLOSED || e.scalar("SELECT closed_at IS NOT NULL FROM stores") != "true" {
 		t.Errorf("after close: %s", r.Body)
 	}
 	e.do("POST", path+"/resume", boss.token, nil).want(http.StatusConflict, "BR-05")

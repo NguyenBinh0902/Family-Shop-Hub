@@ -1,39 +1,26 @@
-// Package app holds the catalog use cases. M2 only seeds the sample
-// categories of a new store; products come with M3.
 package app
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 
 	"familyshop-hub/internal/kernel"
 )
 
-// Category is a product category of a store.
-type Category struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	StoreID     uuid.UUID
-	Name        string
-	SortOrder   int
-	CreatedAt   time.Time
-}
-
-// CategoryRepository stores categories.
-type CategoryRepository interface {
+// CategoryCreator is the part of CategoryRepository seeding needs.
+type CategoryCreator interface {
 	Create(ctx context.Context, c Category) error
 }
 
 // Seeder loads sample categories inside the caller's transaction.
 type Seeder struct {
-	categories CategoryRepository
+	categories CategoryCreator
 	clock      kernel.Clock
 }
 
 // NewSeeder returns a Seeder over a repository of the caller's transaction.
-func NewSeeder(categories CategoryRepository, clock kernel.Clock) Seeder {
+func NewSeeder(categories CategoryCreator, clock kernel.Clock) Seeder {
 	return Seeder{categories: categories, clock: clock}
 }
 

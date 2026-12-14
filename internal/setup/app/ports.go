@@ -4,6 +4,7 @@ package app
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -77,6 +78,10 @@ type StoreRepository interface {
 	// Visible lists every store RLS lets the transaction see; in a
 	// user-scoped transaction, the stores the user may enter.
 	Visible(ctx context.Context) ([]StoreSummary, error)
+	// MarkCostingLocked sets costing_locked_at unless it is already set (BR-08).
+	MarkCostingLocked(ctx context.Context, householdID, id uuid.UUID, at time.Time) error
+	// MarkHasTransactions records the store's first transaction (BR-04).
+	MarkHasTransactions(ctx context.Context, householdID, id uuid.UUID) error
 }
 
 // StoreSummary is what a store switcher shows.

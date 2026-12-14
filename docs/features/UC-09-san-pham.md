@@ -28,4 +28,4 @@
 - Tìm sản phẩm theo tên không phân biệt dấu và hoa thường ("tra sua" khớp "Trà sữa").
 
 ## API gợi ý
-`GET/POST /api/v1/stores/{storeId}/products` · `GET/PATCH/DELETE .../products/{id}` · `POST .../products/{id}/discontinue` · `.../reactivate` · `GET/POST .../categories` · `PATCH/DELETE .../categories/{id}` · `PUT .../categories/order` · `GET .../product-attributes`
+`GET/POST /api/v1/stores/{storeId}/products` · `GET/PUT/DELETE .../products/{id}` (sửa bằng `PUT` gửi lại cả form, như chủ thể kinh doanh ở M2) · `POST .../products/{id}/discontinue` · `.../reactivate` · `GET/POST .../categories` · `PATCH/DELETE .../categories/{id}` · `PUT .../categories/order` · `GET .../product-attributes`

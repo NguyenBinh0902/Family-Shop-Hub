@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -114,4 +115,19 @@ func (r Stores) Visible(ctx context.Context) ([]app.StoreSummary, error) {
 func (r Stores) HouseholdOf(ctx context.Context, storeID uuid.UUID) (uuid.UUID, error) {
 	id, err := r.q.StoreHousehold(ctx, storeID)
 	return id, wrap("find store household", err)
+}
+
+// MarkCostingLocked implements app.StoreRepository. The query only sets a
+// missing value, so the first stock transaction's time stays (BR-08).
+func (r Stores) MarkCostingLocked(ctx context.Context, householdID, id uuid.UUID, at time.Time) error {
+	return wrap("mark costing locked", r.q.MarkCostingLocked(ctx, sqlcgen.MarkCostingLockedParams{
+		HouseholdID: householdID, ID: id, CostingLockedAt: &at,
+	}))
+}
+
+// MarkHasTransactions implements app.StoreRepository.
+func (r Stores) MarkHasTransactions(ctx context.Context, householdID, id uuid.UUID) error {
+	return wrap("mark store has transactions", r.q.MarkStoreHasTransactions(ctx, sqlcgen.MarkStoreHasTransactionsParams{
+		HouseholdID: householdID, ID: id,
+	}))
 }

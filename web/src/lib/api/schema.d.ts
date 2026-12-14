@@ -520,6 +520,167 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Nhóm sản phẩm của cửa hàng, theo thứ tự */
+        get: operations["listCategories"];
+        put?: never;
+        /** Tạo nhóm sản phẩm, xếp cuối danh sách (UC-09) */
+        post: operations["createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/categories/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Sắp xếp lại nhóm; danh sách phải có đủ mọi nhóm, mỗi nhóm một lần */
+        put: operations["reorderCategories"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/categories/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Xóa nhóm; sản phẩm của nhóm về "Chưa phân nhóm" */
+        delete: operations["deleteCategory"];
+        options?: never;
+        head?: never;
+        /** Đổi tên nhóm (tên duy nhất trong cửa hàng) */
+        patch: operations["renameCategory"];
+        trace?: never;
+    };
+    "/stores/{storeId}/product-attributes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Trường động của sản phẩm theo loại hình cửa hàng (UC-09) */
+        get: operations["listProductAttributes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Sản phẩm của cửa hàng; mọi bộ lọc đều tùy chọn */
+        get: operations["listProducts"];
+        put?: never;
+        /** Tạo sản phẩm (UC-09, BR-07) */
+        post: operations["createProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/products/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        /** Một sản phẩm */
+        get: operations["getProduct"];
+        /** Sửa sản phẩm, gửi lại cả form (UC-09); đổi kiểu theo dõi tồn bị từ chối (BR-07) */
+        put: operations["updateProduct"];
+        post?: never;
+        /** Xóa sản phẩm chưa có giao dịch (BR-06) */
+        delete: operations["deleteProduct"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/products/{productId}/discontinue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ngừng bán; sản phẩm ẩn khỏi POS, vẫn có trong lịch sử */
+        post: operations["discontinueProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/products/{productId}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bán lại sản phẩm đã ngừng bán */
+        post: operations["reactivateProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -784,6 +945,88 @@ export interface components {
              * @description Vắng mặt khi vai trò là OWNER.
              */
             storeId?: string;
+        };
+        /**
+         * @description Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+         * @example 0.5
+         */
+        Quantity: string;
+        /**
+         * Format: int64
+         * @description Số tiền nguyên, đơn vị đồng.
+         * @example 25000
+         */
+        Money: number;
+        Category: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            sortOrder: number;
+        };
+        CategoryName: {
+            name: string;
+        };
+        CategoryOrder: {
+            ids: string[];
+        };
+        AttributeDefinition: {
+            /** @description Khóa trong `attributes` của sản phẩm. */
+            key: string;
+            label: string;
+            /** @enum {string} */
+            type: "text" | "number" | "select" | "multiselect" | "date";
+            required: boolean;
+            /** @description Lựa chọn cho select và multiselect. */
+            options: string[];
+            /** @description Trường cũ */
+            deprecated: boolean;
+        };
+        /**
+         * @description Kiểu theo dõi tồn, chọn lúc tạo và không đổi được (BR-07).
+         * @enum {string}
+         */
+        StockTracking: "NONE" | "QUANTITY" | "SERIAL";
+        /** @enum {string} */
+        ProductStatus: "ACTIVE" | "DISCONTINUED";
+        /** @description Giá trị trường động theo khóa của AttributeDefinition. */
+        ProductAttributes: {
+            [key: string]: unknown;
+        };
+        /** @description Form sản phẩm, dùng cho cả tạo và sửa. Khi sửa, trường không gửi được coi là bỏ trống. */
+        ProductInput: {
+            stockTracking: components["schemas"]["StockTracking"];
+            /** Format: uuid */
+            categoryId?: string;
+            name: string;
+            sku?: string;
+            /** @example ml */
+            unit: string;
+            sellPrice: components["schemas"]["Money"];
+            /** @description false cho nguyên liệu */
+            isSellable: boolean;
+            minStock?: components["schemas"]["Quantity"];
+            attributes?: components["schemas"]["ProductAttributes"];
+        };
+        Product: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            categoryId?: string;
+            name: string;
+            sku?: string;
+            unit: string;
+            sellPrice: components["schemas"]["Money"];
+            isSellable: boolean;
+            stockTracking: components["schemas"]["StockTracking"];
+            minStock?: components["schemas"]["Quantity"];
+            attributes: components["schemas"]["ProductAttributes"];
+            status: components["schemas"]["ProductStatus"];
+            /** @description Đã có giao dịch thì không xóa được (BR-06) và không đổi đơn vị tính. */
+            hasTransactions: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
         };
         Health: {
             /** @enum {string} */
@@ -1683,6 +1926,338 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Store"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryName"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reorderCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryOrder"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    renameCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryName"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listProductAttributes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttributeDefinition"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listProducts: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["ProductStatus"];
+                categoryId?: string;
+                /** @description true chỉ lấy sản phẩm chưa phân nhóm. */
+                uncategorised?: boolean;
+                /** @description true chỉ lấy sản phẩm bán trực tiếp (hiện ở POS). */
+                sellable?: boolean;
+                stockTracking?: components["schemas"]["StockTracking"];
+                /** @description Tìm theo tên hoặc SKU */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    discontinueProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reactivateProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
                 };
             };
             default: components["responses"]["Error"];
