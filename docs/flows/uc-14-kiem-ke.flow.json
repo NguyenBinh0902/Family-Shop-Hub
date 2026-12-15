@@ -1082,7 +1082,7 @@
       "name": "Movement",
       "symbol": "internal/inventory/domain.Movement",
       "file": "internal/inventory/domain/movement.go",
-      "line": 33,
+      "line": 35,
       "fields": [
         {
           "name": "Type",

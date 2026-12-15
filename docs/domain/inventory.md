@@ -56,19 +56,21 @@ Bán và hoàn kho không thay đổi giá vốn bình quân. Hoàn kho khi hủ
 
 ## Cung cấp cho Sales (trong cùng transaction)
 
+`inventory/app.StockService`, dựng bằng `NewStockService(repos, clock)` từ repository của transaction bên gọi (ADR-0004): đơn và kho cùng commit hoặc cùng rollback. Bên gọi đã kiểm tra quyền bán; `StockService` chỉ giữ quy tắc kho.
+
 ```go
-type StockService interface {
-    // Trừ kho cho các dòng QUANTITY và nguyên liệu; trả giá vốn đơn vị cho từng dòng.
-    Consume(ctx, scope, lines []ConsumeLine) ([]ConsumeResult, error)
-    // Chuyển serial sang SOLD, trả unit_cost và warranty_until.
-    SellSerial(ctx, scope, serialUnitID, orderLineID, soldAt) (SerialSale, error)
-    // Hoàn kho khi hủy đơn.
-    Restore(ctx, scope, reversal ReversalLines) error
-    ReserveSerial / ReleaseSerial (cho cọc)
-}
+// Trừ kho các dòng QUANTITY của đơn orderID: mỗi dòng một movement SALE (ref_type sales_order),
+// trả giá vốn đơn vị để snapshot (BR-10); chưa có giá vốn → UnitCost 0, CostMissing (BR-28).
+Consume(ctx, scope, orderID uuid.UUID, lines []ConsumeLine{ProductID, Quantity}) ([]ConsumeResult{UnitCost, CostMissing}, error)
+// Hoàn kho phiếu hoàn reversalID: mỗi dòng một movement SALE_REVERSAL (ref_type sales_reversal)
+// theo giá vốn snapshot của dòng đơn (BR-15). Giá vốn bình quân không đổi.
+Restore(ctx, scope, reversalID uuid.UUID, lines []RestoreLine{ProductID, Quantity, UnitCost}) error
 ```
 
-Không đủ tồn và cửa hàng chặn bán âm → lỗi `BR-13`.
+- Không đủ tồn và cửa hàng chặn bán âm → lỗi `BR-13`, không ghi gì; mỗi dòng thiếu có lỗi trường `lines[i].quantity` kèm tồn còn lại. Nhiều dòng cùng sản phẩm trừ lần lượt vào cùng một tồn.
+- Cửa hàng thiếu `inv.quantity` → `CAPABILITY_MISSING`; tạm ngưng/đóng → `STORE_SUSPENDED`/`BR-05`. Dòng không phải sản phẩm `QUANTITY` của cửa hàng hoặc số lượng ≤ 0 là lỗi lập trình của bên gọi (lỗi thường, 500).
+- Bán và hoàn kho là giao dịch kho: đặt `costing_locked_at` (BR-08), `has_transactions` của cửa hàng và sản phẩm.
+- Serial (`SellSerial`, `ReserveSerial`, `ReleaseSerial`) thêm ở M6; interface phía Sales khai ở `sales/app`, nên thêm method không làm vỡ gì.
 
 ## Use case
 

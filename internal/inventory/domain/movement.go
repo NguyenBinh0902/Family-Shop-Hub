@@ -26,6 +26,8 @@ const (
 const (
 	RefPurchaseReceipt = "purchase_receipt"
 	RefStockCount      = "stock_count"
+	RefSalesOrder      = "sales_order"    // SALE movements (M4)
+	RefSalesReversal   = "sales_reversal" // SALE_REVERSAL movements (M4, BR-15)
 )
 
 // Movement is one append-only change of stock (BR-37). Every change of
