@@ -1,0 +1,73 @@
+{
+  "flows": [
+    {
+      "slug": "uc-12-nhap-hang",
+      "name": "Nhập hàng theo số lượng",
+      "summary": "Nhân viên trở lên ghi phiếu nhập: hàng vào kho, giá vốn bình quân tính lại từ thành tiền, tiền trả nhà cung cấp vào sổ thu chi, tất cả trong một transaction. Gửi lại cùng id không nhập lần hai.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/purchase-receipts",
+        "operationId": "createPurchaseReceipt"
+      },
+      "useCases": [
+        "UC-12"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 37,
+      "updatedAt": "2026-12-14",
+      "commit": "077d5a6"
+    },
+    {
+      "slug": "uc-14-kiem-ke",
+      "name": "Kiểm kê và điều chỉnh tồn",
+      "summary": "Quản lý hoặc Chủ hộ gửi số đếm thực tế kèm tồn đã thấy và lý do; nếu tồn không đổi từ lúc mở phiếu, tồn được đặt bằng số đếm, dòng lệch sinh movement ADJUSTMENT và nhật ký, tất cả trong một transaction.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/stock-counts",
+        "operationId": "createStockCount"
+      },
+      "useCases": [
+        "UC-14"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 29,
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "slug": "uc-15-so-sap-het",
+      "name": "Số sản phẩm sắp hết",
+      "summary": "Trang chủ cửa hàng lấy số sản phẩm Sắp hết để hiện thẻ cảnh báo; bấm vào mở danh sách tồn đã lọc.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/stock/summary",
+        "operationId": "getStockSummary"
+      },
+      "useCases": [
+        "UC-15"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 13,
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "slug": "uc-15-ton-kho",
+      "name": "Xem tồn kho và lọc Sắp hết",
+      "summary": "Mọi thành viên xem danh sách tồn của các sản phẩm theo số lượng, lọc Sắp hết; giá vốn chỉ hiện cho người có quyền xem giá vốn.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/stock",
+        "operationId": "listStock"
+      },
+      "useCases": [
+        "UC-15"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 14,
+      "updatedAt": "2026-12-15"
+    }
+  ]
+}

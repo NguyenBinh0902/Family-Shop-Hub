@@ -39,3 +39,20 @@ export async function logout(page: Page) {
   await page.getByRole('button', { name: 'Đăng xuất' }).click()
   await expect(page).toHaveURL(/\/login$/)
 }
+
+/** UC-06 through the three-step wizard, from wherever it is open. */
+export async function createStore(page: Page, type: string, name: string, color: string) {
+  await expect(page.getByText('Bước 1/3')).toBeVisible()
+  await page.getByRole('radio', { name: type }).click()
+  await page.getByRole('button', { name: 'Tiếp' }).click()
+  await fill(page, { 'Tên cửa hàng': name, 'Địa chỉ': '12 Lê Lợi, Huế' })
+  await page.getByRole('radio', { name: color }).click()
+  return {
+    async finish() {
+      await page.getByRole('button', { name: 'Tiếp' }).click()
+      await expect(page.getByText('Những điều không đổi được sau khi tạo')).toBeVisible()
+      await page.getByRole('button', { name: 'Tạo cửa hàng' }).click()
+      await expect(page.getByRole('heading', { name })).toBeVisible()
+    },
+  }
+}

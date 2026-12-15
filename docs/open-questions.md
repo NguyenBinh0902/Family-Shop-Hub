@@ -15,6 +15,12 @@
 | Gói dịch vụ | Chưa thu phí; giới hạn 5 cửa hàng, 20 thành viên mỗi hộ |
 | Nhân viên xem tồn cửa hàng khác | Không |
 | Số repo | Một repo cho cả backend và frontend |
+| Nhập giá khi nhập hàng (M3) | Nhập thành tiền dòng; giá vốn bình quân tính từ thành tiền, đơn giá chỉ để hiển thị |
+| Kiểm kê khi tồn đổi giữa chừng (M3) | Nháp chỉ ở client; xác nhận gửi tồn đã thấy, khác thì 409 `STOCK_CHANGED` |
+| Chứng từ gửi lặp (M3) | Phiếu nhập, kiểm kê idempotent theo `id` UUID v7 do client sinh, như đơn bán (BR-17) |
+| Trùng tên, SKU sản phẩm (M3) | Tên: không phân biệt hoa thường, có phân biệt dấu, chỉ giữa sản phẩm đang bán. SKU: duy nhất kể cả ngừng bán |
+| Nhóm sản phẩm (M3) | Tên duy nhất trong cửa hàng; xóa nhóm đưa sản phẩm về "Chưa phân nhóm" |
+| Nhà cung cấp (M3) | Dữ liệu cấp hộ, xem và tạo qua route cửa hàng với `stock.receive`; SĐT không bắt duy nhất |
 
 ## CHƯA CHỐT – không implement
 

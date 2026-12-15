@@ -4,11 +4,11 @@ Nhà cung cấp, nhập hàng, tồn kho theo số lượng, đơn vị serial, 
 
 ## Thực thể
 
-**Supplier** (cấp hộ): `id`, `household_id`, `name`, `phone` (nullable), `address`, `note`.
+**Supplier** (cấp hộ): `id`, `household_id`, `name`, `phone` (nullable, không bắt duy nhất), `address`, `note`. Ai có `stock.receive` ở một cửa hàng của hộ thì xem và tạo được (qua route của cửa hàng).
 
-**PurchaseReceipt**: `id`, `household_id`, `store_id`, `supplier_id` (nullable), `received_at`, `created_by`, `note`, `total` (Money), `payment_method` (`CASH` \| `BANK_TRANSFER` \| `EWALLET`), `payment_account_id` (nullable). Bất biến sau khi ghi.
+**PurchaseReceipt**: `id` (UUID v7 do client sinh, idempotent), `household_id`, `store_id`, `supplier_id` (nullable), `received_at` (thời điểm server), `created_by`, `note`, `total` (Money), `payment_method` (`CASH` \| `BANK_TRANSFER` \| `EWALLET`), `payment_account_id` (nullable, tài khoản/ví `ACTIVE` của chủ thể, khớp hình thức). Bất biến sau khi ghi.
 
-**PurchaseReceiptLine**: `product_id`, `quantity`, `unit_cost`, `line_total`; với hàng serial là danh sách `{serial, unit_cost}` (mỗi serial quantity = 1).
+**PurchaseReceiptLine**: `product_id` (mỗi sản phẩm một dòng), `quantity`, `line_total` (người dùng nhập), `unit_cost` = `round(line_total / quantity)` để hiển thị và làm `unit_cost` của movement; với hàng serial là danh sách `{serial, unit_cost}` (mỗi serial quantity = 1).
 
 **StockLevel**: khóa `(store_id, product_id)`; `on_hand` (Quantity, có thể âm nếu cửa hàng cho bán âm), `avg_cost` (Money, nullable khi chưa từng nhập), `updated_at`.
 
@@ -24,7 +24,7 @@ Nhà cung cấp, nhập hàng, tồn kho theo số lượng, đơn vị serial, 
 
 **SerialUnit**: `id`, `household_id`, `store_id`, `product_id`, `serial`, `unit_cost`, `status`, `receipt_id`, `sold_order_line_id`, `sold_at`, `warranty_until` (date), `reserved_deposit_id`.
 
-**StockCount**: `id`, `store_id`, `counted_at`, `created_by`, `reason`; dòng `{product_id, system_qty, counted_qty, delta}`.
+**StockCount**: `id` (UUID v7 do client sinh, idempotent), `household_id`, `store_id`, `counted_at`, `created_by`, `reason`; dòng `{product_id, system_qty, counted_qty, delta}`, `system_qty` là tồn lúc xác nhận. Kiểm kê là giao dịch kho (BR-08, BR-06).
 
 ## Trạng thái SerialUnit
 
@@ -39,14 +39,16 @@ Duy nhất `(household_id, serial)` với các đơn vị `IN_STOCK`, `RESERVED`
 
 ## Giá vốn bình quân (BR-09, BR-28, BR-33)
 
-Khi nhập `q` đơn vị giá `c` vào sản phẩm đang tồn `Q` với giá vốn `C`:
+Khi nhập `q` đơn vị với thành tiền `T` vào sản phẩm đang tồn `Q` với giá vốn `C`:
 
-- Nếu `Q ≤ 0` hoặc `C` rỗng: `C_mới = c`.
-- Ngược lại: `C_mới = round((Q × C + q × c) / (Q + q))`, làm tròn tới đồng, nửa lên.
+- Nếu `Q ≤ 0` hoặc `C` rỗng: `C_mới = round(T / q)`.
+- Ngược lại: `C_mới = round((Q × C + T) / (Q + q))`, làm tròn tới đồng, nửa lên.
 
-Ví dụ: tồn 10 kg giá 50.000 đ/kg, nhập 5 kg giá 56.000 đ/kg → (500.000 + 280.000) / 15 = 52.000 đ/kg.
+Dùng thành tiền `T` thay vì đơn giá đã làm tròn để không mất phần lẻ trước khi chia: với ml, g, đơn giá vài chục đồng, làm tròn đơn giá trước có thể lệch vài phần trăm. Trong code `Q`, `q` là phần nghìn, nên tử số là `Q × C + 1000 × T` và mẫu số `Q + q` (tính 128 bit, `kernel.MulDivRound`).
 
-Ví dụ phần lẻ: tồn 3 ly giá 10.000, nhập 4 ly giá 11.000 → 74.000 / 7 = 10.571,43 → 10.571 đ.
+Ví dụ: tồn 10 kg giá 50.000 đ/kg, nhập 5 kg thành tiền 280.000 đ → (500.000 + 280.000) / 15 = 52.000 đ/kg.
+
+Ví dụ phần lẻ: tồn 3 ly giá 10.000, nhập 4 ly thành tiền 44.000 → 74.000 / 7 = 10.571,43 → 10.571 đ.
 
 Bán và hoàn kho không thay đổi giá vốn bình quân. Hoàn kho khi hủy đơn dùng giá vốn snapshot của dòng đơn làm `unit_cost` của movement.
 
@@ -54,19 +56,21 @@ Bán và hoàn kho không thay đổi giá vốn bình quân. Hoàn kho khi hủ
 
 ## Cung cấp cho Sales (trong cùng transaction)
 
+`inventory/app.StockService`, dựng bằng `NewStockService(repos, clock)` từ repository của transaction bên gọi (ADR-0004): đơn và kho cùng commit hoặc cùng rollback. Bên gọi đã kiểm tra quyền bán; `StockService` chỉ giữ quy tắc kho.
+
 ```go
-type StockService interface {
-    // Trừ kho cho các dòng QUANTITY và nguyên liệu; trả giá vốn đơn vị cho từng dòng.
-    Consume(ctx, scope, lines []ConsumeLine) ([]ConsumeResult, error)
-    // Chuyển serial sang SOLD, trả unit_cost và warranty_until.
-    SellSerial(ctx, scope, serialUnitID, orderLineID, soldAt) (SerialSale, error)
-    // Hoàn kho khi hủy đơn.
-    Restore(ctx, scope, reversal ReversalLines) error
-    ReserveSerial / ReleaseSerial (cho cọc)
-}
+// Trừ kho các dòng QUANTITY của đơn orderID: mỗi dòng một movement SALE (ref_type sales_order),
+// trả giá vốn đơn vị để snapshot (BR-10); chưa có giá vốn → UnitCost 0, CostMissing (BR-28).
+Consume(ctx, scope, orderID uuid.UUID, lines []ConsumeLine{ProductID, Quantity}) ([]ConsumeResult{UnitCost, CostMissing}, error)
+// Hoàn kho phiếu hoàn reversalID: mỗi dòng một movement SALE_REVERSAL (ref_type sales_reversal)
+// theo giá vốn snapshot của dòng đơn (BR-15). Giá vốn bình quân không đổi.
+Restore(ctx, scope, reversalID uuid.UUID, lines []RestoreLine{ProductID, Quantity, UnitCost}) error
 ```
 
-Không đủ tồn và cửa hàng chặn bán âm → lỗi `BR-13`.
+- Không đủ tồn và cửa hàng chặn bán âm → lỗi `BR-13`, không ghi gì; mỗi dòng thiếu có lỗi trường `lines[i].quantity` kèm tồn còn lại. Nhiều dòng cùng sản phẩm trừ lần lượt vào cùng một tồn.
+- Cửa hàng thiếu `inv.quantity` → `CAPABILITY_MISSING`; tạm ngưng/đóng → `STORE_SUSPENDED`/`BR-05`. Dòng không phải sản phẩm `QUANTITY` của cửa hàng hoặc số lượng ≤ 0 là lỗi lập trình của bên gọi (lỗi thường, 500).
+- Bán và hoàn kho là giao dịch kho: đặt `costing_locked_at` (BR-08), `has_transactions` của cửa hàng và sản phẩm.
+- Serial (`SellSerial`, `ReserveSerial`, `ReleaseSerial`) thêm ở M6; interface phía Sales khai ở `sales/app`, nên thêm method không làm vỡ gì.
 
 ## Use case
 

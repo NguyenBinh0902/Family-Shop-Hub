@@ -30,3 +30,6 @@ web/playwright-report/
 *:Zone.Identifier
 .idea/
 .vscode/
+
+# Flow viewer: machine-specific paths written by make flows
+docs/flows/local.json

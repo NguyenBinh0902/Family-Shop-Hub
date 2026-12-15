@@ -23,3 +23,21 @@ export function applyServerError<T extends FieldValues>(
   }
   if (!placed) setError('root', { message: errorMessage(err) })
 }
+
+/** The server's message for one field (names match the API, e.g. "lines[0].quantity"). */
+export function fieldError(err: unknown, field: string): string | undefined {
+  if (!(err instanceof ApiError)) return undefined
+  return err.problem?.errors?.find((e) => e.field === field)?.message
+}
+
+/** The message for the top of a form: only when no field carries the error. */
+export function formError(err: unknown): string | undefined {
+  if (!err) return undefined
+  if (err instanceof ApiError && (err.problem?.errors?.length ?? 0) > 0) return undefined
+  return errorMessage(err)
+}
+
+/** The API's name for a field of one line: lineField(2, 'quantity') → "lines[2].quantity". */
+export function lineField(index: number, name: string): string {
+  return `lines[${String(index)}].${name}`
+}

@@ -1,23 +1,14 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { expectNoHorizontalScroll, fill, openMenu, password, randomPhone, shot } from './helpers.js'
-
-/** UC-06 through the three-step wizard, from wherever it is open. */
-async function createStore(page: Page, type: string, name: string, color: string) {
-  await expect(page.getByText('Bước 1/3')).toBeVisible()
-  await page.getByRole('radio', { name: type }).click()
-  await page.getByRole('button', { name: 'Tiếp' }).click()
-  await fill(page, { 'Tên cửa hàng': name, 'Địa chỉ': '12 Lê Lợi, Huế' })
-  await page.getByRole('radio', { name: color }).click()
-  return {
-    async finish() {
-      await page.getByRole('button', { name: 'Tiếp' }).click()
-      await expect(page.getByText('Những điều không đổi được sau khi tạo')).toBeVisible()
-      await page.getByRole('button', { name: 'Tạo cửa hàng' }).click()
-      await expect(page.getByRole('heading', { name })).toBeVisible()
-    },
-  }
-}
+import {
+  createStore,
+  expectNoHorizontalScroll,
+  fill,
+  openMenu,
+  password,
+  randomPhone,
+  shot,
+} from './helpers.js'
 
 test('UC-05 to UC-08: first store, second store, switch, invite staff, close', async ({
   page,

@@ -28,6 +28,8 @@ jobs:
       # Integration tests start Postgres with testcontainers; the runner has
       # Docker available.
       - run: go test -race ./...
+      # The business flows in docs/flows still point at real code.
+      - run: make flows-check
 
   generated:
     name: Generated code is up to date

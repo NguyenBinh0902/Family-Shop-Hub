@@ -18,6 +18,10 @@ tags:
     description: Tài khoản, phiên đăng nhập, hộ
   - name: setup
     description: Chủ thể kinh doanh, cửa hàng, loại hình
+  - name: catalog
+    description: Sản phẩm, nhóm sản phẩm
+  - name: inventory
+    description: Nhà cung cấp, nhập hàng, kiểm kê, tồn kho
 paths:
   /healthz:
     get:
@@ -543,6 +547,203 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Store" }
         default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/categories:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listCategories
+      tags: [catalog]
+      summary: Nhóm sản phẩm của cửa hàng, theo thứ tự
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Category" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createCategory
+      tags: [catalog]
+      summary: Tạo nhóm sản phẩm, xếp cuối danh sách (UC-09)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryName" }
+      responses:
+        "201":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/categories/order:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: reorderCategories
+      tags: [catalog]
+      summary: Sắp xếp lại nhóm; danh sách phải có đủ mọi nhóm, mỗi nhóm một lần
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryOrder" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Category" } }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/categories/{categoryId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: renameCategory
+      tags: [catalog]
+      summary: Đổi tên nhóm (tên duy nhất trong cửa hàng)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryName" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteCategory
+      tags: [catalog]
+      summary: Xóa nhóm; sản phẩm của nhóm về "Chưa phân nhóm"
+      responses:
+        "204":
+          description: Đã xóa
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/product-attributes:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listProductAttributes
+      tags: [catalog]
+      summary: Trường động của sản phẩm theo loại hình cửa hàng (UC-09)
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/AttributeDefinition" } }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/products:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listProducts
+      tags: [catalog]
+      summary: Sản phẩm của cửa hàng; mọi bộ lọc đều tùy chọn
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ProductStatus" } }
+        - { name: categoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: uncategorised, in: query, description: true chỉ lấy sản phẩm chưa phân nhóm., schema: { type: boolean } }
+        - { name: sellable, in: query, description: true chỉ lấy sản phẩm bán trực tiếp (hiện ở POS)., schema: { type: boolean } }
+        - { name: stockTracking, in: query, schema: { $ref: "#/components/schemas/StockTracking" } }
+        - { name: q, in: query, description: Tìm theo tên hoặc SKU, không phân biệt hoa thường và dấu., schema: { type: string } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Product" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createProduct
+      tags: [catalog]
+      summary: Tạo sản phẩm (UC-09, BR-07)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductInput" }
+      responses:
+        "201":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/products/{productId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getProduct
+      tags: [catalog]
+      summary: Một sản phẩm
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateProduct
+      tags: [catalog]
+      summary: Sửa sản phẩm, gửi lại cả form (UC-09); đổi kiểu theo dõi tồn bị từ chối (BR-07)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductInput" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteProduct
+      tags: [catalog]
+      summary: Xóa sản phẩm chưa có giao dịch (BR-06)
+      responses:
+        "204":
+          description: Đã xóa
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/products/{productId}/discontinue:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: discontinueProduct
+      tags: [catalog]
+      summary: Ngừng bán; sản phẩm ẩn khỏi POS, vẫn có trong lịch sử
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/products/{productId}/reactivate:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reactivateProduct
+      tags: [catalog]
+      summary: Bán lại sản phẩm đã ngừng bán
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        default: { $ref: "#/components/responses/Error" }
   /me:
     get:
       operationId: getMe
@@ -554,6 +755,188 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/suppliers:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listSuppliers
+      tags: [inventory]
+      summary: Nhà cung cấp của cả hộ (Q10)
+      parameters:
+        - { name: q, in: query, description: Tìm theo tên (không phân biệt hoa thường và dấu) hoặc số điện thoại., schema: { type: string } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Supplier" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createSupplier
+      tags: [inventory]
+      summary: Thêm nhà cung cấp cho cả hộ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupplierInput" }
+      responses:
+        "201":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Supplier" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/payment-accounts:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listPaymentAccounts
+      tags: [inventory]
+      summary: Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23)
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/PaymentAccount" } }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/purchase-receipts:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listPurchaseReceipts
+      tags: [inventory]
+      summary: Lịch sử nhập hàng, mới nhất trước; Nhân viên chỉ thấy phiếu mình tạo (Q25)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PurchaseReceiptPage" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createPurchaseReceipt
+      tags: [inventory]
+      summary: Nhập hàng (UC-12); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PurchaseReceiptInput" }
+      responses:
+        "200":
+          description: Phiếu đã có với id này
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PurchaseReceipt" }
+        "201":
+          description: Phiếu mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PurchaseReceipt" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/purchase-receipts/{receiptId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: receiptId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getPurchaseReceipt
+      tags: [inventory]
+      summary: Một phiếu nhập với các dòng
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PurchaseReceipt" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/stock-counts:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listStockCounts
+      tags: [inventory]
+      summary: Lịch sử kiểm kê, mới nhất trước
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockCountPage" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createStockCount
+      tags: [inventory]
+      summary: Kiểm kê (UC-14); tồn đã đổi từ lúc mở phiếu → 409 STOCK_CHANGED; gửi lại cùng id trả phiếu đã có (200)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StockCountInput" }
+      responses:
+        "200":
+          description: Phiếu đã có với id này
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockCount" }
+        "201":
+          description: Phiếu mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockCount" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/stock-counts/{countId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: countId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getStockCount
+      tags: [inventory]
+      summary: Một phiếu kiểm kê với các dòng
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockCount" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/stock:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listStock
+      tags: [inventory]
+      summary: Tồn kho các sản phẩm theo số lượng (UC-15); avgCost chỉ có với quyền cost.view
+      parameters:
+        - { name: filter, in: query, description: low = chỉ sản phẩm Sắp hết., schema: { type: string, enum: [all, low], default: all } }
+      responses:
+        "200":
+          description: Kết quả, sắp theo tên
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/StockItem" } }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/stock/summary:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getStockSummary
+      tags: [inventory]
+      summary: Số sản phẩm Sắp hết cho trang chủ cửa hàng (UC-15)
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockSummary" }
         default: { $ref: "#/components/responses/Error" }
 components:
   headers:
@@ -861,6 +1244,249 @@ components:
           type: string
           format: uuid
           description: Vắng mặt khi vai trò là OWNER.
+    Quantity:
+      type: string
+      description: Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+      pattern: '^-?[0-9]+(\.[0-9]{1,3})?$'
+      example: "0.5"
+    Money:
+      type: integer
+      format: int64
+      description: Số tiền nguyên, đơn vị đồng.
+      example: 25000
+    Category:
+      type: object
+      required: [id, name, sortOrder]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        sortOrder: { type: integer }
+    CategoryName:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+    CategoryOrder:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items: { type: string, format: uuid }
+    AttributeDefinition:
+      type: object
+      required: [key, label, type, required, options, deprecated]
+      properties:
+        key: { type: string, description: Khóa trong `attributes` của sản phẩm. }
+        label: { type: string }
+        type: { type: string, enum: [text, number, select, multiselect, date] }
+        required: { type: boolean }
+        options:
+          type: array
+          description: Lựa chọn cho select và multiselect.
+          items: { type: string }
+        deprecated: { type: boolean, description: Trường cũ, không còn bắt buộc; ẩn khỏi form tạo mới. }
+    StockTracking:
+      type: string
+      enum: [NONE, QUANTITY, SERIAL]
+      description: Kiểu theo dõi tồn, chọn lúc tạo và không đổi được (BR-07).
+    ProductStatus:
+      type: string
+      enum: [ACTIVE, DISCONTINUED]
+    ProductAttributes:
+      type: object
+      description: Giá trị trường động theo khóa của AttributeDefinition.
+      additionalProperties: true
+    ProductInput:
+      type: object
+      description: Form sản phẩm, dùng cho cả tạo và sửa. Khi sửa, trường không gửi được coi là bỏ trống.
+      required: [stockTracking, name, unit, sellPrice, isSellable]
+      properties:
+        stockTracking: { $ref: "#/components/schemas/StockTracking" }
+        categoryId: { type: string, format: uuid }
+        name: { type: string }
+        sku: { type: string }
+        unit: { type: string, example: ml }
+        sellPrice: { $ref: "#/components/schemas/Money" }
+        isSellable: { type: boolean, description: false cho nguyên liệu, không hiện ở POS. }
+        minStock: { $ref: "#/components/schemas/Quantity" }
+        attributes: { $ref: "#/components/schemas/ProductAttributes" }
+    Product:
+      type: object
+      required: [id, name, unit, sellPrice, isSellable, stockTracking, attributes, status, hasTransactions, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        name: { type: string }
+        sku: { type: string }
+        unit: { type: string }
+        sellPrice: { $ref: "#/components/schemas/Money" }
+        isSellable: { type: boolean }
+        stockTracking: { $ref: "#/components/schemas/StockTracking" }
+        minStock: { $ref: "#/components/schemas/Quantity" }
+        attributes: { $ref: "#/components/schemas/ProductAttributes" }
+        status: { $ref: "#/components/schemas/ProductStatus" }
+        hasTransactions: { type: boolean, description: Đã có giao dịch thì không xóa được (BR-06) và không đổi đơn vị tính. }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    SupplierInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        phone: { type: string }
+        address: { type: string }
+        note: { type: string }
+    Supplier:
+      type: object
+      required: [id, name, address, note, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
+        address: { type: string }
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
+    PaymentMethod:
+      type: string
+      enum: [CASH, BANK_TRANSFER, EWALLET]
+    PaymentAccount:
+      type: object
+      required: [id, method, name, last4]
+      properties:
+        id: { type: string, format: uuid }
+        method: { $ref: "#/components/schemas/PaymentMethod" }
+        name: { type: string, description: Tên ngân hàng hoặc ví. }
+        last4: { type: string, description: 4 ký tự cuối của số tài khoản; không trả số đầy đủ. }
+    PurchaseReceiptLineInput:
+      type: object
+      required: [productId, quantity, lineTotal]
+      properties:
+        productId: { type: string, format: uuid }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        lineTotal: { $ref: "#/components/schemas/Money" }
+    PurchaseReceiptInput:
+      type: object
+      required: [id, paymentMethod, lines]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh; gửi lại cùng id không nhập lần hai (Q7). }
+        supplierId: { type: string, format: uuid }
+        note: { type: string }
+        paymentMethod: { $ref: "#/components/schemas/PaymentMethod" }
+        paymentAccountId: { type: string, format: uuid, description: Không bắt buộc; không dùng với tiền mặt. }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/PurchaseReceiptLineInput" }
+    PurchaseReceiptLine:
+      type: object
+      required: [lineNo, productId, productName, unit, quantity, unitCost, lineTotal]
+      properties:
+        lineNo: { type: integer }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        unit: { type: string }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        unitCost: { $ref: "#/components/schemas/Money", description: Thành tiền chia số lượng, làm tròn tới đồng; chỉ để hiển thị. }
+        lineTotal: { $ref: "#/components/schemas/Money" }
+    PurchaseReceiptSummary:
+      type: object
+      required: [id, receivedAt, createdBy, note, total, paymentMethod]
+      properties:
+        id: { type: string, format: uuid }
+        supplierId: { type: string, format: uuid }
+        supplierName: { type: string }
+        receivedAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        note: { type: string }
+        total: { $ref: "#/components/schemas/Money" }
+        paymentMethod: { $ref: "#/components/schemas/PaymentMethod" }
+        paymentAccountId: { type: string, format: uuid }
+    PurchaseReceipt:
+      allOf:
+        - { $ref: "#/components/schemas/PurchaseReceiptSummary" }
+        - type: object
+          required: [lines]
+          properties:
+            lines:
+              type: array
+              items: { $ref: "#/components/schemas/PurchaseReceiptLine" }
+    PurchaseReceiptPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PurchaseReceiptSummary" }
+        nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
+    StockCountLineInput:
+      type: object
+      required: [productId, countedQty, expectedSystemQty]
+      properties:
+        productId: { type: string, format: uuid }
+        countedQty: { $ref: "#/components/schemas/Quantity" }
+        expectedSystemQty: { $ref: "#/components/schemas/Quantity", description: Tồn hệ thống người dùng đã thấy khi mở phiếu (Q6). }
+    StockCountInput:
+      type: object
+      required: [id, reason, lines]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh; gửi lại cùng id không kiểm kê lần hai (Q7). }
+        reason: { type: string }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/StockCountLineInput" }
+    StockCountLine:
+      type: object
+      required: [productId, productName, unit, systemQty, countedQty, delta]
+      properties:
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        unit: { type: string }
+        systemQty: { $ref: "#/components/schemas/Quantity", description: Tồn hệ thống lúc xác nhận. }
+        countedQty: { $ref: "#/components/schemas/Quantity" }
+        delta: { $ref: "#/components/schemas/Quantity" }
+    StockCountSummary:
+      type: object
+      required: [id, countedAt, createdBy, reason]
+      properties:
+        id: { type: string, format: uuid }
+        countedAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        reason: { type: string }
+    StockCount:
+      allOf:
+        - { $ref: "#/components/schemas/StockCountSummary" }
+        - type: object
+          required: [lines]
+          properties:
+            lines:
+              type: array
+              items: { $ref: "#/components/schemas/StockCountLine" }
+    StockCountPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/StockCountSummary" }
+        nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
+    StockItem:
+      type: object
+      required: [productId, name, unit, active, onHand, low]
+      properties:
+        productId: { type: string, format: uuid }
+        name: { type: string }
+        unit: { type: string }
+        categoryId: { type: string, format: uuid, description: Không có = Chưa phân nhóm. }
+        active: { type: boolean, description: Sản phẩm đang bán. }
+        minStock: { $ref: "#/components/schemas/Quantity", description: Ngưỡng Sắp hết; không có = không cảnh báo. }
+        onHand: { $ref: "#/components/schemas/Quantity", description: 0 khi chưa nhập lần nào. }
+        avgCost: { $ref: "#/components/schemas/Money", description: Giá vốn bình quân; chỉ có với quyền cost.view và khi đã có giá vốn. }
+        low: { type: boolean, description: Sắp hết (đang bán, có minStock, tồn ≤ minStock). }
+    StockSummary:
+      type: object
+      required: [lowStockCount]
+      properties:
+        lowStockCount: { type: integer }
     Health:
       type: object
       required: [status, database]

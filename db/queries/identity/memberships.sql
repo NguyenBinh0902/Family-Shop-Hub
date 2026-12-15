@@ -9,7 +9,7 @@ SELECT * FROM memberships WHERE household_id = $1 AND id = $2 FOR UPDATE;
 SELECT m.id, m.user_id, m.store_id, m.role, m.created_at, u.display_name, u.phone
 FROM memberships m JOIN users u ON u.id = m.user_id
 WHERE m.household_id = $1 AND m.status = 'ACTIVE'
-ORDER BY u.display_name, m.user_id, m.created_at;
+ORDER BY search_key(u.display_name), u.display_name, m.user_id, m.created_at;
 
 -- name: ListMembershipsOfUser :many
 SELECT * FROM memberships
@@ -21,7 +21,7 @@ ORDER BY created_at;
 SELECT m.id, m.household_id, m.store_id, m.role, h.name AS household_name, h.status AS household_status
 FROM memberships m JOIN households h ON h.id = m.household_id
 WHERE m.user_id = $1 AND m.status = 'ACTIVE'
-ORDER BY h.name, h.id, m.created_at;
+ORDER BY search_key(h.name), h.name, h.id, m.created_at;
 
 -- name: RevokeMembership :execrows
 UPDATE memberships SET status = 'REVOKED', revoked_at = $3, revoked_by = $4

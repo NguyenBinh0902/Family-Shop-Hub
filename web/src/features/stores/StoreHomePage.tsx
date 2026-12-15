@@ -1,3 +1,4 @@
+import { TriangleAlert } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 
 import { StoreDot } from '@/components/StoreDot'
@@ -5,14 +6,21 @@ import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/api/client'
 import { roleLabel } from '@/lib/roles'
 import { StoreTypeIcon } from '@/components/StoreTypeIcon'
+import { can } from '@/lib/permissions'
 import { statusLabel } from '@/lib/stores'
+import { useStockSummary } from '@/features/inventory/api'
 
 import { useStore } from './api'
 
-/** A store's home page. Sales and today's revenue arrive with M4. */
+/** A store's home page: the low-stock card for now; sales and today's revenue arrive with M4. */
 export function StoreHomePage() {
   const { storeId = '' } = useParams()
   const store = useStore(storeId)
+  const tracksStock =
+    !!store.data &&
+    store.data.capabilities.includes('inv.quantity') &&
+    can(store.data.role, 'stock.view')
+  const summary = useStockSummary(storeId, tracksStock)
   if (store.isPending) return <p className="text-muted-foreground p-4">Đang tải…</p>
   if (store.isError) return <p className="text-destructive p-4">{errorMessage(store.error)}</p>
   const s = store.data
@@ -31,9 +39,18 @@ export function StoreHomePage() {
           {statusLabel[s.status]}: cửa hàng chỉ xem được, không bán hay nhập hàng.
         </p>
       )}
-      <p className="text-muted-foreground">
-        Bán hàng, sản phẩm và kho sẽ có trong các bản cập nhật tới.
-      </p>
+      {(summary.data?.lowStockCount ?? 0) > 0 && (
+        // UC-15: the way in to restocking.
+        <Link
+          to={`/stores/${s.id}/stock?filter=low`}
+          className="text-destructive border-destructive/40 flex min-h-14 items-center gap-3 rounded-xl border p-3 font-medium"
+        >
+          <TriangleAlert className="size-5" aria-hidden />
+          <span className="flex-1">{summary.data?.lowStockCount} sản phẩm sắp hết</span>
+          <span aria-hidden>›</span>
+        </Link>
+      )}
+      <p className="text-muted-foreground">Bán hàng sẽ có trong bản cập nhật tới.</p>
       {s.role === 'OWNER' && (
         <Button asChild variant="outline" className="h-11 justify-start text-base">
           <Link to={`/stores/${s.id}/settings`}>Cài đặt cửa hàng</Link>

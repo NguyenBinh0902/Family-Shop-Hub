@@ -1,0 +1,530 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "flow.schema.json",
+  "title": "Luồng nghiệp vụ FamilyShop Hub",
+  "description": "Một luồng tính năng, trace từ code thật. Kiểm tra bằng make flows-check; chi tiết ở .claude/skills/flow-viz/references/schema.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "meta",
+    "nodes",
+    "edges"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "meta": {
+      "$ref": "#/$defs/meta"
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/edge"
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/group"
+      }
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "states": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/state"
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/error"
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    }
+  },
+  "$defs": {
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "name",
+        "summary",
+        "entrypoint",
+        "useCases",
+        "contexts",
+        "status",
+        "updatedAt"
+      ],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Trùng tên file."
+        },
+        "name": {
+          "type": "string",
+          "description": "Tên luồng, tiếng Việt."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Tóm tắt 1–3 câu, tiếng Việt."
+        },
+        "entrypoint": {
+          "$ref": "#/$defs/entrypoint"
+        },
+        "useCases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "contexts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "planned",
+            "partial",
+            "implemented"
+          ],
+          "description": "Suy từ status của các node."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date"
+        },
+        "commit": {
+          "type": "string",
+          "description": "Commit lúc sync."
+        }
+      }
+    },
+    "entrypoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "path",
+        "operationId"
+      ],
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/api/v1/"
+        },
+        "operationId": {
+          "type": "string",
+          "description": "operationId trong api/openapi.yaml."
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "description",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Duy nhất trong luồng, ví dụ uc.receive."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "actor",
+            "handler",
+            "usecase",
+            "port",
+            "adapter",
+            "domain-service",
+            "entity",
+            "repository",
+            "db-table",
+            "external"
+          ]
+        },
+        "layer": {
+          "type": "string",
+          "enum": [
+            "adapter-in",
+            "application",
+            "domain",
+            "adapter-out"
+          ],
+          "description": "Bỏ trống với actor và external."
+        },
+        "context": {
+          "type": "string",
+          "description": "Bounded context."
+        },
+        "label": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Khai báo trong code: `<thư mục package>.Func`, `<pkg>.(*T).Method`, `<pkg>.T.Method`, `<pkg>.T`, `<pkg>.Var`, `table:<bảng>` (migration) hoặc `query:<Tên>` (sqlc)."
+        },
+        "file": {
+          "type": "string",
+          "description": "Đường dẫn tương đối từ gốc repo."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Dòng khai báo; make flows-fix cập nhật khi code dịch chuyển."
+        },
+        "signature": {
+          "type": "string",
+          "description": "Chữ ký hàm như trong code."
+        },
+        "description": {
+          "type": "string",
+          "description": "1–2 câu tiếng Việt."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "planned",
+            "implemented"
+          ]
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "from",
+        "to",
+        "label",
+        "order",
+        "path"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "Hành động hoặc lời gọi."
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "path": {
+          "type": "string",
+          "enum": [
+            "happy",
+            "error",
+            "alt"
+          ]
+        },
+        "condition": {
+          "type": "string",
+          "description": "Bắt buộc với error và alt."
+        },
+        "group": {
+          "type": "string",
+          "description": "id của một group."
+        }
+      }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Khai báo trong code: `<thư mục package>.Func`, `<pkg>.(*T).Method`, `<pkg>.T.Method`, `<pkg>.T`, `<pkg>.Var`, `table:<bảng>` (migration) hoặc `query:<Tên>` (sqlc)."
+        },
+        "file": {
+          "type": "string",
+          "description": "Đường dẫn tương đối từ gốc repo."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Dòng khai báo; make flows-fix cập nhật khi code dịch chuyển."
+        },
+        "description": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "invariants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/invariant"
+          }
+        },
+        "relations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relation"
+          }
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "meaning"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "meaning": {
+          "type": "string"
+        }
+      }
+    },
+    "invariant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string",
+          "description": "Mã BR."
+        }
+      }
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "to",
+        "kind"
+      ],
+      "properties": {
+        "to": {
+          "type": "string",
+          "description": "Tên entity khác trong luồng."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "1-1",
+            "1-n",
+            "n-1",
+            "n-n"
+          ]
+        },
+        "label": {
+          "type": "string"
+        }
+      }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entity",
+        "from",
+        "to",
+        "trigger"
+      ],
+      "properties": {
+        "entity": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "trigger": {
+          "type": "string"
+        },
+        "guard": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Khai báo trong code: `<thư mục package>.Func`, `<pkg>.(*T).Method`, `<pkg>.T.Method`, `<pkg>.T`, `<pkg>.Var`, `table:<bảng>` (migration) hoặc `query:<Tên>` (sqlc)."
+        },
+        "file": {
+          "type": "string",
+          "description": "Đường dẫn tương đối từ gốc repo."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Dòng khai báo; make flows-fix cập nhật khi code dịch chuyển."
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "code",
+        "status",
+        "title",
+        "condition",
+        "node"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "description": "Mã trong ProblemDetails (BR-xx, VALIDATION...)."
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "title": {
+          "type": "string"
+        },
+        "condition": {
+          "type": "string"
+        },
+        "node": {
+          "type": "string",
+          "description": "Node phát sinh lỗi."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Khai báo trong code: `<thư mục package>.Func`, `<pkg>.(*T).Method`, `<pkg>.T.Method`, `<pkg>.T`, `<pkg>.Var`, `table:<bảng>` (migration) hoặc `query:<Tên>` (sqlc)."
+        },
+        "file": {
+          "type": "string",
+          "description": "Đường dẫn tương đối từ gốc repo."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Dòng khai báo; make flows-fix cập nhật khi code dịch chuyển."
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Khai báo trong code: `<thư mục package>.Func`, `<pkg>.(*T).Method`, `<pkg>.T.Method`, `<pkg>.T`, `<pkg>.Var`, `table:<bảng>` (migration) hoặc `query:<Tên>` (sqlc)."
+        },
+        "file": {
+          "type": "string",
+          "description": "Đường dẫn tương đối từ gốc repo."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Dòng khai báo; make flows-fix cập nhật khi code dịch chuyển."
+        }
+      }
+    }
+  }
+}

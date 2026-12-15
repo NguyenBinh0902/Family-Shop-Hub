@@ -16,6 +16,33 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AttributeDefinitionType.
+const (
+	Date        AttributeDefinitionType = "date"
+	Multiselect AttributeDefinitionType = "multiselect"
+	Number      AttributeDefinitionType = "number"
+	Select      AttributeDefinitionType = "select"
+	Text        AttributeDefinitionType = "text"
+)
+
+// Valid indicates whether the value is a known member of the AttributeDefinitionType enum.
+func (e AttributeDefinitionType) Valid() bool {
+	switch e {
+	case Date:
+		return true
+	case Multiselect:
+		return true
+	case Number:
+		return true
+	case Select:
+		return true
+	case Text:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthDatabase.
 const (
 	HealthDatabaseOk HealthDatabase = "ok"
@@ -46,6 +73,45 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for PaymentMethod.
+const (
+	BANKTRANSFER PaymentMethod = "BANK_TRANSFER"
+	CASH         PaymentMethod = "CASH"
+	EWALLET      PaymentMethod = "EWALLET"
+)
+
+// Valid indicates whether the value is a known member of the PaymentMethod enum.
+func (e PaymentMethod) Valid() bool {
+	switch e {
+	case BANKTRANSFER:
+		return true
+	case CASH:
+		return true
+	case EWALLET:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProductStatus.
+const (
+	ProductStatusACTIVE       ProductStatus = "ACTIVE"
+	ProductStatusDISCONTINUED ProductStatus = "DISCONTINUED"
+)
+
+// Valid indicates whether the value is a known member of the ProductStatus enum.
+func (e ProductStatus) Valid() bool {
+	switch e {
+	case ProductStatusACTIVE:
+		return true
+	case ProductStatusDISCONTINUED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Role.
 const (
 	MANAGER Role = "MANAGER"
@@ -61,6 +127,27 @@ func (e Role) Valid() bool {
 	case OWNER:
 		return true
 	case STAFF:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StockTracking.
+const (
+	StockTrackingNONE     StockTracking = "NONE"
+	StockTrackingQUANTITY StockTracking = "QUANTITY"
+	StockTrackingSERIAL   StockTracking = "SERIAL"
+)
+
+// Valid indicates whether the value is a known member of the StockTracking enum.
+func (e StockTracking) Valid() bool {
+	switch e {
+	case StockTrackingNONE:
+		return true
+	case StockTrackingQUANTITY:
+		return true
+	case StockTrackingSERIAL:
 		return true
 	default:
 		return false
@@ -120,19 +207,19 @@ func (e StoreColor) Valid() bool {
 
 // Defines values for StoreStatus.
 const (
-	ACTIVE    StoreStatus = "ACTIVE"
-	CLOSED    StoreStatus = "CLOSED"
-	SUSPENDED StoreStatus = "SUSPENDED"
+	StoreStatusACTIVE    StoreStatus = "ACTIVE"
+	StoreStatusCLOSED    StoreStatus = "CLOSED"
+	StoreStatusSUSPENDED StoreStatus = "SUSPENDED"
 )
 
 // Valid indicates whether the value is a known member of the StoreStatus enum.
 func (e StoreStatus) Valid() bool {
 	switch e {
-	case ACTIVE:
+	case StoreStatusACTIVE:
 		return true
-	case CLOSED:
+	case StoreStatusCLOSED:
 		return true
-	case SUSPENDED:
+	case StoreStatusSUSPENDED:
 		return true
 	default:
 		return false
@@ -141,16 +228,34 @@ func (e StoreStatus) Valid() bool {
 
 // Defines values for StoreTypeGroup.
 const (
-	FNB    StoreTypeGroup = "FNB"
-	SERIAL StoreTypeGroup = "SERIAL"
+	StoreTypeGroupFNB    StoreTypeGroup = "FNB"
+	StoreTypeGroupSERIAL StoreTypeGroup = "SERIAL"
 )
 
 // Valid indicates whether the value is a known member of the StoreTypeGroup enum.
 func (e StoreTypeGroup) Valid() bool {
 	switch e {
-	case FNB:
+	case StoreTypeGroupFNB:
 		return true
-	case SERIAL:
+	case StoreTypeGroupSERIAL:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListStockParamsFilter.
+const (
+	All ListStockParamsFilter = "all"
+	Low ListStockParamsFilter = "low"
+)
+
+// Valid indicates whether the value is a known member of the ListStockParamsFilter enum.
+func (e ListStockParamsFilter) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case Low:
 		return true
 	default:
 		return false
@@ -173,6 +278,24 @@ type Assignment struct {
 	// StoreId Bắt buộc với MANAGER và STAFF, bỏ trống với OWNER.
 	StoreId *openapi_types.UUID `json:"storeId,omitempty"`
 }
+
+// AttributeDefinition defines model for AttributeDefinition.
+type AttributeDefinition struct {
+	// Deprecated Trường cũ
+	Deprecated bool `json:"deprecated"`
+
+	// Key Khóa trong `attributes` của sản phẩm.
+	Key   string `json:"key"`
+	Label string `json:"label"`
+
+	// Options Lựa chọn cho select và multiselect.
+	Options  []string                `json:"options"`
+	Required bool                    `json:"required"`
+	Type     AttributeDefinitionType `json:"type"`
+}
+
+// AttributeDefinitionType defines model for AttributeDefinition.Type.
+type AttributeDefinitionType string
 
 // AuthConfig defines model for AuthConfig.
 type AuthConfig struct {
@@ -215,6 +338,23 @@ type Capability struct {
 	Code        string `json:"code"`
 	Description string `json:"description"`
 	Name        string `json:"name"`
+}
+
+// Category defines model for Category.
+type Category struct {
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+	SortOrder int                `json:"sortOrder"`
+}
+
+// CategoryName defines model for CategoryName.
+type CategoryName struct {
+	Name string `json:"name"`
+}
+
+// CategoryOrder defines model for CategoryOrder.
+type CategoryOrder struct {
+	Ids []openapi_types.UUID `json:"ids"`
 }
 
 // CloseStore defines model for CloseStore.
@@ -334,6 +474,11 @@ type MemberRole struct {
 	StoreId   *openapi_types.UUID `json:"storeId,omitempty"`
 }
 
+// Money Số tiền nguyên, đơn vị đồng.
+//
+// Example: 25000
+type Money = int64
+
 // MyHousehold defines model for MyHousehold.
 type MyHousehold struct {
 	Id          openapi_types.UUID `json:"id"`
@@ -376,6 +521,21 @@ type PasswordResetRequest struct {
 	Phone string `json:"phone"`
 }
 
+// PaymentAccount defines model for PaymentAccount.
+type PaymentAccount struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// Last4 4 ký tự cuối của số tài khoản; không trả số đầy đủ.
+	Last4  string        `json:"last4"`
+	Method PaymentMethod `json:"method"`
+
+	// Name Tên ngân hàng hoặc ví.
+	Name string `json:"name"`
+}
+
+// PaymentMethod defines model for PaymentMethod.
+type PaymentMethod string
+
 // Problem Problem Details (RFC 9457) kèm hai trường mở rộng `code` và `errors`.
 type Problem struct {
 	// Code Mã quy tắc nghiệp vụ (BR-xx) hoặc VALIDATION.
@@ -402,6 +562,169 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// Product defines model for Product.
+type Product struct {
+	// Attributes Giá trị trường động theo khóa của AttributeDefinition.
+	Attributes ProductAttributes   `json:"attributes"`
+	CategoryId *openapi_types.UUID `json:"categoryId,omitempty"`
+	CreatedAt  time.Time           `json:"createdAt"`
+
+	// HasTransactions Đã có giao dịch thì không xóa được (BR-06) và không đổi đơn vị tính.
+	HasTransactions bool               `json:"hasTransactions"`
+	Id              openapi_types.UUID `json:"id"`
+	IsSellable      bool               `json:"isSellable"`
+
+	// MinStock Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	MinStock *Quantity `json:"minStock,omitempty"`
+	Name     string    `json:"name"`
+
+	// SellPrice Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	SellPrice Money         `json:"sellPrice"`
+	Sku       *string       `json:"sku,omitempty"`
+	Status    ProductStatus `json:"status"`
+
+	// StockTracking Kiểu theo dõi tồn, chọn lúc tạo và không đổi được (BR-07).
+	StockTracking StockTracking `json:"stockTracking"`
+	Unit          string        `json:"unit"`
+	UpdatedAt     time.Time     `json:"updatedAt"`
+}
+
+// ProductAttributes Giá trị trường động theo khóa của AttributeDefinition.
+type ProductAttributes map[string]any
+
+// ProductInput Form sản phẩm, dùng cho cả tạo và sửa. Khi sửa, trường không gửi được coi là bỏ trống.
+type ProductInput struct {
+	// Attributes Giá trị trường động theo khóa của AttributeDefinition.
+	Attributes *ProductAttributes  `json:"attributes,omitempty"`
+	CategoryId *openapi_types.UUID `json:"categoryId,omitempty"`
+
+	// IsSellable false cho nguyên liệu
+	IsSellable bool `json:"isSellable"`
+
+	// MinStock Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	MinStock *Quantity `json:"minStock,omitempty"`
+	Name     string    `json:"name"`
+
+	// SellPrice Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	SellPrice Money   `json:"sellPrice"`
+	Sku       *string `json:"sku,omitempty"`
+
+	// StockTracking Kiểu theo dõi tồn, chọn lúc tạo và không đổi được (BR-07).
+	StockTracking StockTracking `json:"stockTracking"`
+
+	// Unit Example: ml
+	Unit string `json:"unit"`
+}
+
+// ProductStatus defines model for ProductStatus.
+type ProductStatus string
+
+// PurchaseReceipt defines model for PurchaseReceipt.
+type PurchaseReceipt struct {
+	CreatedBy        openapi_types.UUID    `json:"createdBy"`
+	Id               openapi_types.UUID    `json:"id"`
+	Lines            []PurchaseReceiptLine `json:"lines"`
+	Note             string                `json:"note"`
+	PaymentAccountId *openapi_types.UUID   `json:"paymentAccountId,omitempty"`
+	PaymentMethod    PaymentMethod         `json:"paymentMethod"`
+	ReceivedAt       time.Time             `json:"receivedAt"`
+	SupplierId       *openapi_types.UUID   `json:"supplierId,omitempty"`
+	SupplierName     *string               `json:"supplierName,omitempty"`
+
+	// Total Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Total Money `json:"total"`
+}
+
+// PurchaseReceiptInput defines model for PurchaseReceiptInput.
+type PurchaseReceiptInput struct {
+	// Id UUID v7 do client sinh; gửi lại cùng id không nhập lần hai (Q7).
+	Id    openapi_types.UUID         `json:"id"`
+	Lines []PurchaseReceiptLineInput `json:"lines"`
+	Note  *string                    `json:"note,omitempty"`
+
+	// PaymentAccountId Không bắt buộc; không dùng với tiền mặt.
+	PaymentAccountId *openapi_types.UUID `json:"paymentAccountId,omitempty"`
+	PaymentMethod    PaymentMethod       `json:"paymentMethod"`
+	SupplierId       *openapi_types.UUID `json:"supplierId,omitempty"`
+}
+
+// PurchaseReceiptLine defines model for PurchaseReceiptLine.
+type PurchaseReceiptLine struct {
+	LineNo int `json:"lineNo"`
+
+	// LineTotal Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	LineTotal   Money              `json:"lineTotal"`
+	ProductId   openapi_types.UUID `json:"productId"`
+	ProductName string             `json:"productName"`
+
+	// Quantity Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	Quantity Quantity `json:"quantity"`
+	Unit     string   `json:"unit"`
+
+	// UnitCost Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	UnitCost Money `json:"unitCost"`
+}
+
+// PurchaseReceiptLineInput defines model for PurchaseReceiptLineInput.
+type PurchaseReceiptLineInput struct {
+	// LineTotal Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	LineTotal Money              `json:"lineTotal"`
+	ProductId openapi_types.UUID `json:"productId"`
+
+	// Quantity Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	Quantity Quantity `json:"quantity"`
+}
+
+// PurchaseReceiptPage defines model for PurchaseReceiptPage.
+type PurchaseReceiptPage struct {
+	Items []PurchaseReceiptSummary `json:"items"`
+
+	// NextCursor Không có khi đã hết.
+	NextCursor *openapi_types.UUID `json:"nextCursor,omitempty"`
+}
+
+// PurchaseReceiptSummary defines model for PurchaseReceiptSummary.
+type PurchaseReceiptSummary struct {
+	CreatedBy        openapi_types.UUID  `json:"createdBy"`
+	Id               openapi_types.UUID  `json:"id"`
+	Note             string              `json:"note"`
+	PaymentAccountId *openapi_types.UUID `json:"paymentAccountId,omitempty"`
+	PaymentMethod    PaymentMethod       `json:"paymentMethod"`
+	ReceivedAt       time.Time           `json:"receivedAt"`
+	SupplierId       *openapi_types.UUID `json:"supplierId,omitempty"`
+	SupplierName     *string             `json:"supplierName,omitempty"`
+
+	// Total Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Total Money `json:"total"`
+}
+
+// Quantity Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+//
+// Example: 0.5
+type Quantity = string
+
 // RegisterRequest Có đúng một trong hai trường householdName (tạo hộ mới) và invitationCode (tham gia hộ qua lời mời).
 type RegisterRequest struct {
 	DisplayName    string  `json:"displayName"`
@@ -415,6 +738,112 @@ type RegisterRequest struct {
 
 // Role defines model for Role.
 type Role string
+
+// StockCount defines model for StockCount.
+type StockCount struct {
+	CountedAt time.Time          `json:"countedAt"`
+	CreatedBy openapi_types.UUID `json:"createdBy"`
+	Id        openapi_types.UUID `json:"id"`
+	Lines     []StockCountLine   `json:"lines"`
+	Reason    string             `json:"reason"`
+}
+
+// StockCountInput defines model for StockCountInput.
+type StockCountInput struct {
+	// Id UUID v7 do client sinh; gửi lại cùng id không kiểm kê lần hai (Q7).
+	Id     openapi_types.UUID    `json:"id"`
+	Lines  []StockCountLineInput `json:"lines"`
+	Reason string                `json:"reason"`
+}
+
+// StockCountLine defines model for StockCountLine.
+type StockCountLine struct {
+	// CountedQty Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	CountedQty Quantity `json:"countedQty"`
+
+	// Delta Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	Delta       Quantity           `json:"delta"`
+	ProductId   openapi_types.UUID `json:"productId"`
+	ProductName string             `json:"productName"`
+
+	// SystemQty Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	SystemQty Quantity `json:"systemQty"`
+	Unit      string   `json:"unit"`
+}
+
+// StockCountLineInput defines model for StockCountLineInput.
+type StockCountLineInput struct {
+	// CountedQty Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	CountedQty Quantity `json:"countedQty"`
+
+	// ExpectedSystemQty Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	ExpectedSystemQty Quantity           `json:"expectedSystemQty"`
+	ProductId         openapi_types.UUID `json:"productId"`
+}
+
+// StockCountPage defines model for StockCountPage.
+type StockCountPage struct {
+	Items []StockCountSummary `json:"items"`
+
+	// NextCursor Không có khi đã hết.
+	NextCursor *openapi_types.UUID `json:"nextCursor,omitempty"`
+}
+
+// StockCountSummary defines model for StockCountSummary.
+type StockCountSummary struct {
+	CountedAt time.Time          `json:"countedAt"`
+	CreatedBy openapi_types.UUID `json:"createdBy"`
+	Id        openapi_types.UUID `json:"id"`
+	Reason    string             `json:"reason"`
+}
+
+// StockItem defines model for StockItem.
+type StockItem struct {
+	// Active Sản phẩm đang bán.
+	Active bool `json:"active"`
+
+	// AvgCost Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	AvgCost *Money `json:"avgCost,omitempty"`
+
+	// CategoryId Không có = Chưa phân nhóm.
+	CategoryId *openapi_types.UUID `json:"categoryId,omitempty"`
+
+	// Low Sắp hết (đang bán
+	Low bool `json:"low"`
+
+	// MinStock Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	MinStock *Quantity `json:"minStock,omitempty"`
+	Name     string    `json:"name"`
+
+	// OnHand Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	OnHand    Quantity           `json:"onHand"`
+	ProductId openapi_types.UUID `json:"productId"`
+	Unit      string             `json:"unit"`
+}
+
+// StockSummary defines model for StockSummary.
+type StockSummary struct {
+	LowStockCount int `json:"lowStockCount"`
+}
+
+// StockTracking Kiểu theo dõi tồn, chọn lúc tạo và không đổi được (BR-07).
+type StockTracking string
 
 // Store defines model for Store.
 type Store struct {
@@ -469,6 +898,24 @@ type StoreType struct {
 // StoreTypeGroup defines model for StoreType.Group.
 type StoreTypeGroup string
 
+// Supplier defines model for Supplier.
+type Supplier struct {
+	Address   string             `json:"address"`
+	CreatedAt time.Time          `json:"createdAt"`
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+	Note      string             `json:"note"`
+	Phone     *string            `json:"phone,omitempty"`
+}
+
+// SupplierInput defines model for SupplierInput.
+type SupplierInput struct {
+	Address *string `json:"address,omitempty"`
+	Name    string  `json:"name"`
+	Note    *string `json:"note,omitempty"`
+	Phone   *string `json:"phone,omitempty"`
+}
+
 // UpdateStore Chỉ các trường gửi lên được đổi.
 type UpdateStore struct {
 	Address            *string             `json:"address,omitempty"`
@@ -512,6 +959,53 @@ type Error = Problem
 
 // ServiceUnavailable Problem Details (RFC 9457) kèm hai trường mở rộng `code` và `errors`.
 type ServiceUnavailable = Problem
+
+// ListProductsParams defines parameters for ListProducts.
+type ListProductsParams struct {
+	Status     *ProductStatus      `form:"status,omitempty" json:"status,omitempty"`
+	CategoryId *openapi_types.UUID `form:"categoryId,omitempty" json:"categoryId,omitempty"`
+
+	// Uncategorised true chỉ lấy sản phẩm chưa phân nhóm.
+	Uncategorised *bool `form:"uncategorised,omitempty" json:"uncategorised,omitempty"`
+
+	// Sellable true chỉ lấy sản phẩm bán trực tiếp (hiện ở POS).
+	Sellable      *bool          `form:"sellable,omitempty" json:"sellable,omitempty"`
+	StockTracking *StockTracking `form:"stockTracking,omitempty" json:"stockTracking,omitempty"`
+
+	// Q Tìm theo tên hoặc SKU
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// ListPurchaseReceiptsParams defines parameters for ListPurchaseReceipts.
+type ListPurchaseReceiptsParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor của trang trước.
+	Cursor *openapi_types.UUID `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListStockParams defines parameters for ListStock.
+type ListStockParams struct {
+	// Filter low = chỉ sản phẩm Sắp hết.
+	Filter *ListStockParamsFilter `form:"filter,omitempty" json:"filter,omitempty"`
+}
+
+// ListStockParamsFilter defines parameters for ListStock.
+type ListStockParamsFilter string
+
+// ListStockCountsParams defines parameters for ListStockCounts.
+type ListStockCountsParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor của trang trước.
+	Cursor *openapi_types.UUID `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListSuppliersParams defines parameters for ListSuppliers.
+type ListSuppliersParams struct {
+	// Q Tìm theo tên (không phân biệt hoa thường và dấu) hoặc số điện thoại.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
@@ -561,8 +1055,32 @@ type LookupInvitationJSONRequestBody = InvitationCode
 // UpdateStoreJSONRequestBody defines body for UpdateStore for application/json ContentType.
 type UpdateStoreJSONRequestBody = UpdateStore
 
+// CreateCategoryJSONRequestBody defines body for CreateCategory for application/json ContentType.
+type CreateCategoryJSONRequestBody = CategoryName
+
+// ReorderCategoriesJSONRequestBody defines body for ReorderCategories for application/json ContentType.
+type ReorderCategoriesJSONRequestBody = CategoryOrder
+
+// RenameCategoryJSONRequestBody defines body for RenameCategory for application/json ContentType.
+type RenameCategoryJSONRequestBody = CategoryName
+
 // CloseStoreJSONRequestBody defines body for CloseStore for application/json ContentType.
 type CloseStoreJSONRequestBody = CloseStore
+
+// CreateProductJSONRequestBody defines body for CreateProduct for application/json ContentType.
+type CreateProductJSONRequestBody = ProductInput
+
+// UpdateProductJSONRequestBody defines body for UpdateProduct for application/json ContentType.
+type UpdateProductJSONRequestBody = ProductInput
+
+// CreatePurchaseReceiptJSONRequestBody defines body for CreatePurchaseReceipt for application/json ContentType.
+type CreatePurchaseReceiptJSONRequestBody = PurchaseReceiptInput
+
+// CreateStockCountJSONRequestBody defines body for CreateStockCount for application/json ContentType.
+type CreateStockCountJSONRequestBody = StockCountInput
+
+// CreateSupplierJSONRequestBody defines body for CreateSupplier for application/json ContentType.
+type CreateSupplierJSONRequestBody = SupplierInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -662,12 +1180,84 @@ type ServerInterface interface {
 	// UpdateStore Sửa thông tin cửa hàng (UC-08)
 	// (PATCH /stores/{storeId})
 	UpdateStore(c *gin.Context, storeId openapi_types.UUID)
+	// ListCategories Nhóm sản phẩm của cửa hàng, theo thứ tự
+	// (GET /stores/{storeId}/categories)
+	ListCategories(c *gin.Context, storeId openapi_types.UUID)
+	// CreateCategory Tạo nhóm sản phẩm, xếp cuối danh sách (UC-09)
+	// (POST /stores/{storeId}/categories)
+	CreateCategory(c *gin.Context, storeId openapi_types.UUID)
+	// ReorderCategories Sắp xếp lại nhóm; danh sách phải có đủ mọi nhóm, mỗi nhóm một lần
+	// (PUT /stores/{storeId}/categories/order)
+	ReorderCategories(c *gin.Context, storeId openapi_types.UUID)
+	// DeleteCategory Xóa nhóm; sản phẩm của nhóm về "Chưa phân nhóm"
+	// (DELETE /stores/{storeId}/categories/{categoryId})
+	DeleteCategory(c *gin.Context, storeId openapi_types.UUID, categoryId openapi_types.UUID)
+	// RenameCategory Đổi tên nhóm (tên duy nhất trong cửa hàng)
+	// (PATCH /stores/{storeId}/categories/{categoryId})
+	RenameCategory(c *gin.Context, storeId openapi_types.UUID, categoryId openapi_types.UUID)
 	// CloseStore Đóng cửa hàng vĩnh viễn, phải gõ lại tên (UC-08, BR-05)
 	// (POST /stores/{storeId}/close)
 	CloseStore(c *gin.Context, storeId openapi_types.UUID)
+	// ListPaymentAccounts Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23)
+	// (GET /stores/{storeId}/payment-accounts)
+	ListPaymentAccounts(c *gin.Context, storeId openapi_types.UUID)
+	// ListProductAttributes Trường động của sản phẩm theo loại hình cửa hàng (UC-09)
+	// (GET /stores/{storeId}/product-attributes)
+	ListProductAttributes(c *gin.Context, storeId openapi_types.UUID)
+	// ListProducts Sản phẩm của cửa hàng; mọi bộ lọc đều tùy chọn
+	// (GET /stores/{storeId}/products)
+	ListProducts(c *gin.Context, storeId openapi_types.UUID, params ListProductsParams)
+	// CreateProduct Tạo sản phẩm (UC-09, BR-07)
+	// (POST /stores/{storeId}/products)
+	CreateProduct(c *gin.Context, storeId openapi_types.UUID)
+	// DeleteProduct Xóa sản phẩm chưa có giao dịch (BR-06)
+	// (DELETE /stores/{storeId}/products/{productId})
+	DeleteProduct(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
+	// GetProduct Một sản phẩm
+	// (GET /stores/{storeId}/products/{productId})
+	GetProduct(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
+	// UpdateProduct Sửa sản phẩm, gửi lại cả form (UC-09); đổi kiểu theo dõi tồn bị từ chối (BR-07)
+	// (PUT /stores/{storeId}/products/{productId})
+	UpdateProduct(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
+	// DiscontinueProduct Ngừng bán; sản phẩm ẩn khỏi POS, vẫn có trong lịch sử
+	// (POST /stores/{storeId}/products/{productId}/discontinue)
+	DiscontinueProduct(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
+	// ReactivateProduct Bán lại sản phẩm đã ngừng bán
+	// (POST /stores/{storeId}/products/{productId}/reactivate)
+	ReactivateProduct(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
+	// ListPurchaseReceipts Lịch sử nhập hàng, mới nhất trước; Nhân viên chỉ thấy phiếu mình tạo (Q25)
+	// (GET /stores/{storeId}/purchase-receipts)
+	ListPurchaseReceipts(c *gin.Context, storeId openapi_types.UUID, params ListPurchaseReceiptsParams)
+	// CreatePurchaseReceipt Nhập hàng (UC-12); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
+	// (POST /stores/{storeId}/purchase-receipts)
+	CreatePurchaseReceipt(c *gin.Context, storeId openapi_types.UUID)
+	// GetPurchaseReceipt Một phiếu nhập với các dòng
+	// (GET /stores/{storeId}/purchase-receipts/{receiptId})
+	GetPurchaseReceipt(c *gin.Context, storeId openapi_types.UUID, receiptId openapi_types.UUID)
 	// ResumeStore Mở lại cửa hàng đang tạm ngưng (UC-08)
 	// (POST /stores/{storeId}/resume)
 	ResumeStore(c *gin.Context, storeId openapi_types.UUID)
+	// ListStock Tồn kho các sản phẩm theo số lượng (UC-15); avgCost chỉ có với quyền cost.view
+	// (GET /stores/{storeId}/stock)
+	ListStock(c *gin.Context, storeId openapi_types.UUID, params ListStockParams)
+	// ListStockCounts Lịch sử kiểm kê, mới nhất trước
+	// (GET /stores/{storeId}/stock-counts)
+	ListStockCounts(c *gin.Context, storeId openapi_types.UUID, params ListStockCountsParams)
+	// CreateStockCount Kiểm kê (UC-14); tồn đã đổi từ lúc mở phiếu → 409 STOCK_CHANGED; gửi lại cùng id trả phiếu đã có (200)
+	// (POST /stores/{storeId}/stock-counts)
+	CreateStockCount(c *gin.Context, storeId openapi_types.UUID)
+	// GetStockCount Một phiếu kiểm kê với các dòng
+	// (GET /stores/{storeId}/stock-counts/{countId})
+	GetStockCount(c *gin.Context, storeId openapi_types.UUID, countId openapi_types.UUID)
+	// GetStockSummary Số sản phẩm Sắp hết cho trang chủ cửa hàng (UC-15)
+	// (GET /stores/{storeId}/stock/summary)
+	GetStockSummary(c *gin.Context, storeId openapi_types.UUID)
+	// ListSuppliers Nhà cung cấp của cả hộ (Q10)
+	// (GET /stores/{storeId}/suppliers)
+	ListSuppliers(c *gin.Context, storeId openapi_types.UUID, params ListSuppliersParams)
+	// CreateSupplier Thêm nhà cung cấp cho cả hộ
+	// (POST /stores/{storeId}/suppliers)
+	CreateSupplier(c *gin.Context, storeId openapi_types.UUID)
 	// SuspendStore Tạm ngưng cửa hàng: chỉ còn xem được (UC-08)
 	// (POST /stores/{storeId}/suspend)
 	SuspendStore(c *gin.Context, storeId openapi_types.UUID)
@@ -1494,6 +2084,149 @@ func (siw *ServerInterfaceWrapper) UpdateStore(c *gin.Context) {
 	siw.Handler.UpdateStore(c, storeId)
 }
 
+// ListCategories operation middleware
+func (siw *ServerInterfaceWrapper) ListCategories(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListCategories(c, storeId)
+}
+
+// CreateCategory operation middleware
+func (siw *ServerInterfaceWrapper) CreateCategory(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateCategory(c, storeId)
+}
+
+// ReorderCategories operation middleware
+func (siw *ServerInterfaceWrapper) ReorderCategories(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ReorderCategories(c, storeId)
+}
+
+// DeleteCategory operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCategory(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "categoryId" -------------
+	var categoryId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "categoryId", c.Param("categoryId"), &categoryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter categoryId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteCategory(c, storeId, categoryId)
+}
+
+// RenameCategory operation middleware
+func (siw *ServerInterfaceWrapper) RenameCategory(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "categoryId" -------------
+	var categoryId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "categoryId", c.Param("categoryId"), &categoryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter categoryId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.RenameCategory(c, storeId, categoryId)
+}
+
 // CloseStore operation middleware
 func (siw *ServerInterfaceWrapper) CloseStore(c *gin.Context) {
 
@@ -1519,6 +2252,430 @@ func (siw *ServerInterfaceWrapper) CloseStore(c *gin.Context) {
 	siw.Handler.CloseStore(c, storeId)
 }
 
+// ListPaymentAccounts operation middleware
+func (siw *ServerInterfaceWrapper) ListPaymentAccounts(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListPaymentAccounts(c, storeId)
+}
+
+// ListProductAttributes operation middleware
+func (siw *ServerInterfaceWrapper) ListProductAttributes(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListProductAttributes(c, storeId)
+}
+
+// ListProducts operation middleware
+func (siw *ServerInterfaceWrapper) ListProducts(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProductsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", c.Request.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "categoryId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "categoryId", c.Request.URL.Query(), &params.CategoryId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter categoryId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "uncategorised" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "uncategorised", c.Request.URL.Query(), &params.Uncategorised, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter uncategorised: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "sellable" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sellable", c.Request.URL.Query(), &params.Sellable, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter sellable: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "stockTracking" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "stockTracking", c.Request.URL.Query(), &params.StockTracking, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter stockTracking: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", c.Request.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter q: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListProducts(c, storeId, params)
+}
+
+// CreateProduct operation middleware
+func (siw *ServerInterfaceWrapper) CreateProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateProduct(c, storeId)
+}
+
+// DeleteProduct operation middleware
+func (siw *ServerInterfaceWrapper) DeleteProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "productId" -------------
+	var productId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteProduct(c, storeId, productId)
+}
+
+// GetProduct operation middleware
+func (siw *ServerInterfaceWrapper) GetProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "productId" -------------
+	var productId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetProduct(c, storeId, productId)
+}
+
+// UpdateProduct operation middleware
+func (siw *ServerInterfaceWrapper) UpdateProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "productId" -------------
+	var productId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateProduct(c, storeId, productId)
+}
+
+// DiscontinueProduct operation middleware
+func (siw *ServerInterfaceWrapper) DiscontinueProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "productId" -------------
+	var productId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DiscontinueProduct(c, storeId, productId)
+}
+
+// ReactivateProduct operation middleware
+func (siw *ServerInterfaceWrapper) ReactivateProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "productId" -------------
+	var productId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ReactivateProduct(c, storeId, productId)
+}
+
+// ListPurchaseReceipts operation middleware
+func (siw *ServerInterfaceWrapper) ListPurchaseReceipts(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPurchaseReceiptsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListPurchaseReceipts(c, storeId, params)
+}
+
+// CreatePurchaseReceipt operation middleware
+func (siw *ServerInterfaceWrapper) CreatePurchaseReceipt(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreatePurchaseReceipt(c, storeId)
+}
+
+// GetPurchaseReceipt operation middleware
+func (siw *ServerInterfaceWrapper) GetPurchaseReceipt(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "receiptId" -------------
+	var receiptId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "receiptId", c.Param("receiptId"), &receiptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter receiptId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetPurchaseReceipt(c, storeId, receiptId)
+}
+
 // ResumeStore operation middleware
 func (siw *ServerInterfaceWrapper) ResumeStore(c *gin.Context) {
 
@@ -1542,6 +2699,231 @@ func (siw *ServerInterfaceWrapper) ResumeStore(c *gin.Context) {
 	}
 
 	siw.Handler.ResumeStore(c, storeId)
+}
+
+// ListStock operation middleware
+func (siw *ServerInterfaceWrapper) ListStock(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListStockParams
+
+	// ------------- Optional query parameter "filter" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "filter", c.Request.URL.Query(), &params.Filter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter filter: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListStock(c, storeId, params)
+}
+
+// ListStockCounts operation middleware
+func (siw *ServerInterfaceWrapper) ListStockCounts(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListStockCountsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListStockCounts(c, storeId, params)
+}
+
+// CreateStockCount operation middleware
+func (siw *ServerInterfaceWrapper) CreateStockCount(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateStockCount(c, storeId)
+}
+
+// GetStockCount operation middleware
+func (siw *ServerInterfaceWrapper) GetStockCount(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "countId" -------------
+	var countId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "countId", c.Param("countId"), &countId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter countId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetStockCount(c, storeId, countId)
+}
+
+// GetStockSummary operation middleware
+func (siw *ServerInterfaceWrapper) GetStockSummary(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetStockSummary(c, storeId)
+}
+
+// ListSuppliers operation middleware
+func (siw *ServerInterfaceWrapper) ListSuppliers(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSuppliersParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", c.Request.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter q: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListSuppliers(c, storeId, params)
+}
+
+// CreateSupplier operation middleware
+func (siw *ServerInterfaceWrapper) CreateSupplier(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateSupplier(c, storeId)
 }
 
 // SuspendStore operation middleware
@@ -1630,7 +3012,31 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/stores/:storeId/suspend", wrapper.SuspendStore)
 	router.POST(options.BaseURL+"/stores/:storeId/resume", wrapper.ResumeStore)
 	router.POST(options.BaseURL+"/stores/:storeId/close", wrapper.CloseStore)
+	router.GET(options.BaseURL+"/stores/:storeId/categories", wrapper.ListCategories)
+	router.POST(options.BaseURL+"/stores/:storeId/categories", wrapper.CreateCategory)
+	router.PUT(options.BaseURL+"/stores/:storeId/categories/order", wrapper.ReorderCategories)
+	router.DELETE(options.BaseURL+"/stores/:storeId/categories/:categoryId", wrapper.DeleteCategory)
+	router.PATCH(options.BaseURL+"/stores/:storeId/categories/:categoryId", wrapper.RenameCategory)
+	router.GET(options.BaseURL+"/stores/:storeId/product-attributes", wrapper.ListProductAttributes)
+	router.GET(options.BaseURL+"/stores/:storeId/products", wrapper.ListProducts)
+	router.POST(options.BaseURL+"/stores/:storeId/products", wrapper.CreateProduct)
+	router.DELETE(options.BaseURL+"/stores/:storeId/products/:productId", wrapper.DeleteProduct)
+	router.GET(options.BaseURL+"/stores/:storeId/products/:productId", wrapper.GetProduct)
+	router.PUT(options.BaseURL+"/stores/:storeId/products/:productId", wrapper.UpdateProduct)
+	router.POST(options.BaseURL+"/stores/:storeId/products/:productId/discontinue", wrapper.DiscontinueProduct)
+	router.POST(options.BaseURL+"/stores/:storeId/products/:productId/reactivate", wrapper.ReactivateProduct)
 	router.GET(options.BaseURL+"/me", wrapper.GetMe)
+	router.GET(options.BaseURL+"/stores/:storeId/suppliers", wrapper.ListSuppliers)
+	router.POST(options.BaseURL+"/stores/:storeId/suppliers", wrapper.CreateSupplier)
+	router.GET(options.BaseURL+"/stores/:storeId/payment-accounts", wrapper.ListPaymentAccounts)
+	router.GET(options.BaseURL+"/stores/:storeId/purchase-receipts", wrapper.ListPurchaseReceipts)
+	router.POST(options.BaseURL+"/stores/:storeId/purchase-receipts", wrapper.CreatePurchaseReceipt)
+	router.GET(options.BaseURL+"/stores/:storeId/purchase-receipts/:receiptId", wrapper.GetPurchaseReceipt)
+	router.GET(options.BaseURL+"/stores/:storeId/stock-counts", wrapper.ListStockCounts)
+	router.POST(options.BaseURL+"/stores/:storeId/stock-counts", wrapper.CreateStockCount)
+	router.GET(options.BaseURL+"/stores/:storeId/stock-counts/:countId", wrapper.GetStockCount)
+	router.GET(options.BaseURL+"/stores/:storeId/stock", wrapper.ListStock)
+	router.GET(options.BaseURL+"/stores/:storeId/stock/summary", wrapper.GetStockSummary)
 }
 
 type ErrorApplicationProblemPlusJSONResponse Problem
@@ -2923,6 +4329,200 @@ func (response UpdateStoredefaultApplicationProblemPlusJSONResponse) VisitUpdate
 	return err
 }
 
+type ListCategoriesRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+}
+
+type ListCategoriesResponseObject interface {
+	VisitListCategoriesResponse(w http.ResponseWriter) error
+}
+
+type ListCategories200JSONResponse []Category
+
+func (response ListCategories200JSONResponse) VisitListCategoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCategoriesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListCategoriesdefaultApplicationProblemPlusJSONResponse) VisitListCategoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCategoryRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Body    *CreateCategoryJSONRequestBody
+}
+
+type CreateCategoryResponseObject interface {
+	VisitCreateCategoryResponse(w http.ResponseWriter) error
+}
+
+type CreateCategory201JSONResponse Category
+
+func (response CreateCategory201JSONResponse) VisitCreateCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCategorydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateCategorydefaultApplicationProblemPlusJSONResponse) VisitCreateCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderCategoriesRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Body    *ReorderCategoriesJSONRequestBody
+}
+
+type ReorderCategoriesResponseObject interface {
+	VisitReorderCategoriesResponse(w http.ResponseWriter) error
+}
+
+type ReorderCategories200JSONResponse []Category
+
+func (response ReorderCategories200JSONResponse) VisitReorderCategoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderCategoriesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReorderCategoriesdefaultApplicationProblemPlusJSONResponse) VisitReorderCategoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCategoryRequestObject struct {
+	StoreId    openapi_types.UUID `json:"storeId"`
+	CategoryId openapi_types.UUID `json:"categoryId"`
+}
+
+type DeleteCategoryResponseObject interface {
+	VisitDeleteCategoryResponse(w http.ResponseWriter) error
+}
+
+type DeleteCategory204Response struct {
+}
+
+func (response DeleteCategory204Response) VisitDeleteCategoryResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteCategorydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteCategorydefaultApplicationProblemPlusJSONResponse) VisitDeleteCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameCategoryRequestObject struct {
+	StoreId    openapi_types.UUID `json:"storeId"`
+	CategoryId openapi_types.UUID `json:"categoryId"`
+	Body       *RenameCategoryJSONRequestBody
+}
+
+type RenameCategoryResponseObject interface {
+	VisitRenameCategoryResponse(w http.ResponseWriter) error
+}
+
+type RenameCategory200JSONResponse Category
+
+func (response RenameCategory200JSONResponse) VisitRenameCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameCategorydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RenameCategorydefaultApplicationProblemPlusJSONResponse) VisitRenameCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CloseStoreRequestObject struct {
 	StoreId openapi_types.UUID `json:"storeId"`
 	Body    *CloseStoreJSONRequestBody
@@ -2963,6 +4563,493 @@ func (response CloseStoredefaultApplicationProblemPlusJSONResponse) VisitCloseSt
 	return err
 }
 
+type ListPaymentAccountsRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+}
+
+type ListPaymentAccountsResponseObject interface {
+	VisitListPaymentAccountsResponse(w http.ResponseWriter) error
+}
+
+type ListPaymentAccounts200JSONResponse []PaymentAccount
+
+func (response ListPaymentAccounts200JSONResponse) VisitListPaymentAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPaymentAccountsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListPaymentAccountsdefaultApplicationProblemPlusJSONResponse) VisitListPaymentAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProductAttributesRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+}
+
+type ListProductAttributesResponseObject interface {
+	VisitListProductAttributesResponse(w http.ResponseWriter) error
+}
+
+type ListProductAttributes200JSONResponse []AttributeDefinition
+
+func (response ListProductAttributes200JSONResponse) VisitListProductAttributesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProductAttributesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListProductAttributesdefaultApplicationProblemPlusJSONResponse) VisitListProductAttributesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProductsRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Params  ListProductsParams
+}
+
+type ListProductsResponseObject interface {
+	VisitListProductsResponse(w http.ResponseWriter) error
+}
+
+type ListProducts200JSONResponse []Product
+
+func (response ListProducts200JSONResponse) VisitListProductsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProductsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListProductsdefaultApplicationProblemPlusJSONResponse) VisitListProductsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProductRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Body    *CreateProductJSONRequestBody
+}
+
+type CreateProductResponseObject interface {
+	VisitCreateProductResponse(w http.ResponseWriter) error
+}
+
+type CreateProduct201JSONResponse Product
+
+func (response CreateProduct201JSONResponse) VisitCreateProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProductdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateProductdefaultApplicationProblemPlusJSONResponse) VisitCreateProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProductRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	ProductId openapi_types.UUID `json:"productId"`
+}
+
+type DeleteProductResponseObject interface {
+	VisitDeleteProductResponse(w http.ResponseWriter) error
+}
+
+type DeleteProduct204Response struct {
+}
+
+func (response DeleteProduct204Response) VisitDeleteProductResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteProductdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteProductdefaultApplicationProblemPlusJSONResponse) VisitDeleteProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProductRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	ProductId openapi_types.UUID `json:"productId"`
+}
+
+type GetProductResponseObject interface {
+	VisitGetProductResponse(w http.ResponseWriter) error
+}
+
+type GetProduct200JSONResponse Product
+
+func (response GetProduct200JSONResponse) VisitGetProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProductdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetProductdefaultApplicationProblemPlusJSONResponse) VisitGetProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProductRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	ProductId openapi_types.UUID `json:"productId"`
+	Body      *UpdateProductJSONRequestBody
+}
+
+type UpdateProductResponseObject interface {
+	VisitUpdateProductResponse(w http.ResponseWriter) error
+}
+
+type UpdateProduct200JSONResponse Product
+
+func (response UpdateProduct200JSONResponse) VisitUpdateProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProductdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateProductdefaultApplicationProblemPlusJSONResponse) VisitUpdateProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscontinueProductRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	ProductId openapi_types.UUID `json:"productId"`
+}
+
+type DiscontinueProductResponseObject interface {
+	VisitDiscontinueProductResponse(w http.ResponseWriter) error
+}
+
+type DiscontinueProduct200JSONResponse Product
+
+func (response DiscontinueProduct200JSONResponse) VisitDiscontinueProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscontinueProductdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DiscontinueProductdefaultApplicationProblemPlusJSONResponse) VisitDiscontinueProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReactivateProductRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	ProductId openapi_types.UUID `json:"productId"`
+}
+
+type ReactivateProductResponseObject interface {
+	VisitReactivateProductResponse(w http.ResponseWriter) error
+}
+
+type ReactivateProduct200JSONResponse Product
+
+func (response ReactivateProduct200JSONResponse) VisitReactivateProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReactivateProductdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReactivateProductdefaultApplicationProblemPlusJSONResponse) VisitReactivateProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPurchaseReceiptsRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Params  ListPurchaseReceiptsParams
+}
+
+type ListPurchaseReceiptsResponseObject interface {
+	VisitListPurchaseReceiptsResponse(w http.ResponseWriter) error
+}
+
+type ListPurchaseReceipts200JSONResponse PurchaseReceiptPage
+
+func (response ListPurchaseReceipts200JSONResponse) VisitListPurchaseReceiptsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPurchaseReceiptsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListPurchaseReceiptsdefaultApplicationProblemPlusJSONResponse) VisitListPurchaseReceiptsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePurchaseReceiptRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Body    *CreatePurchaseReceiptJSONRequestBody
+}
+
+type CreatePurchaseReceiptResponseObject interface {
+	VisitCreatePurchaseReceiptResponse(w http.ResponseWriter) error
+}
+
+type CreatePurchaseReceipt200JSONResponse PurchaseReceipt
+
+func (response CreatePurchaseReceipt200JSONResponse) VisitCreatePurchaseReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePurchaseReceipt201JSONResponse PurchaseReceipt
+
+func (response CreatePurchaseReceipt201JSONResponse) VisitCreatePurchaseReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePurchaseReceiptdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreatePurchaseReceiptdefaultApplicationProblemPlusJSONResponse) VisitCreatePurchaseReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPurchaseReceiptRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	ReceiptId openapi_types.UUID `json:"receiptId"`
+}
+
+type GetPurchaseReceiptResponseObject interface {
+	VisitGetPurchaseReceiptResponse(w http.ResponseWriter) error
+}
+
+type GetPurchaseReceipt200JSONResponse PurchaseReceipt
+
+func (response GetPurchaseReceipt200JSONResponse) VisitGetPurchaseReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPurchaseReceiptdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPurchaseReceiptdefaultApplicationProblemPlusJSONResponse) VisitGetPurchaseReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResumeStoreRequestObject struct {
 	StoreId openapi_types.UUID `json:"storeId"`
 }
@@ -2991,6 +5078,299 @@ type ResumeStoredefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ResumeStoredefaultApplicationProblemPlusJSONResponse) VisitResumeStoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStockRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Params  ListStockParams
+}
+
+type ListStockResponseObject interface {
+	VisitListStockResponse(w http.ResponseWriter) error
+}
+
+type ListStock200JSONResponse []StockItem
+
+func (response ListStock200JSONResponse) VisitListStockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStockdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListStockdefaultApplicationProblemPlusJSONResponse) VisitListStockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStockCountsRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Params  ListStockCountsParams
+}
+
+type ListStockCountsResponseObject interface {
+	VisitListStockCountsResponse(w http.ResponseWriter) error
+}
+
+type ListStockCounts200JSONResponse StockCountPage
+
+func (response ListStockCounts200JSONResponse) VisitListStockCountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStockCountsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListStockCountsdefaultApplicationProblemPlusJSONResponse) VisitListStockCountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateStockCountRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Body    *CreateStockCountJSONRequestBody
+}
+
+type CreateStockCountResponseObject interface {
+	VisitCreateStockCountResponse(w http.ResponseWriter) error
+}
+
+type CreateStockCount200JSONResponse StockCount
+
+func (response CreateStockCount200JSONResponse) VisitCreateStockCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateStockCount201JSONResponse StockCount
+
+func (response CreateStockCount201JSONResponse) VisitCreateStockCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateStockCountdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateStockCountdefaultApplicationProblemPlusJSONResponse) VisitCreateStockCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStockCountRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	CountId openapi_types.UUID `json:"countId"`
+}
+
+type GetStockCountResponseObject interface {
+	VisitGetStockCountResponse(w http.ResponseWriter) error
+}
+
+type GetStockCount200JSONResponse StockCount
+
+func (response GetStockCount200JSONResponse) VisitGetStockCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStockCountdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetStockCountdefaultApplicationProblemPlusJSONResponse) VisitGetStockCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStockSummaryRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+}
+
+type GetStockSummaryResponseObject interface {
+	VisitGetStockSummaryResponse(w http.ResponseWriter) error
+}
+
+type GetStockSummary200JSONResponse StockSummary
+
+func (response GetStockSummary200JSONResponse) VisitGetStockSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStockSummarydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetStockSummarydefaultApplicationProblemPlusJSONResponse) VisitGetStockSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSuppliersRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Params  ListSuppliersParams
+}
+
+type ListSuppliersResponseObject interface {
+	VisitListSuppliersResponse(w http.ResponseWriter) error
+}
+
+type ListSuppliers200JSONResponse []Supplier
+
+func (response ListSuppliers200JSONResponse) VisitListSuppliersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSuppliersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListSuppliersdefaultApplicationProblemPlusJSONResponse) VisitListSuppliersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSupplierRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Body    *CreateSupplierJSONRequestBody
+}
+
+type CreateSupplierResponseObject interface {
+	VisitCreateSupplierResponse(w http.ResponseWriter) error
+}
+
+type CreateSupplier201JSONResponse Supplier
+
+func (response CreateSupplier201JSONResponse) VisitCreateSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSupplierdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateSupplierdefaultApplicationProblemPlusJSONResponse) VisitCreateSupplierResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -3139,12 +5519,84 @@ type StrictServerInterface interface {
 	// UpdateStore Sửa thông tin cửa hàng (UC-08)
 	// (PATCH /stores/{storeId})
 	UpdateStore(ctx context.Context, request UpdateStoreRequestObject) (UpdateStoreResponseObject, error)
+	// ListCategories Nhóm sản phẩm của cửa hàng, theo thứ tự
+	// (GET /stores/{storeId}/categories)
+	ListCategories(ctx context.Context, request ListCategoriesRequestObject) (ListCategoriesResponseObject, error)
+	// CreateCategory Tạo nhóm sản phẩm, xếp cuối danh sách (UC-09)
+	// (POST /stores/{storeId}/categories)
+	CreateCategory(ctx context.Context, request CreateCategoryRequestObject) (CreateCategoryResponseObject, error)
+	// ReorderCategories Sắp xếp lại nhóm; danh sách phải có đủ mọi nhóm, mỗi nhóm một lần
+	// (PUT /stores/{storeId}/categories/order)
+	ReorderCategories(ctx context.Context, request ReorderCategoriesRequestObject) (ReorderCategoriesResponseObject, error)
+	// DeleteCategory Xóa nhóm; sản phẩm của nhóm về "Chưa phân nhóm"
+	// (DELETE /stores/{storeId}/categories/{categoryId})
+	DeleteCategory(ctx context.Context, request DeleteCategoryRequestObject) (DeleteCategoryResponseObject, error)
+	// RenameCategory Đổi tên nhóm (tên duy nhất trong cửa hàng)
+	// (PATCH /stores/{storeId}/categories/{categoryId})
+	RenameCategory(ctx context.Context, request RenameCategoryRequestObject) (RenameCategoryResponseObject, error)
 	// CloseStore Đóng cửa hàng vĩnh viễn, phải gõ lại tên (UC-08, BR-05)
 	// (POST /stores/{storeId}/close)
 	CloseStore(ctx context.Context, request CloseStoreRequestObject) (CloseStoreResponseObject, error)
+	// ListPaymentAccounts Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23)
+	// (GET /stores/{storeId}/payment-accounts)
+	ListPaymentAccounts(ctx context.Context, request ListPaymentAccountsRequestObject) (ListPaymentAccountsResponseObject, error)
+	// ListProductAttributes Trường động của sản phẩm theo loại hình cửa hàng (UC-09)
+	// (GET /stores/{storeId}/product-attributes)
+	ListProductAttributes(ctx context.Context, request ListProductAttributesRequestObject) (ListProductAttributesResponseObject, error)
+	// ListProducts Sản phẩm của cửa hàng; mọi bộ lọc đều tùy chọn
+	// (GET /stores/{storeId}/products)
+	ListProducts(ctx context.Context, request ListProductsRequestObject) (ListProductsResponseObject, error)
+	// CreateProduct Tạo sản phẩm (UC-09, BR-07)
+	// (POST /stores/{storeId}/products)
+	CreateProduct(ctx context.Context, request CreateProductRequestObject) (CreateProductResponseObject, error)
+	// DeleteProduct Xóa sản phẩm chưa có giao dịch (BR-06)
+	// (DELETE /stores/{storeId}/products/{productId})
+	DeleteProduct(ctx context.Context, request DeleteProductRequestObject) (DeleteProductResponseObject, error)
+	// GetProduct Một sản phẩm
+	// (GET /stores/{storeId}/products/{productId})
+	GetProduct(ctx context.Context, request GetProductRequestObject) (GetProductResponseObject, error)
+	// UpdateProduct Sửa sản phẩm, gửi lại cả form (UC-09); đổi kiểu theo dõi tồn bị từ chối (BR-07)
+	// (PUT /stores/{storeId}/products/{productId})
+	UpdateProduct(ctx context.Context, request UpdateProductRequestObject) (UpdateProductResponseObject, error)
+	// DiscontinueProduct Ngừng bán; sản phẩm ẩn khỏi POS, vẫn có trong lịch sử
+	// (POST /stores/{storeId}/products/{productId}/discontinue)
+	DiscontinueProduct(ctx context.Context, request DiscontinueProductRequestObject) (DiscontinueProductResponseObject, error)
+	// ReactivateProduct Bán lại sản phẩm đã ngừng bán
+	// (POST /stores/{storeId}/products/{productId}/reactivate)
+	ReactivateProduct(ctx context.Context, request ReactivateProductRequestObject) (ReactivateProductResponseObject, error)
+	// ListPurchaseReceipts Lịch sử nhập hàng, mới nhất trước; Nhân viên chỉ thấy phiếu mình tạo (Q25)
+	// (GET /stores/{storeId}/purchase-receipts)
+	ListPurchaseReceipts(ctx context.Context, request ListPurchaseReceiptsRequestObject) (ListPurchaseReceiptsResponseObject, error)
+	// CreatePurchaseReceipt Nhập hàng (UC-12); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
+	// (POST /stores/{storeId}/purchase-receipts)
+	CreatePurchaseReceipt(ctx context.Context, request CreatePurchaseReceiptRequestObject) (CreatePurchaseReceiptResponseObject, error)
+	// GetPurchaseReceipt Một phiếu nhập với các dòng
+	// (GET /stores/{storeId}/purchase-receipts/{receiptId})
+	GetPurchaseReceipt(ctx context.Context, request GetPurchaseReceiptRequestObject) (GetPurchaseReceiptResponseObject, error)
 	// ResumeStore Mở lại cửa hàng đang tạm ngưng (UC-08)
 	// (POST /stores/{storeId}/resume)
 	ResumeStore(ctx context.Context, request ResumeStoreRequestObject) (ResumeStoreResponseObject, error)
+	// ListStock Tồn kho các sản phẩm theo số lượng (UC-15); avgCost chỉ có với quyền cost.view
+	// (GET /stores/{storeId}/stock)
+	ListStock(ctx context.Context, request ListStockRequestObject) (ListStockResponseObject, error)
+	// ListStockCounts Lịch sử kiểm kê, mới nhất trước
+	// (GET /stores/{storeId}/stock-counts)
+	ListStockCounts(ctx context.Context, request ListStockCountsRequestObject) (ListStockCountsResponseObject, error)
+	// CreateStockCount Kiểm kê (UC-14); tồn đã đổi từ lúc mở phiếu → 409 STOCK_CHANGED; gửi lại cùng id trả phiếu đã có (200)
+	// (POST /stores/{storeId}/stock-counts)
+	CreateStockCount(ctx context.Context, request CreateStockCountRequestObject) (CreateStockCountResponseObject, error)
+	// GetStockCount Một phiếu kiểm kê với các dòng
+	// (GET /stores/{storeId}/stock-counts/{countId})
+	GetStockCount(ctx context.Context, request GetStockCountRequestObject) (GetStockCountResponseObject, error)
+	// GetStockSummary Số sản phẩm Sắp hết cho trang chủ cửa hàng (UC-15)
+	// (GET /stores/{storeId}/stock/summary)
+	GetStockSummary(ctx context.Context, request GetStockSummaryRequestObject) (GetStockSummaryResponseObject, error)
+	// ListSuppliers Nhà cung cấp của cả hộ (Q10)
+	// (GET /stores/{storeId}/suppliers)
+	ListSuppliers(ctx context.Context, request ListSuppliersRequestObject) (ListSuppliersResponseObject, error)
+	// CreateSupplier Thêm nhà cung cấp cho cả hộ
+	// (POST /stores/{storeId}/suppliers)
+	CreateSupplier(ctx context.Context, request CreateSupplierRequestObject) (CreateSupplierResponseObject, error)
 	// SuspendStore Tạm ngưng cửa hàng: chỉ còn xem được (UC-08)
 	// (POST /stores/{storeId}/suspend)
 	SuspendStore(ctx context.Context, request SuspendStoreRequestObject) (SuspendStoreResponseObject, error)
@@ -4324,6 +6776,192 @@ func (sh *strictHandler) UpdateStore(ctx *gin.Context, storeId openapi_types.UUI
 	}
 }
 
+// ListCategories operation middleware
+func (sh *strictHandler) ListCategories(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request ListCategoriesRequestObject
+
+	request.StoreId = storeId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListCategories(ctx, request.(ListCategoriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCategories")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListCategoriesResponseObject); ok {
+		if err := validResponse.VisitListCategoriesResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateCategory operation middleware
+func (sh *strictHandler) CreateCategory(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request CreateCategoryRequestObject
+
+	request.StoreId = storeId
+
+	var body CreateCategoryJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreateCategory(ctx, request.(CreateCategoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateCategory")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateCategoryResponseObject); ok {
+		if err := validResponse.VisitCreateCategoryResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReorderCategories operation middleware
+func (sh *strictHandler) ReorderCategories(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request ReorderCategoriesRequestObject
+
+	request.StoreId = storeId
+
+	var body ReorderCategoriesJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ReorderCategories(ctx, request.(ReorderCategoriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReorderCategories")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ReorderCategoriesResponseObject); ok {
+		if err := validResponse.VisitReorderCategoriesResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteCategory operation middleware
+func (sh *strictHandler) DeleteCategory(ctx *gin.Context, storeId openapi_types.UUID, categoryId openapi_types.UUID) {
+	var request DeleteCategoryRequestObject
+
+	request.StoreId = storeId
+	request.CategoryId = categoryId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.DeleteCategory(ctx, request.(DeleteCategoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteCategory")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(DeleteCategoryResponseObject); ok {
+		if err := validResponse.VisitDeleteCategoryResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RenameCategory operation middleware
+func (sh *strictHandler) RenameCategory(ctx *gin.Context, storeId openapi_types.UUID, categoryId openapi_types.UUID) {
+	var request RenameCategoryRequestObject
+
+	request.StoreId = storeId
+	request.CategoryId = categoryId
+
+	var body RenameCategoryJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.RenameCategory(ctx, request.(RenameCategoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenameCategory")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(RenameCategoryResponseObject); ok {
+		if err := validResponse.VisitRenameCategoryResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CloseStore operation middleware
 func (sh *strictHandler) CloseStore(ctx *gin.Context, storeId openapi_types.UUID) {
 	var request CloseStoreRequestObject
@@ -4368,6 +7006,380 @@ func (sh *strictHandler) CloseStore(ctx *gin.Context, storeId openapi_types.UUID
 	}
 }
 
+// ListPaymentAccounts operation middleware
+func (sh *strictHandler) ListPaymentAccounts(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request ListPaymentAccountsRequestObject
+
+	request.StoreId = storeId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListPaymentAccounts(ctx, request.(ListPaymentAccountsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPaymentAccounts")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListPaymentAccountsResponseObject); ok {
+		if err := validResponse.VisitListPaymentAccountsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListProductAttributes operation middleware
+func (sh *strictHandler) ListProductAttributes(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request ListProductAttributesRequestObject
+
+	request.StoreId = storeId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListProductAttributes(ctx, request.(ListProductAttributesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListProductAttributes")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListProductAttributesResponseObject); ok {
+		if err := validResponse.VisitListProductAttributesResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListProducts operation middleware
+func (sh *strictHandler) ListProducts(ctx *gin.Context, storeId openapi_types.UUID, params ListProductsParams) {
+	var request ListProductsRequestObject
+
+	request.StoreId = storeId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListProducts(ctx, request.(ListProductsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListProducts")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListProductsResponseObject); ok {
+		if err := validResponse.VisitListProductsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateProduct operation middleware
+func (sh *strictHandler) CreateProduct(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request CreateProductRequestObject
+
+	request.StoreId = storeId
+
+	var body CreateProductJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreateProduct(ctx, request.(CreateProductRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateProduct")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateProductResponseObject); ok {
+		if err := validResponse.VisitCreateProductResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteProduct operation middleware
+func (sh *strictHandler) DeleteProduct(ctx *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID) {
+	var request DeleteProductRequestObject
+
+	request.StoreId = storeId
+	request.ProductId = productId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.DeleteProduct(ctx, request.(DeleteProductRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteProduct")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(DeleteProductResponseObject); ok {
+		if err := validResponse.VisitDeleteProductResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProduct operation middleware
+func (sh *strictHandler) GetProduct(ctx *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID) {
+	var request GetProductRequestObject
+
+	request.StoreId = storeId
+	request.ProductId = productId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetProduct(ctx, request.(GetProductRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProduct")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetProductResponseObject); ok {
+		if err := validResponse.VisitGetProductResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateProduct operation middleware
+func (sh *strictHandler) UpdateProduct(ctx *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID) {
+	var request UpdateProductRequestObject
+
+	request.StoreId = storeId
+	request.ProductId = productId
+
+	var body UpdateProductJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.UpdateProduct(ctx, request.(UpdateProductRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateProduct")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(UpdateProductResponseObject); ok {
+		if err := validResponse.VisitUpdateProductResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DiscontinueProduct operation middleware
+func (sh *strictHandler) DiscontinueProduct(ctx *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID) {
+	var request DiscontinueProductRequestObject
+
+	request.StoreId = storeId
+	request.ProductId = productId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.DiscontinueProduct(ctx, request.(DiscontinueProductRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DiscontinueProduct")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(DiscontinueProductResponseObject); ok {
+		if err := validResponse.VisitDiscontinueProductResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReactivateProduct operation middleware
+func (sh *strictHandler) ReactivateProduct(ctx *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID) {
+	var request ReactivateProductRequestObject
+
+	request.StoreId = storeId
+	request.ProductId = productId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ReactivateProduct(ctx, request.(ReactivateProductRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReactivateProduct")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ReactivateProductResponseObject); ok {
+		if err := validResponse.VisitReactivateProductResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPurchaseReceipts operation middleware
+func (sh *strictHandler) ListPurchaseReceipts(ctx *gin.Context, storeId openapi_types.UUID, params ListPurchaseReceiptsParams) {
+	var request ListPurchaseReceiptsRequestObject
+
+	request.StoreId = storeId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListPurchaseReceipts(ctx, request.(ListPurchaseReceiptsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPurchaseReceipts")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListPurchaseReceiptsResponseObject); ok {
+		if err := validResponse.VisitListPurchaseReceiptsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePurchaseReceipt operation middleware
+func (sh *strictHandler) CreatePurchaseReceipt(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request CreatePurchaseReceiptRequestObject
+
+	request.StoreId = storeId
+
+	var body CreatePurchaseReceiptJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreatePurchaseReceipt(ctx, request.(CreatePurchaseReceiptRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePurchaseReceipt")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreatePurchaseReceiptResponseObject); ok {
+		if err := validResponse.VisitCreatePurchaseReceiptResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPurchaseReceipt operation middleware
+func (sh *strictHandler) GetPurchaseReceipt(ctx *gin.Context, storeId openapi_types.UUID, receiptId openapi_types.UUID) {
+	var request GetPurchaseReceiptRequestObject
+
+	request.StoreId = storeId
+	request.ReceiptId = receiptId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetPurchaseReceipt(ctx, request.(GetPurchaseReceiptRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPurchaseReceipt")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetPurchaseReceiptResponseObject); ok {
+		if err := validResponse.VisitGetPurchaseReceiptResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ResumeStore operation middleware
 func (sh *strictHandler) ResumeStore(ctx *gin.Context, storeId openapi_types.UUID) {
 	var request ResumeStoreRequestObject
@@ -4387,6 +7399,228 @@ func (sh *strictHandler) ResumeStore(ctx *gin.Context, storeId openapi_types.UUI
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(ResumeStoreResponseObject); ok {
 		if err := validResponse.VisitResumeStoreResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListStock operation middleware
+func (sh *strictHandler) ListStock(ctx *gin.Context, storeId openapi_types.UUID, params ListStockParams) {
+	var request ListStockRequestObject
+
+	request.StoreId = storeId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListStock(ctx, request.(ListStockRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListStock")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListStockResponseObject); ok {
+		if err := validResponse.VisitListStockResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListStockCounts operation middleware
+func (sh *strictHandler) ListStockCounts(ctx *gin.Context, storeId openapi_types.UUID, params ListStockCountsParams) {
+	var request ListStockCountsRequestObject
+
+	request.StoreId = storeId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListStockCounts(ctx, request.(ListStockCountsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListStockCounts")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListStockCountsResponseObject); ok {
+		if err := validResponse.VisitListStockCountsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateStockCount operation middleware
+func (sh *strictHandler) CreateStockCount(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request CreateStockCountRequestObject
+
+	request.StoreId = storeId
+
+	var body CreateStockCountJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreateStockCount(ctx, request.(CreateStockCountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateStockCount")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateStockCountResponseObject); ok {
+		if err := validResponse.VisitCreateStockCountResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStockCount operation middleware
+func (sh *strictHandler) GetStockCount(ctx *gin.Context, storeId openapi_types.UUID, countId openapi_types.UUID) {
+	var request GetStockCountRequestObject
+
+	request.StoreId = storeId
+	request.CountId = countId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetStockCount(ctx, request.(GetStockCountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStockCount")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetStockCountResponseObject); ok {
+		if err := validResponse.VisitGetStockCountResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStockSummary operation middleware
+func (sh *strictHandler) GetStockSummary(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request GetStockSummaryRequestObject
+
+	request.StoreId = storeId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetStockSummary(ctx, request.(GetStockSummaryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStockSummary")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetStockSummaryResponseObject); ok {
+		if err := validResponse.VisitGetStockSummaryResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSuppliers operation middleware
+func (sh *strictHandler) ListSuppliers(ctx *gin.Context, storeId openapi_types.UUID, params ListSuppliersParams) {
+	var request ListSuppliersRequestObject
+
+	request.StoreId = storeId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListSuppliers(ctx, request.(ListSuppliersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSuppliers")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListSuppliersResponseObject); ok {
+		if err := validResponse.VisitListSuppliersResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSupplier operation middleware
+func (sh *strictHandler) CreateSupplier(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request CreateSupplierRequestObject
+
+	request.StoreId = storeId
+
+	var body CreateSupplierJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreateSupplier(ctx, request.(CreateSupplierRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSupplier")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateSupplierResponseObject); ok {
+		if err := validResponse.VisitCreateSupplierResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

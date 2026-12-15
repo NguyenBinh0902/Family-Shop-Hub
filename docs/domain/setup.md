@@ -54,7 +54,7 @@ Tạo cửa hàng nạp nhóm sản phẩm mẫu (`seed.categories`) qua port sa
 
 ## Cung cấp cho context khác
 
-Đã có từ M2: `StoreReader` (`Store`, `Visible`, `HouseholdOf`) cho identity. `StoreInfo` dưới đây **chưa làm**; M3 thêm khi inventory cần.
+Đã có từ M2: `StoreReader` (`Store`, `Visible`, `HouseholdOf`) cho identity. Từ M3: `setup/app.StoreInfo` (`Snapshot`, `PaymentAccounts`, `MarkCostingLocked`, `MarkHasTransactions`), dựng từ cùng transaction với repository của context gọi (ADR-0004). Context gọi khai port của riêng mình và có adapter dịch `StoreSnapshot` sang kiểu của nó (ví dụ catalog chỉ cần `StoreRules` và cửa hàng có ghi được không).
 
 ```go
 // Port mà các context khác khai báo trong app của mình, adapter gọi sang setup.

@@ -1,0 +1,10 @@
+openapi: 3.1.0
+paths:
+  /stores/{storeId}/items:
+    get:
+      operationId: listItems
+    post:
+      operationId: createItem
+      summary: Tạo
+components:
+  schemas: {}

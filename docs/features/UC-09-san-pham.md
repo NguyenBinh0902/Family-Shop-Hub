@@ -7,13 +7,15 @@
 1. Nhập: tên, nhóm, đơn vị tính, giá bán, bán trực tiếp hay là nguyên liệu, kiểu theo dõi tồn, mã SKU (tùy chọn), ngưỡng tồn thấp (nếu theo số lượng), số tháng bảo hành (nếu serial và có `serial.warranty`).
 2. Form hiển thị thêm các trường động của loại hình (`GET .../product-attributes`).
 3. Kiểu theo dõi tồn chỉ gồm lựa chọn mà cửa hàng có capability: `NONE` luôn có; `QUANTITY` cần `inv.quantity`; `SERIAL` cần `inv.serial`.
-4. Lưu. Sửa sau được, trừ kiểu theo dõi tồn.
+4. Lưu. Sửa sau được, trừ kiểu theo dõi tồn; đơn vị tính khóa khi sản phẩm đã có giao dịch.
 5. **Ngừng bán:** sản phẩm chuyển `DISCONTINUED`, ẩn khỏi POS, vẫn hiện trong lịch sử và báo cáo. Bán lại được bằng thao tác "Bán lại".
 6. **Xóa:** chỉ khi sản phẩm chưa có giao dịch nào.
-7. Tạo nhanh nhóm sản phẩm ngay trong form.
+7. Tạo nhanh nhóm sản phẩm ngay trong form. Nhóm sửa tên, xóa, đổi thứ tự được; tên nhóm duy nhất trong cửa hàng (không phân biệt hoa thường); xóa nhóm thì sản phẩm của nhóm về "Chưa phân nhóm".
 
 ## Ngoại lệ
-- Tên trùng với sản phẩm đang bán trong cửa hàng → lỗi trường `name`.
+- Tên trùng với sản phẩm đang bán trong cửa hàng (không phân biệt hoa thường, có phân biệt dấu) → lỗi trường `name`; "Bán lại" khi đã có sản phẩm đang bán cùng tên cũng vậy. SKU trùng với sản phẩm bất kỳ của cửa hàng (kể cả ngừng bán) → lỗi trường `sku`.
+- Đổi đơn vị tính của sản phẩm đã có giao dịch → lỗi trường `unit`.
+- Thuộc tính động không có trong định nghĩa của loại hình → lỗi theo trường; trường đã `deprecated` không còn bắt buộc.
 - Trường động bắt buộc thiếu hoặc sai kiểu → lỗi theo trường.
 - Đổi `stock_tracking` → lỗi `BR-07`.
 - Xóa sản phẩm đã có giao dịch → lỗi `BR-06`, gợi ý ngừng bán.
@@ -26,4 +28,4 @@
 - Tìm sản phẩm theo tên không phân biệt dấu và hoa thường ("tra sua" khớp "Trà sữa").
 
 ## API gợi ý
-`GET/POST /api/v1/stores/{storeId}/products` · `GET/PATCH/DELETE .../products/{id}` · `POST .../products/{id}/discontinue` · `.../reactivate` · `GET/POST .../categories` · `GET .../product-attributes`
+`GET/POST /api/v1/stores/{storeId}/products` · `GET/PUT/DELETE .../products/{id}` (sửa bằng `PUT` gửi lại cả form, như chủ thể kinh doanh ở M2) · `POST .../products/{id}/discontinue` · `.../reactivate` · `GET/POST .../categories` · `PATCH/DELETE .../categories/{id}` · `PUT .../categories/order` · `GET .../product-attributes`

@@ -9,7 +9,7 @@ import (
 )
 
 var storeStatus = map[domain.StoreStatus]httpapi.StoreStatus{
-	domain.StoreStatusActive: httpapi.ACTIVE, domain.StoreStatusSuspended: httpapi.SUSPENDED, domain.StoreStatusClosed: httpapi.CLOSED,
+	domain.StoreStatusActive: httpapi.StoreStatusACTIVE, domain.StoreStatusSuspended: httpapi.StoreStatusSUSPENDED, domain.StoreStatusClosed: httpapi.StoreStatusCLOSED,
 }
 
 func toStore(v app.StoreView) httpapi.Store {

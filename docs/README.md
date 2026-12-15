@@ -26,6 +26,7 @@ Toàn bộ tài liệu viết bằng tiếng Việt; tên trong code theo `gloss
 | `features/` | 30 use case UC-01 đến UC-30 |
 | `adr/` | Quyết định kiến trúc |
 | `conventions/` | Quy ước backend Go và frontend |
+| `flows/` | Sơ đồ luồng tương tác trace từ code (`make flows`), mỗi luồng một `<slug>.flow.json`, kiểm tra bằng `make flows-check` |
 
 ## Khi tài liệu sai hoặc thiếu
 

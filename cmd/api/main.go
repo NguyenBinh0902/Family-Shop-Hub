@@ -20,7 +20,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	cashpg "familyshop-hub/internal/cashbook/adapter/postgres"
+	cashapp "familyshop-hub/internal/cashbook/app"
+	cataloghttp "familyshop-hub/internal/catalog/adapter/http"
 	catalogpg "familyshop-hub/internal/catalog/adapter/postgres"
+	catalogsetup "familyshop-hub/internal/catalog/adapter/setup"
 	catalogapp "familyshop-hub/internal/catalog/app"
 	"familyshop-hub/internal/identity/adapter/argon2"
 	identityhttp "familyshop-hub/internal/identity/adapter/http"
@@ -29,6 +33,12 @@ import (
 	identitystores "familyshop-hub/internal/identity/adapter/stores"
 	"familyshop-hub/internal/identity/app"
 	"familyshop-hub/internal/identity/domain"
+	inventorycash "familyshop-hub/internal/inventory/adapter/cashbook"
+	inventorycatalog "familyshop-hub/internal/inventory/adapter/catalog"
+	inventoryhttp "familyshop-hub/internal/inventory/adapter/http"
+	inventorypg "familyshop-hub/internal/inventory/adapter/postgres"
+	inventorysetup "familyshop-hub/internal/inventory/adapter/setup"
+	inventoryapp "familyshop-hub/internal/inventory/app"
 	"familyshop-hub/internal/kernel"
 	"familyshop-hub/internal/platform/audit"
 	"familyshop-hub/internal/platform/auth"
@@ -135,7 +145,7 @@ type deps struct {
 	cookies auth.Cookies
 	sender  app.OTPSender // nil disables password reset
 	types   setupapp.StoreTypes
-	catalog func(pgx.Tx) setupapp.CatalogSeeder
+	seeder  func(pgx.Tx) setupapp.CatalogSeeder // nil means the real catalog
 }
 
 // api is the assembled application.
@@ -148,7 +158,7 @@ type api struct {
 }
 
 func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps) (*api, error) {
-	b := builders{clock: d.clock, catalog: d.catalog}
+	b := builders{clock: d.clock, types: d.types, seeder: d.seeder}
 	identity, err := app.NewService(ctx, app.Deps{
 		Tx:     db.NewTxRunner(pool, b.identity),
 		Hasher: d.hasher,
@@ -165,11 +175,21 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 		Clock: d.clock,
 		Types: d.types,
 	})
+	catalog := catalogapp.NewService(catalogapp.Deps{
+		Tx:    db.NewTxRunner(pool, b.catalog),
+		Clock: d.clock,
+	})
+	inventory := inventoryapp.NewService(inventoryapp.Deps{
+		Tx:    db.NewTxRunner(pool, b.inventory),
+		Clock: d.clock,
+	})
 	return &api{
 		handlers: server{
-			healthHandler:   health.NewPostgresHandler(pool, logger),
-			identityHandler: identityhttp.NewHandler(identity, d.cookies),
-			setupHandler:    setuphttp.NewHandler(setup),
+			healthHandler:    health.NewPostgresHandler(pool, logger),
+			identityHandler:  identityhttp.NewHandler(identity, d.cookies),
+			setupHandler:     setuphttp.NewHandler(setup),
+			catalogHandler:   cataloghttp.NewHandler(catalog),
+			inventoryHandler: inventoryhttp.NewHandler(inventory),
 		},
 		identity: identity,
 		authn:    auth.Middleware(identity, d.cookies, publicRoutes, logger),
@@ -183,8 +203,9 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 // other context's app layer, built from the same tx, so everything commits
 // or rolls back together (ADR-0004).
 type builders struct {
-	clock   kernel.Clock
-	catalog func(pgx.Tx) setupapp.CatalogSeeder // tests replace it; nil means the real catalog
+	clock  kernel.Clock
+	types  setupapp.StoreTypes
+	seeder func(pgx.Tx) setupapp.CatalogSeeder // tests replace it; nil means the real catalog
 }
 
 func (b builders) identity(tx pgx.Tx) app.Repos {
@@ -195,8 +216,8 @@ func (b builders) identity(tx pgx.Tx) app.Repos {
 
 func (b builders) setup(tx pgx.Tx) setupapp.Repos {
 	var seeder setupapp.CatalogSeeder = setupcatalog.New(catalogapp.NewSeeder(catalogpg.NewCategories(tx), b.clock))
-	if b.catalog != nil {
-		seeder = b.catalog(tx)
+	if b.seeder != nil {
+		seeder = b.seeder(tx)
 	}
 	return setupapp.Repos{
 		Entities: setuppg.NewEntities(tx),
@@ -205,6 +226,28 @@ func (b builders) setup(tx pgx.Tx) setupapp.Repos {
 		// identity's own repositories, without stores: households need none.
 		Households: households.New(app.NewHouseholdGate(identitypg.NewRepos(tx, b.clock))),
 		Audit:      audit.NewWriter(tx, b.clock),
+	}
+}
+
+func (b builders) catalog(tx pgx.Tx) catalogapp.Repos {
+	return catalogapp.Repos{
+		Products:   catalogpg.NewProducts(tx),
+		Categories: catalogpg.NewCategories(tx),
+		Stores:     catalogsetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
+		Audit:      audit.NewWriter(tx, b.clock),
+	}
+}
+
+func (b builders) inventory(tx pgx.Tx) inventoryapp.Repos {
+	return inventoryapp.Repos{
+		Suppliers: inventorypg.NewSuppliers(tx),
+		Receipts:  inventorypg.NewReceipts(tx),
+		Counts:    inventorypg.NewStockCounts(tx),
+		Stock:     inventorypg.NewStock(tx),
+		Products:  inventorycatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx))),
+		Stores:    inventorysetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
+		Cash:      inventorycash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
+		Audit:     audit.NewWriter(tx, b.clock),
 	}
 }
 
@@ -220,14 +263,18 @@ type server struct {
 	*healthHandler
 	*identityHandler
 	*setupHandler
+	*catalogHandler
+	*inventoryHandler
 }
 
 // An embedded field is named after its type, and every context calls its
 // handler Handler, so two of them would collide. Aliases give distinct names.
 type (
-	healthHandler   = health.Handler
-	identityHandler = identityhttp.Handler
-	setupHandler    = setuphttp.Handler
+	healthHandler    = health.Handler
+	identityHandler  = identityhttp.Handler
+	setupHandler     = setuphttp.Handler
+	catalogHandler   = cataloghttp.Handler
+	inventoryHandler = inventoryhttp.Handler
 )
 
 // Compile-time check: the build fails here if an operation in openapi.yaml
