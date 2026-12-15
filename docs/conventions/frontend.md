@@ -26,6 +26,9 @@ web/src/
 - Toàn bộ chữ tiếng Việt, từ ngữ đời thường ("Bán hàng", "Nhập hàng", "Khách nợ"), không dùng thuật ngữ kế toán.
 - Tiền hiển thị bằng `Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })`; ngày theo `dd/MM/yyyy`, múi giờ `Asia/Ho_Chi_Minh`.
 - Hóa đơn in qua CSS `@media print` với hai khổ 58 mm và 80 mm.
+- Trong một cửa hàng, điều hướng bằng thanh tab dưới (`app/StoreTabs.tsx`, chốt ở M3): Trang chủ · Sản phẩm · Kho; tab ẩn theo capability và quyền. Màn con (phiếu nhập, kiểm kê) làm sáng tab cha. Thêm tab mới là thay đổi điều hướng, hỏi trước (mục 6).
+- Phiếu do client đặt mã (nhập hàng, kiểm kê, sau này đơn bán) sinh UUID v7 bằng `lib/id.ts` một lần khi mở form; gửi lại sau lỗi dùng đúng mã đó.
+- Nháp chưa gửi chỉ lưu trên máy (`localStorage`, khóa theo cửa hàng), xóa khi server đã ghi.
 
 ## 4. Dữ liệu
 

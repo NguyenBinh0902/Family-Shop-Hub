@@ -62,6 +62,7 @@ Ghi chú riêng:
 - **M2 (nhận từ M1):** hiện thực `StoreDirectory` bằng setup và thêm FK `store_id` cho `memberships`, `invitations`; mở route `/stores/{storeId}` trong middleware tenant; mở mời Quản lý/Nhân viên trên giao diện; chạy lại các tiêu chí UC-03 "thấy A trong danh sách cửa hàng" và UC-04 "request kế tiếp tới cửa hàng A trả 403" với cửa hàng thật; sau đăng ký chuyển tới tạo cửa hàng đầu tiên (UC-06).
 - **M4 (nhận từ M1):** tiêu chí UC-04 "thành viên bị xóa vẫn hiện tên trên đơn cũ".
 - **M3 (nhận từ M2):** port `StoreInfo`/`StoreSnapshot` của setup cho các context khác, `MarkCostingLocked` và `MarkHasTransactions` (`domain/setup.md`). Bảng `categories` đã có từ M2 kèm nhóm mẫu; M3 thêm sửa, xóa, đổi thứ tự và quyết định tên nhóm có duy nhất không.
+- **M4 (nhận từ M3):** bán và hoàn hàng gọi `StockService.Consume`/`Restore` trong transaction của đơn (chữ ký ở `domain/inventory.md`, mục "Cung cấp cho Sales"); thêm tab Bán hàng vào thanh tab dưới (`frontend.md` §3); việc còn mở ở `docs/plans/M3.md` mục 9.
 - **M7 (nhận từ M2):** nạp bù nhóm tùy chọn mẫu cho cửa hàng có `fnb.options` tạo trước M7; xử lý đơn `OPEN` khi tạm ngưng hoặc đóng cửa hàng (UC-08).
 - **M2:** tạo đủ 5 file cấu hình loại hình MVP (xem `store-types.md`).
 - **M3:** `StockService` cho Sales thiết kế luôn ở đây (dù M4 mới dùng).

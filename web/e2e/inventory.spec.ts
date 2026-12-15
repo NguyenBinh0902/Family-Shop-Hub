@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+import { uuidv7 } from '../src/lib/id.js'
+
 import {
   createStore,
   expectNoHorizontalScroll,
@@ -74,9 +76,30 @@ test('M3: product → receipt → stock and cost → count → low stock', async
   await fill(page, { 'Lý do': 'Kiểm kê cuối ngày' })
   await expectNoHorizontalScroll(page)
   await shot(page, 'm3-5-count')
+
+  // Q6: 500 ml more arrive while counting. The first confirm is refused
+  // with 409 STOCK_CHANGED; the line shows the new stock and goes through
+  // on the second confirm, adjusted from 1.500.
+  const storeId = new URL(page.url()).pathname.split('/')[2]
+  const stock = (await (await page.request.get(`/api/v1/stores/${storeId}/stock`)).json()) as {
+    productId: string
+  }[]
+  const receipt = await page.request.post(`/api/v1/stores/${storeId}/purchase-receipts`, {
+    data: {
+      id: uuidv7(),
+      paymentMethod: 'CASH',
+      lines: [{ productId: stock[0].productId, quantity: '500', lineTotal: 18000 }],
+    },
+  })
+  expect(receipt.status()).toBe(201)
+  await page.getByRole('button', { name: 'Xác nhận 1 dòng' }).click()
+  await expect(page.getByRole('alert')).toContainText('vừa thay đổi')
+  await expect(page.getByText('Tồn 1.000 → 1.500 ml')).toBeVisible()
+  await expect(page.getByText('−1.100')).toBeVisible()
+  await shot(page, 'm3-5b-count-changed')
   await page.getByRole('button', { name: 'Xác nhận 1 dòng' }).click()
   await expect(page.getByRole('heading', { name: 'Phiếu kiểm kê' })).toBeVisible()
-  await expect(page.getByText('−600')).toBeVisible()
+  await expect(page.getByText('−1.100')).toBeVisible()
 
   // UC-15: the home card leads to the low-stock list.
   await tabs.getByRole('link', { name: 'Trang chủ' }).click()
