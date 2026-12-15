@@ -103,7 +103,7 @@ LEFT JOIN stock_levels s ON s.store_id = p.store_id AND s.product_id = p.id
 WHERE p.household_id = $1 AND p.store_id = $2 AND p.stock_tracking = 'QUANTITY'
   AND (NOT $3::boolean
        OR (p.status = 'ACTIVE' AND p.min_stock IS NOT NULL AND coalesce(s.on_hand, 0) <= p.min_stock))
-ORDER BY lower(p.name), p.id
+ORDER BY search_key(p.name), p.name, p.id
 `
 
 type ListStockParams struct {

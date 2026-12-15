@@ -82,7 +82,7 @@ func (q *Queries) GetCategory(ctx context.Context, arg GetCategoryParams) (Categ
 }
 
 const listCategories = `-- name: ListCategories :many
-SELECT id, household_id, store_id, name, sort_order, created_at FROM categories WHERE household_id = $1 AND store_id = $2 ORDER BY sort_order, name, id
+SELECT id, household_id, store_id, name, sort_order, created_at FROM categories WHERE household_id = $1 AND store_id = $2 ORDER BY sort_order, search_key(name), name, id
 `
 
 type ListCategoriesParams struct {

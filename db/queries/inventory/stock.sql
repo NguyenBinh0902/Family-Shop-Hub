@@ -35,7 +35,7 @@ LEFT JOIN stock_levels s ON s.store_id = p.store_id AND s.product_id = p.id
 WHERE p.household_id = @household_id AND p.store_id = @store_id AND p.stock_tracking = 'QUANTITY'
   AND (NOT @low_only::boolean
        OR (p.status = 'ACTIVE' AND p.min_stock IS NOT NULL AND coalesce(s.on_hand, 0) <= p.min_stock))
-ORDER BY lower(p.name), p.id;
+ORDER BY search_key(p.name), p.name, p.id;
 
 -- name: CountLowStock :one
 SELECT count(*) FROM products p

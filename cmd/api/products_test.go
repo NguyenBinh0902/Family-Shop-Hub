@@ -344,3 +344,20 @@ func TestProducts_SuspendedStoreIsReadOnly(t *testing.T) {
 		t.Errorf("reading a suspended store: %v", names)
 	}
 }
+
+// TestProducts_SortedWithoutAccents: lists sort by the name without
+// accents (backend-go.md §7), so "Đường" sits with the d's rather than
+// after "Z" as in byte order; names differing only in accents keep a
+// fixed order.
+func TestProducts_SortedWithoutAccents(t *testing.T) {
+	e := newEnv(t)
+	boss := e.person(phone)
+	st := e.newStore(boss, "fnb.milk_tea")
+	for _, name := range []string{"Sữa tươi", "Đường", "Ống hút", "Dầu ăn", "Duong"} {
+		e.newProduct(boss, st, milkInput(map[string]any{"name": name}))
+	}
+	want := []string{"Dầu ăn", "Duong", "Đường", "Ống hút", "Sữa tươi"}
+	if got := e.products(boss, st, ""); !slices.Equal(got, want) {
+		t.Errorf("order = %v, want %v", got, want)
+	}
+}

@@ -16,7 +16,7 @@ SELECT * FROM stock_counts WHERE household_id = $1 AND store_id = $2 AND id = $3
 SELECT l.*, p.name AS product_name, p.unit
 FROM stock_count_lines l JOIN products p ON p.id = l.product_id
 WHERE l.household_id = $1 AND l.store_id = $2 AND l.count_id = $3
-ORDER BY lower(p.name), p.id;
+ORDER BY search_key(p.name), p.name, p.id;
 
 -- name: ListStockCounts :many
 -- Newest first, by keyset like ListPurchaseReceipts.

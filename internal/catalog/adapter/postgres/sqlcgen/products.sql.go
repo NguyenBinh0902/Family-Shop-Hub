@@ -212,7 +212,7 @@ WHERE household_id = $1 AND store_id = $2
   AND ($8::text IS NULL
        OR strpos(search_key(name), search_key($8)) > 0
        OR strpos(search_key(coalesce(sku, '')), search_key($8)) > 0)
-ORDER BY lower(name), id
+ORDER BY search_key(name), name, id
 `
 
 type ListProductsParams struct {

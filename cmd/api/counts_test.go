@@ -44,11 +44,11 @@ func TestStockCounts_UC14_BR26_Adjust(t *testing.T) {
 	if got.Reason != "Kiểm kê cuối tháng" || len(got.Lines) != 2 {
 		t.Fatalf("count = %+v", got)
 	}
-	// Lines come by lower(name), byte order: "Sữa tươi" before "đường".
-	if l := got.Lines[0]; l.ProductName != "Sữa tươi" || l.SystemQty != "2300" || l.CountedQty != "2000" || l.Delta != "-300" {
+	// Lines come by name without accents: Đường, Sữa tươi.
+	if l := got.Lines[1]; l.ProductName != "Sữa tươi" || l.SystemQty != "2300" || l.CountedQty != "2000" || l.Delta != "-300" {
 		t.Errorf("UC-14 milk line = %+v", l)
 	}
-	if l := got.Lines[1]; l.ProductName != "Đường" || l.Delta != "0" {
+	if l := got.Lines[0]; l.ProductName != "Đường" || l.Delta != "0" {
 		t.Errorf("UC-14 sugar line = %+v", l)
 	}
 
@@ -262,16 +262,16 @@ func TestStock_UC15_LowStock(t *testing.T) {
 
 	// UC-15: 800 g ≤ 1000 g is low, and so is exactly the threshold; no
 	// threshold or discontinued never is; never received counts as 0 (Q22);
-	// NONE products are not listed. Names sort by lower(name), byte order.
-	want := []string{"Bột cacao 100 @10", "Ly nhựa 0!", "Sữa tươi 10 @30", "Trân châu 800! @50", "Ống hút 20! @100"}
+	// NONE products are not listed. Names sort without accents.
+	want := []string{"Bột cacao 100 @10", "Ly nhựa 0!", "Ống hút 20! @100", "Sữa tươi 10 @30", "Trân châu 800! @50"}
 	if got := e.stockNames(boss, st, ""); !slices.Equal(got, want) {
 		t.Errorf("UC-15 stock = %v, want %v", got, want)
 	}
-	if got := e.stockNames(boss, st, "?filter=low"); !slices.Equal(got, []string{"Ly nhựa 0!", "Trân châu 800! @50", "Ống hút 20! @100"}) {
+	if got := e.stockNames(boss, st, "?filter=low"); !slices.Equal(got, []string{"Ly nhựa 0!", "Ống hút 20! @100", "Trân châu 800! @50"}) {
 		t.Errorf("UC-15 low = %v", got)
 	}
 	// Q13: staff see the stock without costs.
-	if got := e.stockNames(staff, st, "?filter=all"); !slices.Equal(got, []string{"Bột cacao 100", "Ly nhựa 0!", "Sữa tươi 10", "Trân châu 800!", "Ống hút 20!"}) {
+	if got := e.stockNames(staff, st, "?filter=all"); !slices.Equal(got, []string{"Bột cacao 100", "Ly nhựa 0!", "Ống hút 20!", "Sữa tươi 10", "Trân châu 800!"}) {
 		t.Errorf("Q13 staff stock = %v", got)
 	}
 	summary := func(p person, s httpapi.Store) response {

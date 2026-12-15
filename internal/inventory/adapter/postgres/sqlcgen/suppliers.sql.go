@@ -70,7 +70,7 @@ WHERE household_id = $1
   AND ($2::text IS NULL
        OR strpos(search_key(name), search_key($2)) > 0
        OR strpos(coalesce(phone, ''), $2) > 0)
-ORDER BY lower(name), id
+ORDER BY search_key(name), name, id
 `
 
 type ListSuppliersParams struct {

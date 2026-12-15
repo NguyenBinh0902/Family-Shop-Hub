@@ -97,7 +97,7 @@ const listStockCountLines = `-- name: ListStockCountLines :many
 SELECT l.household_id, l.store_id, l.count_id, l.product_id, l.system_qty, l.counted_qty, l.delta, p.name AS product_name, p.unit
 FROM stock_count_lines l JOIN products p ON p.id = l.product_id
 WHERE l.household_id = $1 AND l.store_id = $2 AND l.count_id = $3
-ORDER BY lower(p.name), p.id
+ORDER BY search_key(p.name), p.name, p.id
 `
 
 type ListStockCountLinesParams struct {

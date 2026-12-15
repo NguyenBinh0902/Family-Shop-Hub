@@ -12,4 +12,4 @@ WHERE household_id = @household_id
   AND (sqlc.narg(q)::text IS NULL
        OR strpos(search_key(name), search_key(sqlc.narg(q))) > 0
        OR strpos(coalesce(phone, ''), sqlc.narg(q)) > 0)
-ORDER BY lower(name), id;
+ORDER BY search_key(name), name, id;
