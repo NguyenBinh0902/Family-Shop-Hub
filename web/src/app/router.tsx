@@ -16,6 +16,18 @@ import { OverviewPage } from '@/features/households/OverviewPage'
 import { CreateStorePage } from '@/features/stores/CreateStorePage'
 import { StoreHomePage } from '@/features/stores/StoreHomePage'
 import { StoreSettingsPage } from '@/features/stores/StoreSettingsPage'
+import { CategoriesPage } from '@/features/catalog/CategoriesPage'
+import { ProductFormPage } from '@/features/catalog/ProductFormPage'
+import { ProductsPage } from '@/features/catalog/ProductsPage'
+import { CountPage } from '@/features/inventory/CountPage'
+import {
+  CountDetailPage,
+  CountsPage,
+  ReceiptPage,
+  ReceiptsPage,
+} from '@/features/inventory/HistoryPages'
+import { ReceiptFormPage } from '@/features/inventory/ReceiptFormPage'
+import { StockPage } from '@/features/inventory/StockPage'
 import { HomePage } from '@/routes/HomePage'
 
 import { AppLayout } from './AppLayout'
@@ -47,6 +59,17 @@ export const router = createBrowserRouter([
           { path: 'households/:householdId/entities/:entityId', element: <EntityPage /> },
           { path: 'stores/:storeId', element: <StoreHomePage /> },
           { path: 'stores/:storeId/settings', element: <StoreSettingsPage /> },
+          { path: 'stores/:storeId/products', element: <ProductsPage /> },
+          { path: 'stores/:storeId/products/new', element: <ProductFormPage /> },
+          { path: 'stores/:storeId/products/:productId', element: <ProductFormPage /> },
+          { path: 'stores/:storeId/categories', element: <CategoriesPage /> },
+          { path: 'stores/:storeId/stock', element: <StockPage /> },
+          { path: 'stores/:storeId/receipts', element: <ReceiptsPage /> },
+          { path: 'stores/:storeId/receipts/new', element: <ReceiptFormPage /> },
+          { path: 'stores/:storeId/receipts/:receiptId', element: <ReceiptPage /> },
+          { path: 'stores/:storeId/counts', element: <CountsPage /> },
+          { path: 'stores/:storeId/counts/new', element: <CountPage /> },
+          { path: 'stores/:storeId/counts/:countId', element: <CountDetailPage /> },
         ],
       },
     ],

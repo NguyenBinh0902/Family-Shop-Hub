@@ -7,6 +7,7 @@ import { api } from '@/lib/api/client'
 
 import { AppMenu } from './AppMenu'
 import { StoreSwitcher } from './StoreSwitcher'
+import { StoreTabs } from './StoreTabs'
 
 /**
  * Root layout. The context comes from the URL only (frontend.md §3): a
@@ -59,9 +60,11 @@ export function AppLayout() {
           </Link>
         )}
       </header>
-      <main className="flex-1">
+      {/* Room for the tab bar, so it never covers the end of a page. */}
+      <main className={store ? 'flex-1 pb-20' : 'flex-1'}>
         <Outlet />
       </main>
+      {me && store && <StoreTabs store={store} />}
     </div>
   )
 }
