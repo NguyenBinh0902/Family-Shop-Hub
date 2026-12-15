@@ -1,0 +1,1269 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-14-kiem-ke",
+    "name": "Kiểm kê và điều chỉnh tồn",
+    "summary": "Quản lý hoặc Chủ hộ gửi số đếm thực tế kèm tồn đã thấy và lý do; nếu tồn không đổi từ lúc mở phiếu, tồn được đặt bằng số đếm, dòng lệch sinh movement ADJUSTMENT và nhật ký, tất cả trong một transaction.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/stock-counts",
+      "operationId": "createStockCount"
+    },
+    "useCases": [
+      "UC-14"
+    ],
+    "contexts": [
+      "inventory",
+      "catalog",
+      "setup",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-15"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Quản lý / Chủ hộ",
+      "description": "Người có quyền stock.adjust. Phiếu nháp chỉ ở client: mỗi dòng gửi số đếm và tồn hệ thống người dùng đã thấy; client sinh id phiếu (UUID v7).",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò của người dùng tại cửa hàng trong URL; người không thuộc cửa hàng bị chặn ở đây.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.create",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "inventory",
+      "label": "CreateStockCount",
+      "symbol": "internal/inventory/adapter/http.(*Handler).CreateStockCount",
+      "file": "internal/inventory/adapter/http/counts.go",
+      "line": 32,
+      "signature": "func (h *Handler) CreateStockCount(ctx context.Context, req httpapi.CreateStockCountRequestObject) (httpapi.CreateStockCountResponseObject, error)",
+      "description": "Đổi body sang lý do và các dòng (số lượng dạng chuỗi), gọi CountStock. 201 khi phiếu mới, 200 khi id đã được ghi; 409 STOCK_CHANGED kèm tồn hiện tại của từng dòng lệch.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.count",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "CountStock",
+      "symbol": "internal/inventory/app.(*Service).CountStock",
+      "file": "internal/inventory/app/counts.go",
+      "line": 32,
+      "signature": "func (s *Service) CountStock(ctx context.Context, scope tenant.Scope, id uuid.UUID, in CountInput) (view StockCountView, created bool, err error)",
+      "description": "Kiểm tra quyền stock.adjust và id, dựng nháp từ form rồi chạy phần ghi trong một transaction. Idempotent theo id như ReceiveStock, kể cả hai request song song.",
+      "rules": [
+        "UC-14",
+        "Q6",
+        "Q7"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "uc.countTx",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "count",
+      "symbol": "internal/inventory/app.(*Service).count",
+      "file": "internal/inventory/app/counts.go",
+      "line": 80,
+      "signature": "func (s *Service) count(ctx context.Context, r Repos, scope tenant.Scope, draft domain.CountDraft) error",
+      "description": "Phần ghi trong transaction: cửa hàng ghi được, sản phẩm hợp lệ, khóa tồn, so tồn người dùng đã thấy, ghi phiếu, movement ADJUSTMENT cho dòng lệch, nhật ký có lý do, đánh dấu đã có giao dịch.",
+      "rules": [
+        "BR-08",
+        "BR-26",
+        "BR-37",
+        "Q20"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "uc.qstore",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "quantityStore",
+      "symbol": "internal/inventory/app.quantityStore",
+      "file": "internal/inventory/app/service.go",
+      "line": 51,
+      "signature": "func quantityStore(ctx context.Context, r Repos, scope tenant.Scope) (Store, error)",
+      "description": "Đọc cửa hàng qua StoreInfo; không có capability inv.quantity thì thao tác không tồn tại.",
+      "rules": [
+        "Q8"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "uc.refs",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "checkCountProducts",
+      "symbol": "internal/inventory/app.checkCountProducts",
+      "file": "internal/inventory/app/counts.go",
+      "line": 140,
+      "signature": "func checkCountProducts(ctx context.Context, r Repos, scope tenant.Scope, ids []uuid.UUID) error",
+      "description": "Mọi sản phẩm phải là sản phẩm QUANTITY của cửa hàng (đang bán hay ngừng bán đều đếm được); gom lỗi theo dòng.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.counts",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockCountRepository",
+      "symbol": "internal/inventory/app.StockCountRepository",
+      "file": "internal/inventory/app/ports.go",
+      "line": 177,
+      "description": "Create (ErrDuplicate khi id đã có), Get, List keyset như ReceiptRepository.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StoreInfo",
+      "symbol": "internal/inventory/app.StoreInfo",
+      "file": "internal/inventory/app/ports.go",
+      "line": 59,
+      "description": "hỏi setup về cửa hàng, đánh dấu cửa hàng đã có giao dịch.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.products",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "ProductCatalog",
+      "symbol": "internal/inventory/app.ProductCatalog",
+      "file": "internal/inventory/app/ports.go",
+      "line": 76,
+      "description": "hỏi catalog về sản phẩm, đánh dấu sản phẩm đã có giao dịch.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stock",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockRepository",
+      "symbol": "internal/inventory/app.StockRepository",
+      "file": "internal/inventory/app/ports.go",
+      "line": 107,
+      "description": "Lock, Save, AddMovements. List và CountLow phục vụ UC-15.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.audit",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "AuditLogger",
+      "symbol": "internal/inventory/app.AuditLogger",
+      "file": "internal/inventory/app/ports.go",
+      "line": 187,
+      "description": "ghi nhật ký thao tác nhạy cảm (BR-26). *audit.Writer hiện thực.",
+      "rules": [
+        "BR-26"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.draft",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "inventory",
+      "label": "NewCountDraft",
+      "symbol": "internal/inventory/domain.NewCountDraft",
+      "file": "internal/inventory/domain/stock_count.go",
+      "line": 58,
+      "signature": "func NewCountDraft(id, householdID, storeID, createdBy uuid.UUID, reason string, lines []CountLineInput) (CountDraft, error)",
+      "description": "lý do bắt buộc 1–500 ký tự, số đếm ≥ 0 tối đa 3 chữ số lẻ, 1–1000 dòng, mỗi sản phẩm một dòng.",
+      "rules": [
+        "BR-34",
+        "UC-14"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.confirm",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "inventory",
+      "label": "CountDraft.Confirm",
+      "symbol": "internal/inventory/domain.CountDraft.Confirm",
+      "file": "internal/inventory/domain/stock_count.go",
+      "line": 109,
+      "signature": "func (d CountDraft) Confirm(levels map[uuid.UUID]*StockLevel, now time.Time) (StockCount, []Movement, error)",
+      "description": "tồn của dòng nào khác tồn người dùng đã thấy thì không đổi gì và trả STOCK_CHANGED kèm tồn hiện tại; ngược lại đặt tồn = số đếm, mỗi dòng lệch một movement ADJUSTMENT theo giá vốn hiện tại (0 nếu chưa có).",
+      "rules": [
+        "Q6",
+        "Q21",
+        "BR-37"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.adjust",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "inventory",
+      "label": "StockLevel.AdjustTo",
+      "symbol": "internal/inventory/domain.(*StockLevel).AdjustTo",
+      "file": "internal/inventory/domain/stock_level.go",
+      "line": 65,
+      "signature": "func (s *StockLevel) AdjustTo(counted kernel.Quantity) kernel.Quantity",
+      "description": "đặt tồn bằng số đếm, trả chênh lệch; giá vốn bình quân không đổi.",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.setup",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "setup.Stores",
+      "symbol": "internal/inventory/adapter/setup.Stores",
+      "file": "internal/inventory/adapter/setup/setup.go",
+      "line": 20,
+      "description": "gọi app của setup trên cùng transaction (ADR-0004).",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.catalog",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "catalog.Products",
+      "symbol": "internal/inventory/adapter/catalog.Products",
+      "file": "internal/inventory/adapter/catalog/catalog.go",
+      "line": 16,
+      "description": "gọi ProductInfo của catalog trên cùng transaction (ADR-0004).",
+      "status": "implemented"
+    },
+    {
+      "id": "x.setupApp",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "setup",
+      "label": "setup StoreInfo",
+      "symbol": "internal/setup/app.StoreInfo",
+      "file": "internal/setup/app/store_info.go",
+      "line": 32,
+      "description": "App của setup: snapshot cửa hàng, costing_locked_at, has_transactions.",
+      "status": "implemented"
+    },
+    {
+      "id": "x.catalogApp",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "catalog",
+      "label": "catalog ProductInfo",
+      "symbol": "internal/catalog/app.ProductInfo",
+      "file": "internal/catalog/app/product_info.go",
+      "line": 15,
+      "description": "App của catalog: sản phẩm theo id của một cửa hàng, đánh dấu đã có giao dịch.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.counts",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "postgres.StockCounts",
+      "symbol": "internal/inventory/adapter/postgres.StockCounts",
+      "file": "internal/inventory/adapter/postgres/stock_counts.go",
+      "line": 16,
+      "description": "Hiện thực StockCountRepository bằng sqlc; lỗi khóa chính stock_counts_pkey đã được đổi thành ErrDuplicate.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.stock",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "postgres.Stock",
+      "symbol": "internal/inventory/adapter/postgres.Stock",
+      "file": "internal/inventory/adapter/postgres/stock.go",
+      "line": 18,
+      "description": "Hiện thực StockRepository: khóa, lưu tồn, ghi movement, List (ListStock) và CountLow (CountLowStock).",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.audit",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "platform",
+      "label": "audit.Writer",
+      "symbol": "internal/platform/audit.(*Writer).Record",
+      "file": "internal/platform/audit/audit.go",
+      "line": 54,
+      "signature": "func (w *Writer) Record(ctx context.Context, e Entry) error",
+      "description": "Writer của platform, dựng từ cùng pgx.Tx trong builders (ADR-0004).",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.stores",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "stores",
+      "symbol": "table:stores",
+      "file": "db/migrations/0004_setup.sql",
+      "line": 43,
+      "description": "Cửa hàng: trạng thái, capability, costing_locked_at, has_transactions.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.products",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "products",
+      "symbol": "table:products",
+      "file": "db/migrations/0006_catalog_products.sql",
+      "line": 22,
+      "description": "Sản phẩm; min_stock là ngưỡng Sắp hết, has_transactions khóa xóa (BR-06).",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.levels",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "stock_levels",
+      "symbol": "table:stock_levels",
+      "file": "db/migrations/0007_inventory.sql",
+      "line": 20,
+      "description": "Tồn và giá vốn bình quân; sản phẩm chưa nhập lần nào chưa có dòng (coi là 0, Q22).",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.movements",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "stock_movements",
+      "symbol": "table:stock_movements",
+      "file": "db/migrations/0007_inventory.sql",
+      "line": 33,
+      "description": "Biến động kho, chỉ thêm (BR-37).",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.counts",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "stock_counts",
+      "symbol": "table:stock_counts",
+      "file": "db/migrations/0007_inventory.sql",
+      "line": 99,
+      "description": "Phiếu kiểm kê: id do client sinh, lý do, người đếm; bất biến.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.countLines",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "stock_count_lines",
+      "symbol": "table:stock_count_lines",
+      "file": "db/migrations/0007_inventory.sql",
+      "line": 111,
+      "description": "Mọi dòng đã đếm: tồn hệ thống lúc xác nhận, số đếm, chênh lệch (kể cả 0).",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.audit",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "audit_logs",
+      "symbol": "table:audit_logs",
+      "file": "db/migrations/0003_audit.sql",
+      "line": 4,
+      "description": "Nhật ký thao tác nhạy cảm, không xóa được (BR-26).",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST /api/v1/stores/{storeId}/stock-counts",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.create",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.create",
+      "to": "uc.count",
+      "label": "CountStock(scope, id, input)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.count",
+      "to": "dom.draft",
+      "label": "NewCountDraft(id, …, reason, lines)",
+      "order": 4,
+      "path": "happy"
+    },
+    {
+      "id": "e5",
+      "from": "uc.count",
+      "to": "port.counts",
+      "label": "Get(id): phiếu đã có chưa?",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "port.counts",
+      "to": "repo.counts",
+      "label": "Get",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "repo.counts",
+      "to": "tbl.counts",
+      "label": "GetStockCount, ListStockCountLines",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.count",
+      "to": "uc.countTx",
+      "label": "count(r, scope, draft)",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "uc.countTx",
+      "to": "uc.qstore",
+      "label": "quantityStore",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "uc.qstore",
+      "to": "port.stores",
+      "label": "Store",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "port.stores",
+      "to": "ad.setup",
+      "label": "Store",
+      "order": 11,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e12",
+      "from": "ad.setup",
+      "to": "x.setupApp",
+      "label": "Snapshot",
+      "order": 12,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e13",
+      "from": "x.setupApp",
+      "to": "tbl.stores",
+      "label": "đọc cửa hàng",
+      "order": 13,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e14",
+      "from": "uc.countTx",
+      "to": "uc.refs",
+      "label": "checkCountProducts(draft)",
+      "order": 14,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e15",
+      "from": "uc.refs",
+      "to": "port.products",
+      "label": "Products(ids)",
+      "order": 15,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e16",
+      "from": "port.products",
+      "to": "ad.catalog",
+      "label": "Products",
+      "order": 16,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e17",
+      "from": "ad.catalog",
+      "to": "x.catalogApp",
+      "label": "Products",
+      "order": 17,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e18",
+      "from": "x.catalogApp",
+      "to": "tbl.products",
+      "label": "GetProductsByIDs",
+      "order": 18,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e19",
+      "from": "uc.countTx",
+      "to": "port.stock",
+      "label": "Lock(productIDs)",
+      "order": 19,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e20",
+      "from": "port.stock",
+      "to": "repo.stock",
+      "label": "Lock",
+      "order": 20,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e21",
+      "from": "repo.stock",
+      "to": "tbl.levels",
+      "label": "EnsureStockLevels, LockStockLevels … FOR UPDATE",
+      "order": 21,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e22",
+      "from": "uc.countTx",
+      "to": "dom.confirm",
+      "label": "Confirm(levels, now)",
+      "order": 22,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e23",
+      "from": "dom.confirm",
+      "to": "dom.adjust",
+      "label": "AdjustTo(counted) cho từng dòng",
+      "order": 23,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e24",
+      "from": "uc.countTx",
+      "to": "port.counts",
+      "label": "Create(count)",
+      "order": 24,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e25",
+      "from": "port.counts",
+      "to": "repo.counts",
+      "label": "Create",
+      "order": 25,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e26",
+      "from": "repo.counts",
+      "to": "tbl.counts",
+      "label": "InsertStockCount",
+      "order": 26,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e27",
+      "from": "repo.counts",
+      "to": "tbl.countLines",
+      "label": "InsertStockCountLines (unnest)",
+      "order": 27,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e28",
+      "from": "uc.countTx",
+      "to": "port.stock",
+      "label": "AddMovements(moves)",
+      "order": 28,
+      "path": "happy",
+      "condition": "có ít nhất một dòng lệch",
+      "group": "tx"
+    },
+    {
+      "id": "e29",
+      "from": "port.stock",
+      "to": "repo.stock",
+      "label": "AddMovements",
+      "order": 29,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e30",
+      "from": "repo.stock",
+      "to": "tbl.movements",
+      "label": "InsertStockMovements (unnest)",
+      "order": 30,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e31",
+      "from": "uc.countTx",
+      "to": "port.stock",
+      "label": "Save(levels)",
+      "order": 31,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e32",
+      "from": "port.stock",
+      "to": "repo.stock",
+      "label": "Save",
+      "order": 32,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e33",
+      "from": "repo.stock",
+      "to": "tbl.levels",
+      "label": "UpdateStockLevel",
+      "order": 33,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e34",
+      "from": "uc.countTx",
+      "to": "port.audit",
+      "label": "Record(stock_count.confirmed, lý do, các dòng lệch)",
+      "order": 34,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e35",
+      "from": "port.audit",
+      "to": "repo.audit",
+      "label": "Record",
+      "order": 35,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e36",
+      "from": "repo.audit",
+      "to": "tbl.audit",
+      "label": "InsertAuditLog",
+      "order": 36,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e37",
+      "from": "uc.countTx",
+      "to": "port.stores",
+      "label": "MarkCostingLocked, MarkHasTransactions",
+      "order": 37,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e38",
+      "from": "port.stores",
+      "to": "ad.setup",
+      "label": "MarkCostingLocked, MarkHasTransactions",
+      "order": 38,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e39",
+      "from": "ad.setup",
+      "to": "x.setupApp",
+      "label": "MarkCostingLocked, MarkHasTransactions",
+      "order": 39,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e40",
+      "from": "x.setupApp",
+      "to": "tbl.stores",
+      "label": "costing_locked_at nếu chưa có, has_transactions",
+      "order": 40,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e41",
+      "from": "uc.countTx",
+      "to": "port.products",
+      "label": "MarkHaveTransactions(ids)",
+      "order": 41,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e42",
+      "from": "port.products",
+      "to": "ad.catalog",
+      "label": "MarkHaveTransactions",
+      "order": 42,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e43",
+      "from": "ad.catalog",
+      "to": "x.catalogApp",
+      "label": "MarkHaveTransactions",
+      "order": 43,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e44",
+      "from": "x.catalogApp",
+      "to": "tbl.products",
+      "label": "MarkProductsHaveTransactions",
+      "order": 44,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e45",
+      "from": "uc.count",
+      "to": "port.counts",
+      "label": "Get(id): đọc lại phiếu vừa ghi",
+      "order": 45,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e46",
+      "from": "uc.count",
+      "to": "h.create",
+      "label": "StockCountView, created = true",
+      "order": 46,
+      "path": "happy"
+    },
+    {
+      "id": "e47",
+      "from": "h.create",
+      "to": "user",
+      "label": "201 Created + phiếu",
+      "order": 47,
+      "path": "happy"
+    },
+    {
+      "id": "e48",
+      "from": "uc.count",
+      "to": "h.create",
+      "label": "trả phiếu đã có, created = false",
+      "order": 7,
+      "path": "alt",
+      "condition": "Get(id) tìm thấy phiếu: gửi lại cùng id (Q7)"
+    },
+    {
+      "id": "e49",
+      "from": "h.create",
+      "to": "user",
+      "label": "200 OK + phiếu đã có",
+      "order": 7,
+      "path": "alt",
+      "condition": "gửi lại cùng id (Q7)"
+    },
+    {
+      "id": "e50",
+      "from": "uc.countTx",
+      "to": "port.stock",
+      "label": "bỏ qua AddMovements",
+      "order": 28,
+      "path": "alt",
+      "condition": "mọi số đếm bằng tồn: phiếu vẫn được ghi, không có movement"
+    },
+    {
+      "id": "e51",
+      "from": "repo.counts",
+      "to": "uc.count",
+      "label": "ErrDuplicate, rollback",
+      "order": 26,
+      "path": "alt",
+      "condition": "request khác cùng id commit trước (stock_counts_pkey)",
+      "group": "tx"
+    },
+    {
+      "id": "e52",
+      "from": "uc.count",
+      "to": "port.counts",
+      "label": "InReadTx: Get(id) phiếu của request kia → 200",
+      "order": 26,
+      "path": "alt",
+      "condition": "sau ErrDuplicate"
+    },
+    {
+      "id": "e53",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 2,
+      "path": "error",
+      "condition": "người dùng không thuộc cửa hàng"
+    },
+    {
+      "id": "e54",
+      "from": "uc.count",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 3,
+      "path": "error",
+      "condition": "vai trò không có stock.adjust (Nhân viên)"
+    },
+    {
+      "id": "e55",
+      "from": "uc.count",
+      "to": "user",
+      "label": "422 VALIDATION (id)",
+      "order": 3,
+      "path": "error",
+      "condition": "id không phải UUID v7"
+    },
+    {
+      "id": "e56",
+      "from": "dom.draft",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 4,
+      "path": "error",
+      "condition": "thiếu lý do, số đếm âm, dòng trùng sản phẩm…"
+    },
+    {
+      "id": "e57",
+      "from": "uc.qstore",
+      "to": "user",
+      "label": "404 CAPABILITY_MISSING",
+      "order": 10,
+      "path": "error",
+      "condition": "cửa hàng không có inv.quantity"
+    },
+    {
+      "id": "e58",
+      "from": "uc.countTx",
+      "to": "user",
+      "label": "409 STORE_SUSPENDED / BR-05",
+      "order": 13,
+      "path": "error",
+      "condition": "cửa hàng tạm ngưng hoặc đã đóng"
+    },
+    {
+      "id": "e59",
+      "from": "uc.refs",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 18,
+      "path": "error",
+      "condition": "sản phẩm của cửa hàng khác hoặc không theo dõi số lượng"
+    },
+    {
+      "id": "e60",
+      "from": "dom.confirm",
+      "to": "user",
+      "label": "409 STOCK_CHANGED + tồn hiện tại",
+      "order": 22,
+      "path": "error",
+      "condition": "tồn đã đổi sau khi mở phiếu (có nhập hàng hoặc bán xen giữa); không ghi gì, người dùng xem lại rồi gửi lại"
+    },
+    {
+      "id": "e61",
+      "from": "uc.count",
+      "to": "user",
+      "label": "409 DOCUMENT_ID_TAKEN",
+      "order": 26,
+      "path": "error",
+      "condition": "sau ErrDuplicate, id thuộc phiếu của cửa hàng khác"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "entities": [
+    {
+      "name": "StockCount",
+      "symbol": "internal/inventory/domain.CountState",
+      "file": "internal/inventory/domain/stock_count.go",
+      "line": 31,
+      "description": "Phiếu kiểm kê đã xác nhận (đã có từ bước 4).",
+      "fields": [
+        {
+          "name": "ID",
+          "type": "uuid.UUID",
+          "meaning": "Do client sinh (UUID v7), idempotent"
+        },
+        {
+          "name": "CountedAt",
+          "type": "time.Time",
+          "meaning": "Thời điểm server xác nhận (UTC)"
+        },
+        {
+          "name": "CreatedBy",
+          "type": "uuid.UUID",
+          "meaning": "Người kiểm kê"
+        },
+        {
+          "name": "Reason",
+          "type": "string",
+          "meaning": "Lý do, bắt buộc, cũng ghi vào nhật ký"
+        },
+        {
+          "name": "Lines",
+          "type": "[]CountLine",
+          "meaning": "Mọi dòng đã đếm"
+        }
+      ],
+      "invariants": [
+        {
+          "text": "Bất biến sau khi ghi; sai thì kiểm kê lại",
+          "rule": "UC-14"
+        },
+        {
+          "text": "Chênh lệch tính theo tồn lúc xác nhận, không theo lúc mở phiếu",
+          "rule": "Q6"
+        }
+      ],
+      "relations": [
+        {
+          "to": "CountLine",
+          "kind": "1-n",
+          "label": "gồm các dòng"
+        },
+        {
+          "to": "Movement",
+          "kind": "1-n",
+          "label": "một ADJUSTMENT cho mỗi dòng lệch"
+        }
+      ]
+    },
+    {
+      "name": "CountLine",
+      "symbol": "internal/inventory/domain.CountLine",
+      "file": "internal/inventory/domain/stock_count.go",
+      "line": 23,
+      "fields": [
+        {
+          "name": "ProductID",
+          "type": "uuid.UUID",
+          "meaning": "Sản phẩm QUANTITY của cửa hàng"
+        },
+        {
+          "name": "SystemQty",
+          "type": "kernel.Quantity",
+          "meaning": "Tồn hệ thống lúc xác nhận"
+        },
+        {
+          "name": "CountedQty",
+          "type": "kernel.Quantity",
+          "meaning": "Số đếm thực tế, ≥ 0"
+        },
+        {
+          "name": "Delta",
+          "type": "kernel.Quantity",
+          "meaning": "CountedQty − SystemQty"
+        }
+      ],
+      "invariants": [
+        {
+          "text": "CountedQty ≥ 0",
+          "rule": "UC-14"
+        },
+        {
+          "text": "Delta = 0 thì không có movement",
+          "rule": "UC-14"
+        }
+      ],
+      "relations": [
+        {
+          "to": "StockLevel",
+          "kind": "n-1",
+          "label": "đặt tồn bằng số đếm"
+        }
+      ]
+    },
+    {
+      "name": "StockLevel",
+      "symbol": "internal/inventory/domain.StockLevel",
+      "file": "internal/inventory/domain/stock_level.go",
+      "line": 12,
+      "fields": [
+        {
+          "name": "OnHand",
+          "type": "kernel.Quantity",
+          "meaning": "Tồn sau kiểm kê = số đếm"
+        },
+        {
+          "name": "AvgCost",
+          "type": "*kernel.Money",
+          "meaning": "Không đổi khi kiểm kê"
+        }
+      ],
+      "invariants": [
+        {
+          "text": "on_hand = Σ quantity_delta",
+          "rule": "BR-37"
+        }
+      ]
+    },
+    {
+      "name": "Movement",
+      "symbol": "internal/inventory/domain.Movement",
+      "file": "internal/inventory/domain/movement.go",
+      "line": 33,
+      "fields": [
+        {
+          "name": "Type",
+          "type": "MovementType",
+          "meaning": "ADJUSTMENT"
+        },
+        {
+          "name": "QuantityDelta",
+          "type": "kernel.Quantity",
+          "meaning": "Chênh lệch, âm hoặc dương, khác 0"
+        },
+        {
+          "name": "UnitCost",
+          "type": "kernel.Money",
+          "meaning": "Giá vốn bình quân hiện tại, 0 nếu chưa có (Q21)"
+        },
+        {
+          "name": "RefID",
+          "type": "uuid.UUID",
+          "meaning": "Id phiếu kiểm kê"
+        }
+      ],
+      "invariants": [
+        {
+          "text": "Chỉ thêm, không sửa, không xóa",
+          "rule": "BR-37"
+        }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "người dùng không thuộc cửa hàng",
+      "node": "h.tenant",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.noPermission",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "vai trò không có stock.adjust",
+      "node": "uc.count",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.id",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Mã chứng từ phải là UUID v7",
+      "condition": "id không phải UUID v7",
+      "node": "uc.count",
+      "symbol": "internal/inventory/app.checkDocumentID",
+      "file": "internal/inventory/app/service.go",
+      "line": 65
+    },
+    {
+      "id": "err.form",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Lỗi theo từng ô",
+      "condition": "thiếu lý do, số đếm âm hoặc quá 3 chữ số lẻ, dòng trùng sản phẩm",
+      "node": "dom.draft",
+      "symbol": "internal/inventory/domain.NewCountDraft",
+      "file": "internal/inventory/domain/stock_count.go",
+      "line": 58
+    },
+    {
+      "id": "err.capability",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng này không có chức năng kho theo số lượng",
+      "condition": "không có inv.quantity",
+      "node": "uc.qstore",
+      "symbol": "internal/inventory/domain.ErrCapabilityMissing",
+      "file": "internal/inventory/domain/errors.go",
+      "line": 14
+    },
+    {
+      "id": "err.suspended",
+      "code": "STORE_SUSPENDED",
+      "status": 409,
+      "title": "Cửa hàng đang tạm ngưng",
+      "condition": "cửa hàng tạm ngưng",
+      "node": "uc.countTx",
+      "symbol": "internal/setup/domain.ErrStoreSuspended",
+      "file": "internal/setup/domain/errors.go",
+      "line": 13
+    },
+    {
+      "id": "err.closed",
+      "code": "BR-05",
+      "status": 409,
+      "title": "Cửa hàng đã đóng",
+      "condition": "cửa hàng đã đóng",
+      "node": "uc.countTx",
+      "symbol": "internal/setup/domain.ErrStoreClosed",
+      "file": "internal/setup/domain/errors.go",
+      "line": 15
+    },
+    {
+      "id": "err.products",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Sản phẩm không kiểm kê được",
+      "condition": "lines[i].productId không phải sản phẩm QUANTITY của cửa hàng",
+      "node": "uc.refs"
+    },
+    {
+      "id": "err.changed",
+      "code": "STOCK_CHANGED",
+      "status": 409,
+      "title": "Tồn đã thay đổi từ lúc mở phiếu",
+      "condition": "tồn hiện tại khác expectedSystemQty; lỗi theo dòng kèm tồn mới",
+      "node": "dom.confirm",
+      "symbol": "internal/inventory/domain.ErrStockChanged",
+      "file": "internal/inventory/domain/errors.go",
+      "line": 12
+    },
+    {
+      "id": "err.idTaken",
+      "code": "DOCUMENT_ID_TAKEN",
+      "status": 409,
+      "title": "Mã chứng từ đã được dùng",
+      "condition": "id thuộc phiếu của cửa hàng khác",
+      "node": "uc.count",
+      "symbol": "internal/inventory/domain.ErrDocumentIDTaken",
+      "file": "internal/inventory/domain/errors.go",
+      "line": 29
+    }
+  ],
+  "rules": [
+    {
+      "id": "Q6",
+      "text": "Không có nháp trên server: mỗi dòng gửi tồn người dùng đã thấy; khác tồn lúc xác nhận → 409 STOCK_CHANGED kèm tồn mới.",
+      "symbol": "internal/inventory/domain.CountDraft.Confirm",
+      "file": "internal/inventory/domain/stock_count.go",
+      "line": 109
+    },
+    {
+      "id": "Q21",
+      "text": "Movement ADJUSTMENT lấy giá vốn bình quân hiện tại, 0 nếu sản phẩm chưa có giá vốn; giá vốn không đổi.",
+      "symbol": "internal/inventory/domain.CountDraft.Confirm",
+      "file": "internal/inventory/domain/stock_count.go",
+      "line": 109
+    },
+    {
+      "id": "BR-26",
+      "text": "Kiểm kê ghi nhật ký có lý do: một mục cho cả phiếu, After là các dòng lệch.",
+      "symbol": "internal/inventory/app.(*Service).count",
+      "file": "internal/inventory/app/counts.go",
+      "line": 80
+    },
+    {
+      "id": "BR-37",
+      "text": "Mỗi dòng lệch đúng một movement; on_hand luôn bằng tổng movement.",
+      "symbol": "internal/inventory/domain.CountDraft.Confirm",
+      "file": "internal/inventory/domain/stock_count.go",
+      "line": 109
+    },
+    {
+      "id": "Q20",
+      "text": "Kiểm kê là giao dịch kho: đặt costing_locked_at (BR-08), has_transactions của cửa hàng và mọi sản phẩm trên phiếu, kể cả khi không dòng nào lệch.",
+      "symbol": "internal/inventory/app.(*Service).count",
+      "file": "internal/inventory/app/counts.go",
+      "line": 80
+    },
+    {
+      "id": "Q7",
+      "text": "Idempotent theo id do client sinh, cùng cơ chế phiếu nhập.",
+      "symbol": "internal/inventory/app.(*Service).CountStock",
+      "file": "internal/inventory/app/counts.go",
+      "line": 32
+    }
+  ]
+}

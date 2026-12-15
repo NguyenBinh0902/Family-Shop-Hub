@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"familyshop-hub/internal/inventory/adapter/postgres/sqlcgen"
+	"familyshop-hub/internal/inventory/app"
 	"familyshop-hub/internal/inventory/domain"
 	"familyshop-hub/internal/kernel"
 )
@@ -85,4 +86,35 @@ func (r Stock) AddMovements(ctx context.Context, householdID, storeID uuid.UUID,
 		p.UnitCosts = append(p.UnitCosts, int64(m.UnitCost))
 	}
 	return wrap("insert stock movements", r.q.InsertStockMovements(ctx, p))
+}
+
+// List implements app.StockRepository.
+func (r Stock) List(ctx context.Context, householdID, storeID uuid.UUID, lowOnly bool) ([]app.StockItem, error) {
+	rows, err := r.q.ListStock(ctx, sqlcgen.ListStockParams{HouseholdID: householdID, StoreID: storeID, LowOnly: lowOnly})
+	if err != nil {
+		return nil, wrap("list stock", err)
+	}
+	items := make([]app.StockItem, 0, len(rows))
+	for _, row := range rows {
+		item := app.StockItem{
+			ProductID: row.ProductID, Name: row.Name, Unit: row.Unit, CategoryID: row.CategoryID,
+			Active: row.Status == "ACTIVE", OnHand: kernel.Quantity(row.OnHand),
+		}
+		if row.MinStock != nil {
+			m := kernel.Quantity(*row.MinStock)
+			item.MinStock = &m
+		}
+		if row.AvgCost != nil {
+			c := kernel.Money(*row.AvgCost)
+			item.AvgCost = &c
+		}
+		items = append(items, item)
+	}
+	return items, nil
+}
+
+// CountLow implements app.StockRepository.
+func (r Stock) CountLow(ctx context.Context, householdID, storeID uuid.UUID) (int, error) {
+	n, err := r.q.CountLowStock(ctx, sqlcgen.CountLowStockParams{HouseholdID: householdID, StoreID: storeID})
+	return int(n), wrap("count low stock", err)
 }

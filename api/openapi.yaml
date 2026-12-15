@@ -855,6 +855,89 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PurchaseReceipt" }
         default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/stock-counts:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listStockCounts
+      tags: [inventory]
+      summary: Lịch sử kiểm kê, mới nhất trước
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockCountPage" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createStockCount
+      tags: [inventory]
+      summary: Kiểm kê (UC-14); tồn đã đổi từ lúc mở phiếu → 409 STOCK_CHANGED; gửi lại cùng id trả phiếu đã có (200)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StockCountInput" }
+      responses:
+        "200":
+          description: Phiếu đã có với id này
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockCount" }
+        "201":
+          description: Phiếu mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockCount" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/stock-counts/{countId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: countId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getStockCount
+      tags: [inventory]
+      summary: Một phiếu kiểm kê với các dòng
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockCount" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/stock:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listStock
+      tags: [inventory]
+      summary: Tồn kho các sản phẩm theo số lượng (UC-15); avgCost chỉ có với quyền cost.view
+      parameters:
+        - { name: filter, in: query, description: low = chỉ sản phẩm Sắp hết., schema: { type: string, enum: [all, low], default: all } }
+      responses:
+        "200":
+          description: Kết quả, sắp theo tên
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/StockItem" } }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/stock/summary:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getStockSummary
+      tags: [inventory]
+      summary: Số sản phẩm Sắp hết cho trang chủ cửa hàng (UC-15)
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockSummary" }
+        default: { $ref: "#/components/responses/Error" }
 components:
   headers:
     SessionCookie:
@@ -1335,6 +1418,75 @@ components:
           type: array
           items: { $ref: "#/components/schemas/PurchaseReceiptSummary" }
         nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
+    StockCountLineInput:
+      type: object
+      required: [productId, countedQty, expectedSystemQty]
+      properties:
+        productId: { type: string, format: uuid }
+        countedQty: { $ref: "#/components/schemas/Quantity" }
+        expectedSystemQty: { $ref: "#/components/schemas/Quantity", description: Tồn hệ thống người dùng đã thấy khi mở phiếu (Q6). }
+    StockCountInput:
+      type: object
+      required: [id, reason, lines]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh; gửi lại cùng id không kiểm kê lần hai (Q7). }
+        reason: { type: string }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/StockCountLineInput" }
+    StockCountLine:
+      type: object
+      required: [productId, productName, unit, systemQty, countedQty, delta]
+      properties:
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        unit: { type: string }
+        systemQty: { $ref: "#/components/schemas/Quantity", description: Tồn hệ thống lúc xác nhận. }
+        countedQty: { $ref: "#/components/schemas/Quantity" }
+        delta: { $ref: "#/components/schemas/Quantity" }
+    StockCountSummary:
+      type: object
+      required: [id, countedAt, createdBy, reason]
+      properties:
+        id: { type: string, format: uuid }
+        countedAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        reason: { type: string }
+    StockCount:
+      allOf:
+        - { $ref: "#/components/schemas/StockCountSummary" }
+        - type: object
+          required: [lines]
+          properties:
+            lines:
+              type: array
+              items: { $ref: "#/components/schemas/StockCountLine" }
+    StockCountPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/StockCountSummary" }
+        nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
+    StockItem:
+      type: object
+      required: [productId, name, unit, active, onHand, low]
+      properties:
+        productId: { type: string, format: uuid }
+        name: { type: string }
+        unit: { type: string }
+        categoryId: { type: string, format: uuid, description: Không có = Chưa phân nhóm. }
+        active: { type: boolean, description: Sản phẩm đang bán. }
+        minStock: { $ref: "#/components/schemas/Quantity", description: Ngưỡng Sắp hết; không có = không cảnh báo. }
+        onHand: { $ref: "#/components/schemas/Quantity", description: 0 khi chưa nhập lần nào. }
+        avgCost: { $ref: "#/components/schemas/Money", description: Giá vốn bình quân; chỉ có với quyền cost.view và khi đã có giá vốn. }
+        low: { type: boolean, description: Sắp hết (đang bán, có minStock, tồn ≤ minStock). }
+    StockSummary:
+      type: object
+      required: [lowStockCount]
+      properties:
+        lowStockCount: { type: integer }
     Health:
       type: object
       required: [status, database]

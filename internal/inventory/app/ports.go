@@ -9,6 +9,7 @@ import (
 
 	"familyshop-hub/internal/inventory/domain"
 	"familyshop-hub/internal/kernel"
+	"familyshop-hub/internal/platform/audit"
 )
 
 // Errors returned by repositories.
@@ -24,10 +25,12 @@ var (
 type Repos struct {
 	Suppliers SupplierRepository
 	Receipts  ReceiptRepository
+	Counts    StockCountRepository
 	Stock     StockRepository
 	Products  ProductCatalog
 	Stores    StoreInfo
 	Cash      CashRecorder
+	Audit     AuditLogger
 }
 
 // TxRunner opens transactions. *db.TxRunner[Repos] implements it.
@@ -108,6 +111,30 @@ type StockRepository interface {
 	Lock(ctx context.Context, householdID, storeID uuid.UUID, productIDs []uuid.UUID, now time.Time) (map[uuid.UUID]*domain.StockLevel, error)
 	Save(ctx context.Context, householdID, storeID uuid.UUID, levels map[uuid.UUID]*domain.StockLevel, now time.Time) error
 	AddMovements(ctx context.Context, householdID, storeID uuid.UUID, moves []domain.Movement) error
+	// List returns the QUANTITY products of the store with their stock,
+	// by name; lowOnly keeps those running low (UC-15).
+	List(ctx context.Context, householdID, storeID uuid.UUID, lowOnly bool) ([]StockItem, error)
+	// CountLow counts the products List(lowOnly = true) returns.
+	CountLow(ctx context.Context, householdID, storeID uuid.UUID) (int, error)
+}
+
+// StockItem is one line of the stock screen (UC-15). A product never
+// received has OnHand 0 and no AvgCost (Q22).
+type StockItem struct {
+	ProductID  uuid.UUID
+	Name       string
+	Unit       string
+	CategoryID *uuid.UUID
+	Active     bool
+	MinStock   *kernel.Quantity // nil: no low-stock warning
+	OnHand     kernel.Quantity
+	AvgCost    *kernel.Money // removed for users without cost.view (Q13)
+}
+
+// Low reports whether the product is running low: on sale, with a
+// threshold, at or below it (UC-15).
+func (i StockItem) Low() bool {
+	return i.Active && i.MinStock != nil && i.OnHand <= *i.MinStock
 }
 
 // ReceiptView is a stored receipt with the names a screen shows.
@@ -136,4 +163,27 @@ type ReceiptRepository interface {
 	Create(ctx context.Context, r domain.PurchaseReceipt) error
 	Get(ctx context.Context, householdID, storeID, id uuid.UUID) (ReceiptView, error)
 	List(ctx context.Context, householdID, storeID uuid.UUID, f ReceiptFilter) ([]ReceiptView, error)
+}
+
+// StockCountView is a stored stock count with the names a screen shows.
+type StockCountView struct {
+	domain.CountState
+	// Products names the product of each line, in line order. A list of
+	// counts leaves both Lines and Products empty.
+	Products []LineProduct
+}
+
+// StockCountRepository stores stock counts.
+type StockCountRepository interface {
+	// Create stores a count with its lines, or returns ErrDuplicate if its
+	// id is taken.
+	Create(ctx context.Context, c domain.StockCount) error
+	Get(ctx context.Context, householdID, storeID, id uuid.UUID) (StockCountView, error)
+	// List returns up to limit counts older than before (nil: the newest).
+	List(ctx context.Context, householdID, storeID uuid.UUID, before *uuid.UUID, limit int) ([]StockCountView, error)
+}
+
+// AuditLogger records sensitive actions (BR-26). *audit.Writer implements it.
+type AuditLogger interface {
+	Record(ctx context.Context, e audit.Entry) error
 }

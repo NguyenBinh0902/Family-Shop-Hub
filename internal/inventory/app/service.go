@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 
@@ -66,4 +67,39 @@ func checkDocumentID(id uuid.UUID) error {
 		return kernel.NewValidationError(kernel.FieldError{Field: "id", Message: "Mã chứng từ phải là UUID v7"})
 	}
 	return nil
+}
+
+// Page sizes of history lists (backend-go.md §8).
+const (
+	DefaultPageSize = 20
+	MaxPageSize     = 100
+)
+
+// Page is one page of a history list, newest first. NextCursor is nil on
+// the last page.
+type Page[T any] struct {
+	Items      []T
+	NextCursor *uuid.UUID
+}
+
+// pageLimit checks a requested page size; 0 means DefaultPageSize.
+func pageLimit(limit int) (int, error) {
+	if limit == 0 {
+		return DefaultPageSize, nil
+	}
+	if limit < 1 || limit > MaxPageSize {
+		return 0, kernel.NewValidationError(kernel.FieldError{Field: "limit", Message: fmt.Sprintf("Từ 1 đến %d", MaxPageSize)})
+	}
+	return limit, nil
+}
+
+// cutPage makes a page from up to limit+1 items: the extra one only tells
+// that another page exists, and the last kept item's id is its cursor.
+func cutPage[T any](items []T, limit int, id func(T) uuid.UUID) Page[T] {
+	if len(items) <= limit {
+		return Page[T]{Items: items}
+	}
+	items = items[:limit]
+	next := id(items[limit-1])
+	return Page[T]{Items: items, NextCursor: &next}
 }

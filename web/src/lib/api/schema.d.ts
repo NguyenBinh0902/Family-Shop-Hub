@@ -777,6 +777,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/stock-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Lịch sử kiểm kê, mới nhất trước */
+        get: operations["listStockCounts"];
+        put?: never;
+        /** Kiểm kê (UC-14); tồn đã đổi từ lúc mở phiếu → 409 STOCK_CHANGED; gửi lại cùng id trả phiếu đã có (200) */
+        post: operations["createStockCount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/stock-counts/{countId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                countId: string;
+            };
+            cookie?: never;
+        };
+        /** Một phiếu kiểm kê với các dòng */
+        get: operations["getStockCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Tồn kho các sản phẩm theo số lượng (UC-15); avgCost chỉ có với quyền cost.view */
+        get: operations["listStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/stock/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Số sản phẩm Sắp hết cho trang chủ cửa hàng (UC-15) */
+        get: operations["getStockSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1194,6 +1272,76 @@ export interface components {
              * @description Không có khi đã hết.
              */
             nextCursor?: string;
+        };
+        StockCountLineInput: {
+            /** Format: uuid */
+            productId: string;
+            countedQty: components["schemas"]["Quantity"];
+            /** @description Tồn hệ thống người dùng đã thấy khi mở phiếu (Q6). */
+            expectedSystemQty: components["schemas"]["Quantity"];
+        };
+        StockCountInput: {
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh; gửi lại cùng id không kiểm kê lần hai (Q7).
+             */
+            id: string;
+            reason: string;
+            lines: components["schemas"]["StockCountLineInput"][];
+        };
+        StockCountLine: {
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            unit: string;
+            /** @description Tồn hệ thống lúc xác nhận. */
+            systemQty: components["schemas"]["Quantity"];
+            countedQty: components["schemas"]["Quantity"];
+            delta: components["schemas"]["Quantity"];
+        };
+        StockCountSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            countedAt: string;
+            /** Format: uuid */
+            createdBy: string;
+            reason: string;
+        };
+        StockCount: components["schemas"]["StockCountSummary"] & {
+            lines: components["schemas"]["StockCountLine"][];
+        };
+        StockCountPage: {
+            items: components["schemas"]["StockCountSummary"][];
+            /**
+             * Format: uuid
+             * @description Không có khi đã hết.
+             */
+            nextCursor?: string;
+        };
+        StockItem: {
+            /** Format: uuid */
+            productId: string;
+            name: string;
+            unit: string;
+            /**
+             * Format: uuid
+             * @description Không có = Chưa phân nhóm.
+             */
+            categoryId?: string;
+            /** @description Sản phẩm đang bán. */
+            active: boolean;
+            /** @description Ngưỡng Sắp hết; không có = không cảnh báo. */
+            minStock?: components["schemas"]["Quantity"];
+            /** @description 0 khi chưa nhập lần nào. */
+            onHand: components["schemas"]["Quantity"];
+            /** @description Giá vốn bình quân; chỉ có với quyền cost.view và khi đã có giá vốn. */
+            avgCost?: components["schemas"]["Money"];
+            /** @description Sắp hết (đang bán */
+            low: boolean;
+        };
+        StockSummary: {
+            lowStockCount: number;
         };
         Health: {
             /** @enum {string} */
@@ -2609,6 +2757,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurchaseReceipt"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listStockCounts: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description nextCursor của trang trước. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createStockCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCountInput"];
+            };
+        };
+        responses: {
+            /** @description Phiếu đã có với id này */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCount"];
+                };
+            };
+            /** @description Phiếu mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCount"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getStockCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                countId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCount"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listStock: {
+        parameters: {
+            query?: {
+                /** @description low = chỉ sản phẩm Sắp hết. */
+                filter?: "all" | "low";
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả, sắp theo tên */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockItem"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getStockSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockSummary"];
                 };
             };
             default: components["responses"]["Error"];

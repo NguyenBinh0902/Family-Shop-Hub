@@ -13,18 +13,8 @@ import (
 	"familyshop-hub/internal/platform/tenant"
 )
 
-// Page sizes of history lists (backend-go.md §8).
-const (
-	DefaultPageSize = 20
-	MaxPageSize     = 100
-)
-
-// ReceiptPage is one page of receipts, newest first. NextCursor is nil on
-// the last page.
-type ReceiptPage struct {
-	Items      []ReceiptView
-	NextCursor *uuid.UUID
-}
+// ReceiptPage is one page of receipts, newest first.
+type ReceiptPage = Page[ReceiptView]
 
 // ReceiveStock records a purchase receipt (UC-12). In one transaction it
 // stores the receipt, receives every line into stock with a RECEIPT
@@ -191,33 +181,22 @@ func (s *Service) Receipts(ctx context.Context, scope tenant.Scope, before *uuid
 	if err := require(scope, permission.StockReceive); err != nil {
 		return ReceiptPage{}, err
 	}
-	if limit == 0 {
-		limit = DefaultPageSize
-	}
-	if limit < 1 || limit > MaxPageSize {
-		return ReceiptPage{}, kernel.NewValidationError(kernel.FieldError{
-			Field: "limit", Message: fmt.Sprintf("Từ 1 đến %d", MaxPageSize)})
+	limit, err := pageLimit(limit)
+	if err != nil {
+		return ReceiptPage{}, err
 	}
 	f := ReceiptFilter{Before: before, Limit: limit + 1} // one more tells whether a next page exists
 	if !seesAllReceipts(scope) {
 		f.CreatedBy = &scope.UserID
 	}
 	var page ReceiptPage
-	err := s.tx.InReadTx(ctx, scope.HouseholdID, func(ctx context.Context, r Repos) error {
+	err = s.tx.InReadTx(ctx, scope.HouseholdID, func(ctx context.Context, r Repos) error {
 		if _, err := quantityStore(ctx, r, scope); err != nil {
 			return err
 		}
 		items, err := r.Receipts.List(ctx, scope.HouseholdID, scope.StoreID, f)
-		if err != nil {
-			return err
-		}
-		if len(items) > limit {
-			items = items[:limit]
-			next := items[limit-1].ID
-			page.NextCursor = &next
-		}
-		page.Items = items
-		return nil
+		page = cutPage(items, limit, func(v ReceiptView) uuid.UUID { return v.ID })
+		return err
 	})
 	return page, err
 }

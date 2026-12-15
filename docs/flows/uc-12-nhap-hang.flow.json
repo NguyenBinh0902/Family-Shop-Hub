@@ -68,7 +68,7 @@
       "label": "ReceiveStock",
       "symbol": "internal/inventory/app.(*Service).ReceiveStock",
       "file": "internal/inventory/app/receipts.go",
-      "line": 38,
+      "line": 28,
       "signature": "func (s *Service) ReceiveStock(ctx context.Context, scope tenant.Scope, id uuid.UUID, in domain.ReceiptInput) (view ReceiptView, created bool, err error)",
       "description": "Kiểm tra quyền và id, dựng phiếu từ form, rồi chạy phần ghi trong một transaction. Gửi lại cùng id trả phiếu đã có, kể cả khi hai request cùng id chạy song song.",
       "rules": [
@@ -85,7 +85,7 @@
       "label": "receive",
       "symbol": "internal/inventory/app.(*Service).receive",
       "file": "internal/inventory/app/receipts.go",
-      "line": 80,
+      "line": 70,
       "signature": "func (s *Service) receive(ctx context.Context, r Repos, scope tenant.Scope, receipt domain.PurchaseReceipt) error",
       "description": "Phần ghi trong transaction: kiểm tra cửa hàng và các tham chiếu, khóa tồn, cộng kho, ghi phiếu, biến động, phiếu chi và đánh dấu đã có giao dịch.",
       "rules": [
@@ -103,7 +103,7 @@
       "label": "quantityStore",
       "symbol": "internal/inventory/app.quantityStore",
       "file": "internal/inventory/app/service.go",
-      "line": 50,
+      "line": 51,
       "signature": "func quantityStore(ctx context.Context, r Repos, scope tenant.Scope) (Store, error)",
       "description": "Đọc cửa hàng qua port StoreInfo; cửa hàng không có capability inv.quantity thì thao tác không tồn tại (Q8).",
       "rules": [
@@ -119,7 +119,7 @@
       "label": "checkReceiptRefs",
       "symbol": "internal/inventory/app.(*Service).checkReceiptRefs",
       "file": "internal/inventory/app/receipts.go",
-      "line": 134,
+      "line": 124,
       "signature": "func (s *Service) checkReceiptRefs(ctx context.Context, r Repos, scope tenant.Scope, receipt domain.PurchaseReceipt) error",
       "description": "Kiểm tra những gì phiếu trỏ tới: sản phẩm QUANTITY của cửa hàng, nhà cung cấp của hộ, tài khoản đang dùng đúng hình thức trả tiền. Gom mọi lỗi trường trả một lần.",
       "rules": [
@@ -135,7 +135,7 @@
       "label": "StoreInfo",
       "symbol": "internal/inventory/app.StoreInfo",
       "file": "internal/inventory/app/ports.go",
-      "line": 56,
+      "line": 59,
       "description": "Port inventory khai để hỏi setup về cửa hàng và tài khoản trả tiền, và để đánh dấu cửa hàng đã có giao dịch.",
       "status": "implemented"
     },
@@ -147,7 +147,7 @@
       "label": "SupplierRepository",
       "symbol": "internal/inventory/app.SupplierRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 95,
+      "line": 98,
       "description": "Port lưu nhà cung cấp của hộ.",
       "status": "implemented"
     },
@@ -159,7 +159,7 @@
       "label": "ProductCatalog",
       "symbol": "internal/inventory/app.ProductCatalog",
       "file": "internal/inventory/app/ports.go",
-      "line": 73,
+      "line": 76,
       "description": "Port inventory khai để hỏi catalog về sản phẩm và đánh dấu sản phẩm đã có giao dịch.",
       "status": "implemented"
     },
@@ -171,7 +171,7 @@
       "label": "StockRepository",
       "symbol": "internal/inventory/app.StockRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 104,
+      "line": 107,
       "description": "Port lưu mức tồn và biến động kho; Lock khóa các mức tồn tới hết transaction.",
       "status": "implemented"
     },
@@ -183,7 +183,7 @@
       "label": "ReceiptRepository",
       "symbol": "internal/inventory/app.ReceiptRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 133,
+      "line": 160,
       "description": "Port lưu phiếu nhập; Create báo ErrDuplicate khi id đã có.",
       "status": "implemented"
     },
@@ -195,7 +195,7 @@
       "label": "CashRecorder",
       "symbol": "internal/inventory/app.CashRecorder",
       "file": "internal/inventory/app/ports.go",
-      "line": 90,
+      "line": 93,
       "description": "Port inventory khai để ghi khoản trả nhà cung cấp vào sổ thu chi.",
       "status": "implemented"
     },
@@ -376,7 +376,7 @@
       "label": "postgres.Stock",
       "symbol": "internal/inventory/adapter/postgres.Stock",
       "file": "internal/inventory/adapter/postgres/stock.go",
-      "line": 17,
+      "line": 18,
       "description": "Hiện thực StockRepository: tạo mức tồn còn thiếu rồi khóa theo thứ tự product_id; ghi biến động cả lô bằng unnest.",
       "status": "implemented"
     },
@@ -1468,7 +1468,7 @@
       "node": "uc.receive",
       "symbol": "internal/inventory/app.checkDocumentID",
       "file": "internal/inventory/app/service.go",
-      "line": 64
+      "line": 65
     },
     {
       "id": "err.form",
@@ -1523,7 +1523,7 @@
       "node": "uc.refs",
       "symbol": "internal/inventory/app.(*Service).checkReceiptRefs",
       "file": "internal/inventory/app/receipts.go",
-      "line": 134
+      "line": 124
     },
     {
       "id": "err.overflow",
@@ -1596,7 +1596,7 @@
       "text": "Phiếu idempotent theo id do client sinh: gửi lại trả phiếu đã có, request song song thua thì đọc phiếu của bên thắng.",
       "symbol": "internal/inventory/app.(*Service).ReceiveStock",
       "file": "internal/inventory/app/receipts.go",
-      "line": 38
+      "line": 28
     },
     {
       "id": "BR-01",
@@ -1617,7 +1617,7 @@
       "text": "Tài khoản trả tiền phải đang dùng, thuộc chủ thể của cửa hàng và đúng hình thức (ngân hàng ↔ chuyển khoản, ví ↔ ví).",
       "symbol": "internal/inventory/app.hasAccount",
       "file": "internal/inventory/app/receipts.go",
-      "line": 175
+      "line": 165
     }
   ]
 }

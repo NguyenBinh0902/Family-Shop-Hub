@@ -1,0 +1,489 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-15-ton-kho",
+    "name": "Xem tồn kho và lọc Sắp hết",
+    "summary": "Mọi thành viên xem danh sách tồn của các sản phẩm theo số lượng, lọc Sắp hết; giá vốn chỉ hiện cho người có quyền xem giá vốn.",
+    "entrypoint": {
+      "method": "GET",
+      "path": "/api/v1/stores/{storeId}/stock",
+      "operationId": "listStock"
+    },
+    "useCases": [
+      "UC-15"
+    ],
+    "contexts": [
+      "inventory",
+      "setup"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-15"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Thành viên cửa hàng",
+      "description": "Mọi vai trò có stock.view; giá vốn chỉ hiện với người có cost.view (Quản lý, Chủ hộ).",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò của người dùng tại cửa hàng trong URL; người không thuộc cửa hàng bị chặn ở đây.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.list",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "inventory",
+      "label": "ListStock",
+      "symbol": "internal/inventory/adapter/http.(*Handler).ListStock",
+      "file": "internal/inventory/adapter/http/stock.go",
+      "line": 11,
+      "signature": "func (h *Handler) ListStock(ctx context.Context, req httpapi.ListStockRequestObject) (httpapi.ListStockResponseObject, error)",
+      "description": "Đọc filter (all | low), gọi ListStock, trả 200 với danh sách đủ (không phân trang, Q4).",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.list",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "ListStock",
+      "symbol": "internal/inventory/app.(*Service).ListStock",
+      "file": "internal/inventory/app/stock.go",
+      "line": 13,
+      "signature": "func (s *Service) ListStock(ctx context.Context, scope tenant.Scope, lowOnly bool) ([]StockItem, error)",
+      "description": "Kiểm tra stock.view, đọc trong transaction chỉ đọc; bỏ AvgCost khi người xem không có cost.view.",
+      "rules": [
+        "UC-15",
+        "Q13"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "uc.qstore",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "quantityStore",
+      "symbol": "internal/inventory/app.quantityStore",
+      "file": "internal/inventory/app/service.go",
+      "line": 51,
+      "signature": "func quantityStore(ctx context.Context, r Repos, scope tenant.Scope) (Store, error)",
+      "description": "Đọc cửa hàng qua StoreInfo; không có capability inv.quantity thì thao tác không tồn tại.",
+      "rules": [
+        "Q8"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StoreInfo",
+      "symbol": "internal/inventory/app.StoreInfo",
+      "file": "internal/inventory/app/ports.go",
+      "line": 59,
+      "description": "hỏi setup về cửa hàng, đánh dấu cửa hàng đã có giao dịch.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stock",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockRepository",
+      "symbol": "internal/inventory/app.StockRepository",
+      "file": "internal/inventory/app/ports.go",
+      "line": 107,
+      "description": "Lock, Save, AddMovements. List và CountLow phục vụ UC-15.",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.item",
+      "kind": "entity",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockItem",
+      "symbol": "internal/inventory/app.StockItem",
+      "file": "internal/inventory/app/ports.go",
+      "line": 123,
+      "description": "Kiểu đọc của app (không phải domain): một dòng màn Tồn kho — sản phẩm, đơn vị, nhóm, trạng thái, min_stock, tồn, giá vốn, cờ Sắp hết.",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.setup",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "setup.Stores",
+      "symbol": "internal/inventory/adapter/setup.Stores",
+      "file": "internal/inventory/adapter/setup/setup.go",
+      "line": 20,
+      "description": "gọi app của setup trên cùng transaction (ADR-0004).",
+      "status": "implemented"
+    },
+    {
+      "id": "x.setupApp",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "setup",
+      "label": "setup StoreInfo",
+      "symbol": "internal/setup/app.StoreInfo",
+      "file": "internal/setup/app/store_info.go",
+      "line": 32,
+      "description": "App của setup: snapshot cửa hàng, costing_locked_at, has_transactions.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.stock",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "postgres.Stock",
+      "symbol": "internal/inventory/adapter/postgres.Stock",
+      "file": "internal/inventory/adapter/postgres/stock.go",
+      "line": 18,
+      "description": "Hiện thực StockRepository: khóa, lưu tồn, ghi movement, List (ListStock) và CountLow (CountLowStock).",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.stores",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "stores",
+      "symbol": "table:stores",
+      "file": "db/migrations/0004_setup.sql",
+      "line": 43,
+      "description": "Cửa hàng: trạng thái, capability, costing_locked_at, has_transactions.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.products",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "products",
+      "symbol": "table:products",
+      "file": "db/migrations/0006_catalog_products.sql",
+      "line": 22,
+      "description": "Sản phẩm; min_stock là ngưỡng Sắp hết, has_transactions khóa xóa (BR-06).",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.levels",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "label": "stock_levels",
+      "symbol": "table:stock_levels",
+      "file": "db/migrations/0007_inventory.sql",
+      "line": 20,
+      "description": "Tồn và giá vốn bình quân; sản phẩm chưa nhập lần nào chưa có dòng (coi là 0, Q22).",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "GET /api/v1/stores/{storeId}/stock?filter=low",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.list",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.list",
+      "to": "uc.list",
+      "label": "ListStock(scope, lowOnly)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.list",
+      "to": "uc.qstore",
+      "label": "quantityStore",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.qstore",
+      "to": "port.stores",
+      "label": "Store",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "port.stores",
+      "to": "ad.setup",
+      "label": "Store",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "ad.setup",
+      "to": "x.setupApp",
+      "label": "Snapshot",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "x.setupApp",
+      "to": "tbl.stores",
+      "label": "đọc cửa hàng",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "uc.list",
+      "to": "port.stock",
+      "label": "List(lowOnly)",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "port.stock",
+      "to": "repo.stock",
+      "label": "List",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "repo.stock",
+      "to": "tbl.products",
+      "label": "ListStock: sản phẩm QUANTITY của cửa hàng",
+      "order": 11,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e12",
+      "from": "repo.stock",
+      "to": "tbl.levels",
+      "label": "LEFT JOIN stock_levels, thiếu dòng = tồn 0",
+      "order": 12,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e13",
+      "from": "repo.stock",
+      "to": "dom.item",
+      "label": "[]StockItem, Low = ACTIVE ∧ min_stock ∧ tồn ≤ min_stock",
+      "order": 13,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e14",
+      "from": "uc.list",
+      "to": "h.list",
+      "label": "[]StockItem",
+      "order": 14,
+      "path": "happy"
+    },
+    {
+      "id": "e15",
+      "from": "h.list",
+      "to": "user",
+      "label": "200 OK + danh sách tồn",
+      "order": 15,
+      "path": "happy"
+    },
+    {
+      "id": "e16",
+      "from": "uc.list",
+      "to": "dom.item",
+      "label": "xóa AvgCost",
+      "order": 14,
+      "path": "alt",
+      "condition": "người xem không có cost.view (Nhân viên)"
+    },
+    {
+      "id": "e17",
+      "from": "repo.stock",
+      "to": "tbl.levels",
+      "label": "chỉ giữ sản phẩm Sắp hết",
+      "order": 12,
+      "path": "alt",
+      "condition": "filter=low: ACTIVE, có min_stock, tồn ≤ min_stock",
+      "group": "tx"
+    },
+    {
+      "id": "e18",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 2,
+      "path": "error",
+      "condition": "người dùng không thuộc cửa hàng"
+    },
+    {
+      "id": "e19",
+      "from": "uc.qstore",
+      "to": "user",
+      "label": "404 CAPABILITY_MISSING",
+      "order": 5,
+      "path": "error",
+      "condition": "cửa hàng không có inv.quantity"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Transaction chỉ đọc (InReadTx)"
+    }
+  ],
+  "entities": [
+    {
+      "name": "StockItem",
+      "symbol": "internal/inventory/app.StockItem",
+      "file": "internal/inventory/app/ports.go",
+      "line": 123,
+      "description": "Một dòng màn Tồn kho (kiểu đọc của app).",
+      "fields": [
+        {
+          "name": "ProductID",
+          "type": "uuid.UUID",
+          "meaning": "Sản phẩm"
+        },
+        {
+          "name": "Name",
+          "type": "string",
+          "meaning": "Tên sản phẩm"
+        },
+        {
+          "name": "Unit",
+          "type": "string",
+          "meaning": "Đơn vị"
+        },
+        {
+          "name": "CategoryID",
+          "type": "*uuid.UUID",
+          "meaning": "Nhóm; nil = Chưa phân nhóm"
+        },
+        {
+          "name": "Active",
+          "type": "bool",
+          "meaning": "Đang bán"
+        },
+        {
+          "name": "MinStock",
+          "type": "*kernel.Quantity",
+          "meaning": "Ngưỡng Sắp hết; nil = không cảnh báo"
+        },
+        {
+          "name": "OnHand",
+          "type": "kernel.Quantity",
+          "meaning": "Tồn; 0 khi chưa nhập lần nào (Q22)"
+        },
+        {
+          "name": "AvgCost",
+          "type": "*kernel.Money",
+          "meaning": "Chỉ khi người xem có cost.view"
+        }
+      ],
+      "invariants": [
+        {
+          "text": "Low() ⇔ Active ∧ MinStock ≠ nil ∧ OnHand ≤ MinStock (cũng là điều kiện của query)",
+          "rule": "UC-15"
+        },
+        {
+          "text": "Không có cost.view thì AvgCost luôn nil",
+          "rule": "Q13"
+        }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "người dùng không thuộc cửa hàng",
+      "node": "h.tenant",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.capability",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng này không có chức năng kho theo số lượng",
+      "condition": "không có inv.quantity",
+      "node": "uc.qstore",
+      "symbol": "internal/inventory/domain.ErrCapabilityMissing",
+      "file": "internal/inventory/domain/errors.go",
+      "line": 14
+    }
+  ],
+  "rules": [
+    {
+      "id": "UC-15",
+      "text": "Sắp hết: sản phẩm QUANTITY đang bán, có min_stock và tồn ≤ min_stock; không đặt min_stock hoặc ngừng bán thì không bao giờ xuất hiện.",
+      "symbol": "query:ListStock",
+      "file": "db/queries/inventory/stock.sql",
+      "line": 27
+    },
+    {
+      "id": "Q22",
+      "text": "Sản phẩm chưa có dòng stock_levels coi tồn = 0.",
+      "symbol": "query:ListStock",
+      "file": "db/queries/inventory/stock.sql",
+      "line": 27
+    },
+    {
+      "id": "Q13",
+      "text": "Giá vốn chỉ hiện ở màn Tồn kho cho người có cost.view.",
+      "symbol": "internal/inventory/app.(*Service).ListStock",
+      "file": "internal/inventory/app/stock.go",
+      "line": 13
+    },
+    {
+      "id": "Q4",
+      "text": "Danh sách tồn trả đủ, không phân trang; sắp theo tên.",
+      "symbol": "query:ListStock",
+      "file": "db/queries/inventory/stock.sql",
+      "line": 27
+    }
+  ]
+}

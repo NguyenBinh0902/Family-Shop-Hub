@@ -242,10 +242,12 @@ func (b builders) inventory(tx pgx.Tx) inventoryapp.Repos {
 	return inventoryapp.Repos{
 		Suppliers: inventorypg.NewSuppliers(tx),
 		Receipts:  inventorypg.NewReceipts(tx),
+		Counts:    inventorypg.NewStockCounts(tx),
 		Stock:     inventorypg.NewStock(tx),
 		Products:  inventorycatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx))),
 		Stores:    inventorysetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
 		Cash:      inventorycash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
+		Audit:     audit.NewWriter(tx, b.clock),
 	}
 }
 
