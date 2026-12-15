@@ -94,12 +94,23 @@ func (s *Service) count(ctx context.Context, r Repos, scope tenant.Scope, draft 
 	if err != nil {
 		return err
 	}
+	// Q7: a concurrent request with the same id may have waited on the lock
+	// above while the first one recorded the count and moved the stock.
+	// Comparing with the stock it saw would then answer STOCK_CHANGED, so
+	// look for the id again first: each statement of a READ COMMITTED
+	// transaction sees what committed before it started.
+	if _, err := r.Counts.Get(ctx, scope.HouseholdID, scope.StoreID, draft.ID()); err == nil {
+		return ErrDuplicate
+	} else if !errors.Is(err, ErrNotFound) {
+		return err
+	}
 	count, moves, err := draft.Confirm(levels, now)
 	if err != nil {
 		return err
 	}
-	// The count goes first: a concurrent request with the same id waits
-	// here and then fails with ErrDuplicate.
+	// The count goes before the stock changes: two requests that reach this
+	// point together collide on the primary key, and the loser gets
+	// ErrDuplicate.
 	if err := r.Counts.Create(ctx, count); err != nil {
 		return err
 	}

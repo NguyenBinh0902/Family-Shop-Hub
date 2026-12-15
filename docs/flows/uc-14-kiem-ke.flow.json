@@ -120,7 +120,7 @@
       "label": "checkCountProducts",
       "symbol": "internal/inventory/app.checkCountProducts",
       "file": "internal/inventory/app/counts.go",
-      "line": 140,
+      "line": 151,
       "signature": "func checkCountProducts(ctx context.Context, r Repos, scope tenant.Scope, ids []uuid.UUID) error",
       "description": "Mọi sản phẩm phải là sản phẩm QUANTITY của cửa hàng (đang bán hay ngừng bán đều đếm được); gom lỗi theo dòng.",
       "status": "implemented"
@@ -213,7 +213,7 @@
       "label": "CountDraft.Confirm",
       "symbol": "internal/inventory/domain.CountDraft.Confirm",
       "file": "internal/inventory/domain/stock_count.go",
-      "line": 109,
+      "line": 112,
       "signature": "func (d CountDraft) Confirm(levels map[uuid.UUID]*StockLevel, now time.Time) (StockCount, []Movement, error)",
       "description": "tồn của dòng nào khác tồn người dùng đã thấy thì không đổi gì và trả STOCK_CHANGED kèm tồn hiện tại; ngược lại đặt tồn = số đếm, mỗi dòng lệch một movement ADJUSTMENT theo giá vốn hiện tại (0 nếu chưa có).",
       "rules": [
@@ -852,7 +852,7 @@
       "label": "ErrDuplicate, rollback",
       "order": 26,
       "path": "alt",
-      "condition": "request khác cùng id commit trước (stock_counts_pkey)",
+      "condition": "request khác cùng id commit trước (stock_counts_pkey), hoặc tìm thấy phiếu sau Lock (e62)",
       "group": "tx"
     },
     {
@@ -944,6 +944,16 @@
       "order": 26,
       "path": "error",
       "condition": "sau ErrDuplicate, id thuộc phiếu của cửa hàng khác"
+    },
+    {
+      "id": "e62",
+      "from": "uc.countTx",
+      "to": "port.counts",
+      "label": "Get(id) lại sau Lock → ErrDuplicate",
+      "order": 21,
+      "path": "alt",
+      "condition": "request cùng id chờ khóa trong lúc request đầu ghi phiếu và đổi tồn; không so tồn nữa, đọc lại phiếu đã có → 200 (Q7)",
+      "group": "tx"
     }
   ],
   "groups": [
@@ -1228,14 +1238,14 @@
       "text": "Không có nháp trên server: mỗi dòng gửi tồn người dùng đã thấy; khác tồn lúc xác nhận → 409 STOCK_CHANGED kèm tồn mới.",
       "symbol": "internal/inventory/domain.CountDraft.Confirm",
       "file": "internal/inventory/domain/stock_count.go",
-      "line": 109
+      "line": 112
     },
     {
       "id": "Q21",
       "text": "Movement ADJUSTMENT lấy giá vốn bình quân hiện tại, 0 nếu sản phẩm chưa có giá vốn; giá vốn không đổi.",
       "symbol": "internal/inventory/domain.CountDraft.Confirm",
       "file": "internal/inventory/domain/stock_count.go",
-      "line": 109
+      "line": 112
     },
     {
       "id": "BR-26",
@@ -1249,7 +1259,7 @@
       "text": "Mỗi dòng lệch đúng một movement; on_hand luôn bằng tổng movement.",
       "symbol": "internal/inventory/domain.CountDraft.Confirm",
       "file": "internal/inventory/domain/stock_count.go",
-      "line": 109
+      "line": 112
     },
     {
       "id": "Q20",

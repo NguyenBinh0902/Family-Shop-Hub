@@ -90,6 +90,9 @@ func NewCountDraft(id, householdID, storeID, createdBy uuid.UUID, reason string,
 	return d, nil
 }
 
+// ID is the count's id, chosen by the client (Q7).
+func (d CountDraft) ID() uuid.UUID { return d.id }
+
 // ProductIDs lists the counted products in form order.
 func (d CountDraft) ProductIDs() []uuid.UUID {
 	ids := make([]uuid.UUID, 0, len(d.lines))
