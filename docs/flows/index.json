@@ -68,6 +68,43 @@
       "planned": 0,
       "implemented": 14,
       "updatedAt": "2026-12-15"
+    },
+    {
+      "slug": "uc-16-ban-tai-quay",
+      "name": "Bán tại quầy",
+      "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/orders",
+        "operationId": "createOrder"
+      },
+      "useCases": [
+        "UC-16"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 28,
+      "updatedAt": "2026-12-19",
+      "commit": "b996702"
+    },
+    {
+      "slug": "uc-21-chi-tiet-don",
+      "name": "Xem chi tiết đơn (dữ liệu in hóa đơn)",
+      "summary": "Trả đủ dữ liệu để xem và in một đơn: cửa hàng, người bán, dòng, thanh toán, phiếu đảo nếu đã hủy; không có giá vốn. Nhân viên chỉ xem được đơn mình tạo.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/orders/{orderId}",
+        "operationId": "getOrder"
+      },
+      "useCases": [
+        "UC-16",
+        "UC-21"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 10,
+      "updatedAt": "2026-12-19",
+      "commit": "b996702"
     }
   ]
 }

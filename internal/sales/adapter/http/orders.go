@@ -1,0 +1,102 @@
+package http
+
+import (
+	"context"
+	"fmt"
+
+	"familyshop-hub/internal/platform/httpapi"
+	"familyshop-hub/internal/sales/app"
+	"familyshop-hub/internal/sales/domain"
+)
+
+func toOrderInput(b httpapi.OrderInput) (domain.OrderInput, error) {
+	in := domain.OrderInput{Note: text(b.Note)}
+	if b.Discount != nil {
+		t, err := parseEnum(discountCode, b.Discount.Type, "discount.type")
+		if err != nil {
+			return domain.OrderInput{}, err
+		}
+		in.Discount = domain.DiscountInput{Type: t, Value: b.Discount.Value}
+	}
+	for _, l := range b.Lines {
+		in.Lines = append(in.Lines, domain.LineInput{ProductID: l.ProductId, Quantity: l.Quantity, UnitPrice: l.UnitPrice})
+	}
+	for i, p := range b.Payments {
+		m, err := parseEnum(paymentCode, p.Method, fmt.Sprintf("payments[%d].method", i))
+		if err != nil {
+			return domain.OrderInput{}, err
+		}
+		in.Payments = append(in.Payments, domain.PaymentInput{Method: m, AccountID: p.AccountId, Amount: p.Amount, Tendered: p.Tendered})
+	}
+	return in, nil
+}
+
+// toOrder shows an order without its costs: the till and the invoice never
+// show them.
+func toOrder(v app.OrderView) httpapi.Order {
+	out := httpapi.Order{
+		Id: v.ID, Number: v.Number, BusinessDate: date(v.BusinessDate), Status: statusCode[v.Status],
+		Subtotal: int64(v.Subtotal), Discount: httpapi.OrderDiscount{Type: discountCode[v.Discount.Type], Value: v.Discount.Value},
+		DiscountAmount: int64(v.DiscountAmount), Total: int64(v.Total), Note: v.Note, CreatedBy: v.CreatedBy,
+		SellerName: v.SellerName, CreatedAt: v.CreatedAt, CompletedAt: v.CompletedAt,
+		Store: httpapi.OrderStore{Name: v.Store.Name, Address: v.Store.Address, Phone: v.Store.Phone},
+		Lines: make([]httpapi.OrderLine, 0, len(v.Lines)), Payments: make([]httpapi.OrderPayment, 0, len(v.Payments)),
+	}
+	for _, l := range v.Lines {
+		out.Lines = append(out.Lines, httpapi.OrderLine{
+			LineNo: l.LineNo, ProductId: l.ProductID, ProductName: l.ProductName, Unit: l.Unit,
+			Quantity: l.Quantity.String(), UnitPrice: int64(l.UnitPrice), LineTotal: int64(l.LineTotal),
+		})
+	}
+	for i, p := range v.Payments {
+		pay := httpapi.OrderPayment{Method: paymentCode[p.Method], AccountId: p.AccountID, Amount: int64(p.Amount),
+			Change: int64(p.Change())}
+		if p.Tendered != nil {
+			t := int64(*p.Tendered)
+			pay.Tendered = &t
+		}
+		if i < len(v.Accounts) && p.AccountID != nil {
+			pay.AccountName, pay.AccountLast4 = optional(v.Accounts[i].Name), optional(v.Accounts[i].Last4)
+		}
+		out.Payments = append(out.Payments, pay)
+	}
+	if v.Reversal != nil && v.CancelledAt != nil {
+		out.Reversal = &httpapi.OrderReversal{Reason: v.Reversal.Reason, Total: int64(v.Reversal.Total),
+			CancelledAt: *v.CancelledAt, CancelledByName: v.Reversal.CancelledByName}
+	}
+	return out
+}
+
+// CreateOrder implements UC-16: 201 for a new order, 200 when the same
+// order was already recorded with this id (BR-17).
+func (h *Handler) CreateOrder(ctx context.Context, req httpapi.CreateOrderRequestObject) (httpapi.CreateOrderResponseObject, error) {
+	sc, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in, err := toOrderInput(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	view, created, err := h.svc.CreateOrder(ctx, sc, req.Body.Id, in)
+	if err != nil {
+		return nil, err
+	}
+	if created {
+		return httpapi.CreateOrder201JSONResponse(toOrder(view)), nil
+	}
+	return httpapi.CreateOrder200JSONResponse(toOrder(view)), nil
+}
+
+// GetOrder implements the order detail of UC-16 and UC-21.
+func (h *Handler) GetOrder(ctx context.Context, req httpapi.GetOrderRequestObject) (httpapi.GetOrderResponseObject, error) {
+	sc, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	view, err := h.svc.Order(ctx, sc, req.OrderId)
+	if err != nil {
+		return nil, err
+	}
+	return httpapi.GetOrder200JSONResponse(toOrder(view)), nil
+}

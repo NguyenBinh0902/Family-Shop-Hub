@@ -43,6 +43,27 @@ func (e AttributeDefinitionType) Valid() bool {
 	}
 }
 
+// Defines values for DiscountType.
+const (
+	DiscountTypeAMOUNT  DiscountType = "AMOUNT"
+	DiscountTypeNONE    DiscountType = "NONE"
+	DiscountTypePERCENT DiscountType = "PERCENT"
+)
+
+// Valid indicates whether the value is a known member of the DiscountType enum.
+func (e DiscountType) Valid() bool {
+	switch e {
+	case DiscountTypeAMOUNT:
+		return true
+	case DiscountTypeNONE:
+		return true
+	case DiscountTypePERCENT:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthDatabase.
 const (
 	HealthDatabaseOk HealthDatabase = "ok"
@@ -73,21 +94,42 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for OrderStatus.
+const (
+	CANCELLED OrderStatus = "CANCELLED"
+	COMPLETED OrderStatus = "COMPLETED"
+	OPEN      OrderStatus = "OPEN"
+)
+
+// Valid indicates whether the value is a known member of the OrderStatus enum.
+func (e OrderStatus) Valid() bool {
+	switch e {
+	case CANCELLED:
+		return true
+	case COMPLETED:
+		return true
+	case OPEN:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PaymentMethod.
 const (
-	BANKTRANSFER PaymentMethod = "BANK_TRANSFER"
-	CASH         PaymentMethod = "CASH"
-	EWALLET      PaymentMethod = "EWALLET"
+	PaymentMethodBANKTRANSFER PaymentMethod = "BANK_TRANSFER"
+	PaymentMethodCASH         PaymentMethod = "CASH"
+	PaymentMethodEWALLET      PaymentMethod = "EWALLET"
 )
 
 // Valid indicates whether the value is a known member of the PaymentMethod enum.
 func (e PaymentMethod) Valid() bool {
 	switch e {
-	case BANKTRANSFER:
+	case PaymentMethodBANKTRANSFER:
 		return true
-	case CASH:
+	case PaymentMethodCASH:
 		return true
-	case EWALLET:
+	case PaymentMethodEWALLET:
 		return true
 	default:
 		return false
@@ -127,6 +169,33 @@ func (e Role) Valid() bool {
 	case OWNER:
 		return true
 	case STAFF:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SalePaymentMethod.
+const (
+	SalePaymentMethodBANKTRANSFER SalePaymentMethod = "BANK_TRANSFER"
+	SalePaymentMethodCASH         SalePaymentMethod = "CASH"
+	SalePaymentMethodDEBT         SalePaymentMethod = "DEBT"
+	SalePaymentMethodDEPOSIT      SalePaymentMethod = "DEPOSIT"
+	SalePaymentMethodEWALLET      SalePaymentMethod = "EWALLET"
+)
+
+// Valid indicates whether the value is a known member of the SalePaymentMethod enum.
+func (e SalePaymentMethod) Valid() bool {
+	switch e {
+	case SalePaymentMethodBANKTRANSFER:
+		return true
+	case SalePaymentMethodCASH:
+		return true
+	case SalePaymentMethodDEBT:
+		return true
+	case SalePaymentMethodDEPOSIT:
+		return true
+	case SalePaymentMethodEWALLET:
 		return true
 	default:
 		return false
@@ -384,6 +453,9 @@ type CreatedInvitation struct {
 	StoreId   *openapi_types.UUID `json:"storeId,omitempty"`
 }
 
+// DiscountType defines model for DiscountType.
+type DiscountType string
+
 // EntityInfo defines model for EntityInfo.
 type EntityInfo struct {
 	Address *string `json:"address,omitempty"`
@@ -506,6 +578,170 @@ type MyStore struct {
 	Name   string             `json:"name"`
 	Role   Role               `json:"role"`
 	Status StoreStatus        `json:"status"`
+}
+
+// Order defines model for Order.
+type Order struct {
+	BusinessDate openapi_types.Date `json:"businessDate"`
+	CompletedAt  *time.Time         `json:"completedAt,omitempty"`
+	CreatedAt    time.Time          `json:"createdAt"`
+	CreatedBy    openapi_types.UUID `json:"createdBy"`
+	Discount     OrderDiscount      `json:"discount"`
+
+	// DiscountAmount Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	DiscountAmount Money              `json:"discountAmount"`
+	Id             openapi_types.UUID `json:"id"`
+	Lines          []OrderLine        `json:"lines"`
+	Note           string             `json:"note"`
+
+	// Number Example: 261201-001
+	Number   string         `json:"number"`
+	Payments []OrderPayment `json:"payments"`
+	Reversal *OrderReversal `json:"reversal,omitempty"`
+
+	// SellerName Tên người bán
+	SellerName string      `json:"sellerName"`
+	Status     OrderStatus `json:"status"`
+
+	// Store Phần đầu hóa đơn.
+	Store OrderStore `json:"store"`
+
+	// Subtotal Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Subtotal Money `json:"subtotal"`
+
+	// Total Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Total Money `json:"total"`
+}
+
+// OrderDiscount defines model for OrderDiscount.
+type OrderDiscount struct {
+	Type DiscountType `json:"type"`
+
+	// Value Số tiền (AMOUNT) hoặc phần trăm 0–100 (PERCENT); 0 với NONE.
+	Value int64 `json:"value"`
+}
+
+// OrderInput defines model for OrderInput.
+type OrderInput struct {
+	Discount *OrderDiscount `json:"discount,omitempty"`
+
+	// Id UUID v7 do client sinh (BR-17).
+	Id       openapi_types.UUID  `json:"id"`
+	Lines    []OrderLineInput    `json:"lines"`
+	Note     *string             `json:"note,omitempty"`
+	Payments []OrderPaymentInput `json:"payments"`
+}
+
+// OrderLine Snapshot lúc bán (BR-16); không có giá vốn.
+type OrderLine struct {
+	LineNo int `json:"lineNo"`
+
+	// LineTotal Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	LineTotal   Money              `json:"lineTotal"`
+	ProductId   openapi_types.UUID `json:"productId"`
+	ProductName string             `json:"productName"`
+
+	// Quantity Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	Quantity Quantity `json:"quantity"`
+	Unit     string   `json:"unit"`
+
+	// UnitPrice Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	UnitPrice Money `json:"unitPrice"`
+}
+
+// OrderLineInput defines model for OrderLineInput.
+type OrderLineInput struct {
+	ProductId openapi_types.UUID `json:"productId"`
+
+	// Quantity Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	Quantity Quantity `json:"quantity"`
+
+	// UnitPrice Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	UnitPrice Money `json:"unitPrice"`
+}
+
+// OrderPayment defines model for OrderPayment.
+type OrderPayment struct {
+	AccountId    *openapi_types.UUID `json:"accountId,omitempty"`
+	AccountLast4 *string             `json:"accountLast4,omitempty"`
+
+	// AccountName Tên ngân hàng hoặc ví.
+	AccountName *string `json:"accountName,omitempty"`
+
+	// Amount Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Amount Money `json:"amount"`
+
+	// Change Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Change Money `json:"change"`
+
+	// Method DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+	Method SalePaymentMethod `json:"method"`
+
+	// Tendered Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Tendered *Money `json:"tendered,omitempty"`
+}
+
+// OrderPaymentInput defines model for OrderPaymentInput.
+type OrderPaymentInput struct {
+	// AccountId Tài khoản/ví nhận tiền; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (Q4).
+	AccountId *openapi_types.UUID `json:"accountId,omitempty"`
+
+	// Amount Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Amount Money `json:"amount"`
+
+	// Method DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+	Method SalePaymentMethod `json:"method"`
+
+	// Tendered Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Tendered *Money `json:"tendered,omitempty"`
+}
+
+// OrderReversal defines model for OrderReversal.
+type OrderReversal struct {
+	CancelledAt     time.Time `json:"cancelledAt"`
+	CancelledByName string    `json:"cancelledByName"`
+	Reason          string    `json:"reason"`
+
+	// Total Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Total Money `json:"total"`
+}
+
+// OrderStatus defines model for OrderStatus.
+type OrderStatus string
+
+// OrderStore Phần đầu hóa đơn.
+type OrderStore struct {
+	Address string `json:"address"`
+	Name    string `json:"name"`
+	Phone   string `json:"phone"`
 }
 
 // PasswordResetConfirm defines model for PasswordResetConfirm.
@@ -738,6 +974,9 @@ type RegisterRequest struct {
 
 // Role defines model for Role.
 type Role string
+
+// SalePaymentMethod DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+type SalePaymentMethod string
 
 // StockCount defines model for StockCount.
 type StockCount struct {
@@ -1067,6 +1306,9 @@ type RenameCategoryJSONRequestBody = CategoryName
 // CloseStoreJSONRequestBody defines body for CloseStore for application/json ContentType.
 type CloseStoreJSONRequestBody = CloseStore
 
+// CreateOrderJSONRequestBody defines body for CreateOrder for application/json ContentType.
+type CreateOrderJSONRequestBody = OrderInput
+
 // CreateProductJSONRequestBody defines body for CreateProduct for application/json ContentType.
 type CreateProductJSONRequestBody = ProductInput
 
@@ -1198,6 +1440,12 @@ type ServerInterface interface {
 	// CloseStore Đóng cửa hàng vĩnh viễn, phải gõ lại tên (UC-08, BR-05)
 	// (POST /stores/{storeId}/close)
 	CloseStore(c *gin.Context, storeId openapi_types.UUID)
+	// CreateOrder Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18.
+	// (POST /stores/{storeId}/orders)
+	CreateOrder(c *gin.Context, storeId openapi_types.UUID)
+	// GetOrder Một đơn với đủ dữ liệu để in (UC-21); Nhân viên chỉ xem được đơn mình tạo (Q2)
+	// (GET /stores/{storeId}/orders/{orderId})
+	GetOrder(c *gin.Context, storeId openapi_types.UUID, orderId openapi_types.UUID)
 	// ListPaymentAccounts Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23)
 	// (GET /stores/{storeId}/payment-accounts)
 	ListPaymentAccounts(c *gin.Context, storeId openapi_types.UUID)
@@ -2252,6 +2500,65 @@ func (siw *ServerInterfaceWrapper) CloseStore(c *gin.Context) {
 	siw.Handler.CloseStore(c, storeId)
 }
 
+// CreateOrder operation middleware
+func (siw *ServerInterfaceWrapper) CreateOrder(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateOrder(c, storeId)
+}
+
+// GetOrder operation middleware
+func (siw *ServerInterfaceWrapper) GetOrder(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "orderId" -------------
+	var orderId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orderId", c.Param("orderId"), &orderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter orderId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetOrder(c, storeId, orderId)
+}
+
 // ListPaymentAccounts operation middleware
 func (siw *ServerInterfaceWrapper) ListPaymentAccounts(c *gin.Context) {
 
@@ -3037,6 +3344,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/stores/:storeId/stock-counts/:countId", wrapper.GetStockCount)
 	router.GET(options.BaseURL+"/stores/:storeId/stock", wrapper.ListStock)
 	router.GET(options.BaseURL+"/stores/:storeId/stock/summary", wrapper.GetStockSummary)
+	router.POST(options.BaseURL+"/stores/:storeId/orders", wrapper.CreateOrder)
+	router.GET(options.BaseURL+"/stores/:storeId/orders/:orderId", wrapper.GetOrder)
 }
 
 type ErrorApplicationProblemPlusJSONResponse Problem
@@ -4563,6 +4872,100 @@ func (response CloseStoredefaultApplicationProblemPlusJSONResponse) VisitCloseSt
 	return err
 }
 
+type CreateOrderRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Body    *CreateOrderJSONRequestBody
+}
+
+type CreateOrderResponseObject interface {
+	VisitCreateOrderResponse(w http.ResponseWriter) error
+}
+
+type CreateOrder200JSONResponse Order
+
+func (response CreateOrder200JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrder201JSONResponse Order
+
+func (response CreateOrder201JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateOrderdefaultApplicationProblemPlusJSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrderRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	OrderId openapi_types.UUID `json:"orderId"`
+}
+
+type GetOrderResponseObject interface {
+	VisitGetOrderResponse(w http.ResponseWriter) error
+}
+
+type GetOrder200JSONResponse Order
+
+func (response GetOrder200JSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetOrderdefaultApplicationProblemPlusJSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPaymentAccountsRequestObject struct {
 	StoreId openapi_types.UUID `json:"storeId"`
 }
@@ -5537,6 +5940,12 @@ type StrictServerInterface interface {
 	// CloseStore Đóng cửa hàng vĩnh viễn, phải gõ lại tên (UC-08, BR-05)
 	// (POST /stores/{storeId}/close)
 	CloseStore(ctx context.Context, request CloseStoreRequestObject) (CloseStoreResponseObject, error)
+	// CreateOrder Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18.
+	// (POST /stores/{storeId}/orders)
+	CreateOrder(ctx context.Context, request CreateOrderRequestObject) (CreateOrderResponseObject, error)
+	// GetOrder Một đơn với đủ dữ liệu để in (UC-21); Nhân viên chỉ xem được đơn mình tạo (Q2)
+	// (GET /stores/{storeId}/orders/{orderId})
+	GetOrder(ctx context.Context, request GetOrderRequestObject) (GetOrderResponseObject, error)
 	// ListPaymentAccounts Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23)
 	// (GET /stores/{storeId}/payment-accounts)
 	ListPaymentAccounts(ctx context.Context, request ListPaymentAccountsRequestObject) (ListPaymentAccountsResponseObject, error)
@@ -6999,6 +7408,77 @@ func (sh *strictHandler) CloseStore(ctx *gin.Context, storeId openapi_types.UUID
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(CloseStoreResponseObject); ok {
 		if err := validResponse.VisitCloseStoreResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateOrder operation middleware
+func (sh *strictHandler) CreateOrder(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request CreateOrderRequestObject
+
+	request.StoreId = storeId
+
+	var body CreateOrderJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreateOrder(ctx, request.(CreateOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateOrder")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateOrderResponseObject); ok {
+		if err := validResponse.VisitCreateOrderResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrder operation middleware
+func (sh *strictHandler) GetOrder(ctx *gin.Context, storeId openapi_types.UUID, orderId openapi_types.UUID) {
+	var request GetOrderRequestObject
+
+	request.StoreId = storeId
+	request.OrderId = orderId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetOrder(ctx, request.(GetOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrder")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetOrderResponseObject); ok {
+		if err := validResponse.VisitGetOrderResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

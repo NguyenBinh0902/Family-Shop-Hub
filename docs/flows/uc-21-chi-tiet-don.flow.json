@@ -1,0 +1,360 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-21-chi-tiet-don",
+    "name": "Xem chi tiết đơn (dữ liệu in hóa đơn)",
+    "summary": "Trả đủ dữ liệu để xem và in một đơn: cửa hàng, người bán, dòng, thanh toán, phiếu đảo nếu đã hủy; không có giá vốn. Nhân viên chỉ xem được đơn mình tạo.",
+    "entrypoint": {
+      "method": "GET",
+      "path": "/api/v1/stores/{storeId}/orders/{orderId}",
+      "operationId": "getOrder"
+    },
+    "useCases": [
+      "UC-16",
+      "UC-21"
+    ],
+    "contexts": [
+      "sales",
+      "setup",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-19",
+    "commit": "b996702"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Mở chi tiết đơn để xem, in lại hoặc chia sẻ hóa đơn.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL; người không thuộc cửa hàng bị chặn.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.get",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "sales",
+      "label": "GetOrder",
+      "symbol": "internal/sales/adapter/http.(*Handler).GetOrder",
+      "file": "internal/sales/adapter/http/orders.go",
+      "line": 92,
+      "signature": "func (h *Handler) GetOrder(ctx context.Context, req httpapi.GetOrderRequestObject) (httpapi.GetOrderResponseObject, error)",
+      "description": "Gọi Order rồi đổi OrderView sang JSON: số lượng dạng chuỗi, tiền thối của khoản tiền mặt, phiếu đảo nếu đã hủy. Không có giá vốn.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.order",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "Order",
+      "symbol": "internal/sales/app.(*Service).Order",
+      "file": "internal/sales/app/orders.go",
+      "line": 207,
+      "signature": "func (s *Service) Order(ctx context.Context, scope tenant.Scope, id uuid.UUID) (OrderView, error)",
+      "description": "Quyền sale.create; đọc cửa hàng (core.pos) và đơn trong InReadTx. Nhân viên chỉ xem đơn mình tạo, đơn khác như không tồn tại (Q2).",
+      "rules": [
+        "Q2",
+        "UC-21"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "StoreInfo",
+      "symbol": "internal/sales/app.StoreInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 59,
+      "description": "Thông tin cửa hàng in trên hóa đơn: tên, địa chỉ, số điện thoại.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.orders",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "OrderRepository",
+      "symbol": "internal/sales/app.OrderRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 113,
+      "description": "Đọc đơn kèm tên người bán, tài khoản nhận tiền, phiếu đảo.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.orders",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "postgres.Orders",
+      "symbol": "internal/sales/adapter/postgres.Orders.Get",
+      "file": "internal/sales/adapter/postgres/orders.go",
+      "line": 76,
+      "signature": "func (r Orders) Get(ctx context.Context, householdID, storeID, id uuid.UUID) (app.OrderView, error)",
+      "description": "Cài đặt bằng sqlc.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.orders",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "sales_orders",
+      "symbol": "table:sales_orders",
+      "file": "db/migrations/0009_sales.sql",
+      "line": 7,
+      "description": "Đơn; tên người bán lấy từ users nên thành viên đã bị thu hồi vẫn hiện tên (UC-04).",
+      "rules": [
+        "UC-04"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.lines",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "sales_order_lines",
+      "symbol": "table:sales_order_lines",
+      "file": "db/migrations/0009_sales.sql",
+      "line": 60,
+      "description": "Dòng đơn với snapshot.",
+      "rules": [
+        "BR-16"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.payments",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "sales_payments",
+      "symbol": "table:sales_payments",
+      "file": "db/migrations/0009_sales.sql",
+      "line": 85,
+      "description": "Thanh toán; tên và 4 số cuối tài khoản, kể cả tài khoản đã ngưng.",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "GET /api/v1/stores/{storeId}/orders/{orderId}",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.get",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.get",
+      "to": "uc.order",
+      "label": "Order(scope, id)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.order",
+      "to": "port.stores",
+      "label": "Snapshot: có core.pos?",
+      "order": 4,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e5",
+      "from": "uc.order",
+      "to": "port.orders",
+      "label": "Get(id)",
+      "order": 5,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e6",
+      "from": "port.orders",
+      "to": "repo.orders",
+      "label": "Get",
+      "order": 6,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e7",
+      "from": "repo.orders",
+      "to": "tbl.orders",
+      "label": "GetOrder (+ users, sales_reversals)",
+      "order": 7,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e8",
+      "from": "repo.orders",
+      "to": "tbl.lines",
+      "label": "ListOrderLines",
+      "order": 8,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e9",
+      "from": "repo.orders",
+      "to": "tbl.payments",
+      "label": "ListPayments (+ tài khoản, ví)",
+      "order": 9,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e10",
+      "from": "uc.order",
+      "to": "h.get",
+      "label": "OrderView",
+      "order": 10,
+      "path": "happy"
+    },
+    {
+      "id": "e11",
+      "from": "h.get",
+      "to": "user",
+      "label": "200 Order",
+      "order": 11,
+      "path": "happy"
+    },
+    {
+      "id": "e12",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 2,
+      "path": "error",
+      "condition": "người dùng không thuộc cửa hàng"
+    },
+    {
+      "id": "e13",
+      "from": "uc.order",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 3,
+      "path": "error",
+      "condition": "vai trò không có sale.create"
+    },
+    {
+      "id": "e14",
+      "from": "uc.order",
+      "to": "user",
+      "label": "404 CAPABILITY_MISSING",
+      "order": 4,
+      "path": "error",
+      "condition": "cửa hàng không có core.pos"
+    },
+    {
+      "id": "e15",
+      "from": "uc.order",
+      "to": "user",
+      "label": "404 ORDER_NOT_FOUND",
+      "order": 5,
+      "path": "error",
+      "condition": "không có đơn này ở cửa hàng, hoặc Nhân viên mở đơn người khác (Q2)"
+    }
+  ],
+  "groups": [
+    {
+      "id": "read",
+      "label": "Một transaction chỉ đọc (InReadTx)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "người dùng không thuộc cửa hàng",
+      "node": "h.tenant",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.noPermission",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "vai trò không có sale.create",
+      "node": "uc.order",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.capability",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không bán tại quầy",
+      "condition": "cửa hàng không có core.pos",
+      "node": "uc.order",
+      "symbol": "internal/sales/domain.ErrCapabilityMissing",
+      "file": "internal/sales/domain/errors.go",
+      "line": 22
+    },
+    {
+      "id": "err.notFound",
+      "code": "ORDER_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy đơn",
+      "condition": "không có đơn này ở cửa hàng, hoặc Nhân viên mở đơn người khác (Q2)",
+      "node": "uc.order",
+      "symbol": "internal/sales/domain.ErrOrderNotFound",
+      "file": "internal/sales/domain/errors.go",
+      "line": 20
+    }
+  ],
+  "rules": [
+    {
+      "id": "Q2",
+      "text": "Nhân viên chỉ xem đơn mình tạo; đơn khác trả 404 như không tồn tại.",
+      "symbol": "internal/sales/app.(*Service).Order",
+      "file": "internal/sales/app/orders.go",
+      "line": 207
+    },
+    {
+      "id": "UC-04",
+      "text": "Tên người bán lấy từ tài khoản người dùng, không mất khi thành viên bị thu hồi.",
+      "symbol": "query:GetOrder",
+      "file": "db/queries/sales/orders.sql",
+      "line": 33
+    }
+  ]
+}

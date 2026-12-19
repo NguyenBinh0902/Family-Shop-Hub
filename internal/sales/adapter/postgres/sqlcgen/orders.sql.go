@@ -436,8 +436,8 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]ListO
 }
 
 const listPayments = `-- name: ListPayments :many
-SELECT p.household_id, p.store_id, p.order_id, p.payment_no, p.method, p.account_id, p.amount, p.tendered, coalesce(b.bank_name, w.provider) AS account_name,
-    right(coalesce(b.account_number, w.account), 4) AS account_last4
+SELECT p.household_id, p.store_id, p.order_id, p.payment_no, p.method, p.account_id, p.amount, p.tendered, coalesce(b.bank_name, w.provider, '')::text AS account_name,
+    right(coalesce(b.account_number, w.account, ''), 4)::text AS account_last4
 FROM sales_payments p
 LEFT JOIN entity_bank_accounts b ON p.method = 'BANK_TRANSFER' AND b.id = p.account_id
 LEFT JOIN entity_wallets w ON p.method = 'EWALLET' AND w.id = p.account_id

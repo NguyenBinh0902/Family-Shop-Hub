@@ -55,8 +55,8 @@ ORDER BY line_no;
 -- name: ListPayments :many
 -- The account's name and last four characters, also for an account no
 -- longer in use: the order keeps naming it.
-SELECT p.*, coalesce(b.bank_name, w.provider) AS account_name,
-    right(coalesce(b.account_number, w.account), 4) AS account_last4
+SELECT p.*, coalesce(b.bank_name, w.provider, '')::text AS account_name,
+    right(coalesce(b.account_number, w.account, ''), 4)::text AS account_last4
 FROM sales_payments p
 LEFT JOIN entity_bank_accounts b ON p.method = 'BANK_TRANSFER' AND b.id = p.account_id
 LEFT JOIN entity_wallets w ON p.method = 'EWALLET' AND w.id = p.account_id

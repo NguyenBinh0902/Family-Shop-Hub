@@ -60,7 +60,7 @@ COMPLETED → CANCELLED (tạo Reversal)
 6. Đánh dấu `has_transactions` cho cửa hàng và sản phẩm.
 7. Sau commit: gọi `InvoiceIssuer` (no-op trong MVP; lỗi không làm hỏng đơn, chỉ log).
 
-Idempotent: đọc đơn theo `id` trước, rồi đọc lại sau khi khóa tồn kho; hai request cùng lúc va nhau ở khóa chính, request thua đọc lại đơn của request thắng. Đơn đã có với cùng `store_id` và cùng `request_hash` thì trả đơn đó (HTTP 200); khác cửa hàng hoặc khác nội dung → 409 `DOCUMENT_ID_TAKEN`.
+Idempotent: đọc đơn theo `id` trước, rồi đọc lại sau khi khóa bộ đếm số đơn (trước khi trừ kho, nên request trùng không bao giờ chạm tới kho); hai request cùng lúc va nhau ở khóa chính, request thua đọc lại đơn của request thắng. Đơn đã có với cùng `store_id` và cùng `request_hash` thì trả đơn đó (HTTP 200); khác cửa hàng hoặc khác nội dung → 409 `DOCUMENT_ID_TAKEN`.
 
 Bất biến ở DB: role ứng dụng không UPDATE/DELETE được dòng đơn, thanh toán, phiếu đảo; của đơn chỉ đổi được `status`, `cancelled_at`, `reversal_id`, và trigger chỉ cho `COMPLETED → CANCELLED` (M7 thêm các bước của đơn `OPEN`).
 
