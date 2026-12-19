@@ -20,6 +20,11 @@
 | Chứng từ gửi lặp (M3) | Phiếu nhập, kiểm kê idempotent theo `id` UUID v7 do client sinh, như đơn bán (BR-17) |
 | Trùng tên, SKU sản phẩm (M3) | Tên: không phân biệt hoa thường, có phân biệt dấu, chỉ giữa sản phẩm đang bán. SKU: duy nhất kể cả ngừng bán |
 | Nhóm sản phẩm (M3) | Tên duy nhất trong cửa hàng; xóa nhóm đưa sản phẩm về "Chưa phân nhóm" |
+| Giá bán đổi khi đang bấm đơn (M4) | Dòng đơn gửi kèm giá đã thấy; khác giá hiện tại → 409 `PRICE_CHANGED`, POS cập nhật rồi bấm lại |
+| Nhân viên xem đơn (M4) | Chỉ đơn mình tạo; doanh thu cả cửa hàng cần `report.store` |
+| Giá vốn sản phẩm không theo dõi tồn (M4) | 0, không đánh dấu thiếu giá vốn, cho tới khi có công thức (M7) |
+| Tài khoản nhận chuyển khoản/ví khi bán (M4) | Bắt buộc chọn nếu chủ thể có tài khoản (ví) đang dùng cùng loại |
+| Chia sẻ hóa đơn (M4) | Ảnh vẽ bằng canvas ở client, không thêm thư viện |
 | Nhà cung cấp (M3) | Dữ liệu cấp hộ, xem và tạo qua route cửa hàng với `stock.receive`; SĐT không bắt duy nhất |
 
 ## CHƯA CHỐT – không implement

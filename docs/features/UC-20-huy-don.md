@@ -18,6 +18,12 @@
 - Đơn bán nợ đã thu một phần → từ chối (ngoài phạm vi MVP).
 - Đơn đã có `einvoice_ref` (sau MVP) → phải xử lý hóa đơn điện tử trước.
 
+## Chi tiết đã chốt (M4)
+- Lý do 1–500 ký tự. Đơn bị khóa (`FOR UPDATE`) trong lúc hủy: hai lần hủy cùng lúc thì lần sau nhận 409 `ORDER_NOT_COMPLETED`, như hủy lần hai.
+- Cửa hàng tạm ngưng hoặc đã đóng → từ chối (BR-05). Hủy được đơn của bất kỳ ngày nào; phiếu đảo ghi vào ngày hủy (BR-29).
+- Nhật ký `sales_order.cancelled` kèm lý do (BR-26).
+- DB chỉ cho role ứng dụng đổi ba cột `status`, `cancelled_at`, `reversal_id` của đơn, và trigger chỉ cho chuyển `COMPLETED → CANCELLED`; dòng đơn, thanh toán, phiếu đảo không UPDATE/DELETE được (BR-15).
+
 ## Tiêu chí chấp nhận
 - **Given** đơn 30.000 hoàn tất ngày 01/12, 2 bánh mì **When** hủy ngày 02/12 **Then** đơn `CANCELLED`, tồn tăng lại 2, báo cáo ngày 01/12 vẫn 30.000, ngày 02/12 ghi −30.000.
 - **Given** đơn đã hủy **When** hủy lần nữa **Then** lỗi.

@@ -10,7 +10,8 @@
 | --- | --- | --- |
 | id | UUID v7 | Do client sinh (BR-17) |
 | household_id, store_id | UUID | |
-| number | string | `yyMMdd-NNN`, NNN đếm lại mỗi ngày nghiệp vụ theo cửa hàng; cấp khi hoàn tất (đơn mở dùng số tạm) |
+| number | string | `yyMMdd-NNN`, NNN đếm lại mỗi ngày nghiệp vụ theo cửa hàng (bảng `sales_order_counters`, khóa tới khi đơn commit nên không nhảy số); cấp khi hoàn tất (đơn mở dùng số tạm) |
+| business_date | date | Ngày `Asia/Ho_Chi_Minh` của `completed_at` (BR-25) |
 | status | `OPEN` \| `COMPLETED` \| `CANCELLED` | |
 | table_id | UUID, nullable | Chỉ khi có `fnb.table` |
 | customer_id | UUID, nullable | |
@@ -20,19 +21,20 @@
 | discount_amount | Money | Đã quy đổi, làm tròn (BR-33) |
 | total | Money | `subtotal − discount_amount` ≥ 0 |
 | note | string | |
+| request_hash | bytes | sha256 nội dung đơn lúc gửi: cùng `id` khác nội dung bị từ chối (BR-17) |
 | version | int | Tăng mỗi lần sửa đơn `OPEN` (optimistic locking) |
 | created_by, created_at | | |
 | completed_by, completed_at | | Thời điểm ghi nhận doanh thu (BR-25) |
 | cancelled_at, reversal_id | | |
 | einvoice_ref | string, nullable | TAX-05 |
 
-**OrderLine**: `id`, `order_id`, `product_id`, `product_name` (snapshot), `options` (jsonb snapshot `[{group, name, price_delta}]`), `quantity`, `unit_price` (giá bán + tổng price_delta), `line_total`, `unit_cost` (snapshot, BR-10), `cost_missing` (bool, BR-28), `serial_unit_id`, `serial` (snapshot).
+**OrderLine**: `order_id`, `line_no`, `product_id`, `product_name` và `unit` (snapshot), `options` (jsonb snapshot `[{group, name, price_delta}]`), `quantity`, `unit_price` (giá bán + tổng price_delta), `line_total`, `unit_cost` (snapshot, BR-10), `cost_missing` (bool, BR-28), `serial_unit_id`, `serial` (snapshot).
 
 Giá vốn của dòng món có công thức = tổng (định lượng nguyên liệu × giá vốn bình quân nguyên liệu) của công thức và tùy chọn, tính lúc hoàn tất.
 
 Giảm giá cấp đơn không phân bổ xuống dòng trong MVP; báo cáo lợi nhuận dùng `total` của đơn và tổng `unit_cost × quantity` các dòng.
 
-**Payment**: `id`, `order_id`, `method` (`CASH` \| `BANK_TRANSFER` \| `EWALLET` \| `DEBT` \| `DEPOSIT`), `account_id` (tài khoản/ví của chủ thể, nullable), `amount` (> 0), `tendered` (khách đưa, chỉ `CASH`, để in tiền thối).
+**Payment**: `order_id`, `payment_no`, `method` (`CASH` \| `BANK_TRANSFER` \| `EWALLET` \| `DEBT` \| `DEPOSIT`), `account_id` (tài khoản/ví của chủ thể, nullable), `amount` (> 0), `tendered` (khách đưa, chỉ `CASH`, để in tiền thối).
 
 **Reversal**: `id`, `household_id`, `store_id`, `order_id`, `reason` (bắt buộc), `created_by`, `created_at` (ngày ghi nhận âm, BR-29), dòng `{order_line_id, quantity, amount, unit_cost}` (MVP: đủ mọi dòng), `total`.
 
@@ -58,7 +60,9 @@ COMPLETED → CANCELLED (tạo Reversal)
 6. Đánh dấu `has_transactions` cho cửa hàng và sản phẩm.
 7. Sau commit: gọi `InvoiceIssuer` (no-op trong MVP; lỗi không làm hỏng đơn, chỉ log).
 
-Idempotent: `INSERT ... ON CONFLICT (id) DO NOTHING`; nếu đơn đã tồn tại với cùng `store_id` thì trả đơn đó (HTTP 200); khác cửa hàng hoặc khác nội dung → lỗi 409.
+Idempotent: đọc đơn theo `id` trước, rồi đọc lại sau khi khóa tồn kho; hai request cùng lúc va nhau ở khóa chính, request thua đọc lại đơn của request thắng. Đơn đã có với cùng `store_id` và cùng `request_hash` thì trả đơn đó (HTTP 200); khác cửa hàng hoặc khác nội dung → 409 `DOCUMENT_ID_TAKEN`.
+
+Bất biến ở DB: role ứng dụng không UPDATE/DELETE được dòng đơn, thanh toán, phiếu đảo; của đơn chỉ đổi được `status`, `cancelled_at`, `reversal_id`, và trigger chỉ cho `COMPLETED → CANCELLED` (M7 thêm các bước của đơn `OPEN`).
 
 ## Hủy đơn
 

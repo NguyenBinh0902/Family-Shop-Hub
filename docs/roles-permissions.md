@@ -39,6 +39,8 @@ Mã quyền ở cột đầu được dùng trong code (`permission.Can(scope, p
 
 Nhân viên nhập kho thấy được giá nhập mình đang nhập, nhưng không xem được giá vốn bình quân hay lợi nhuận. Lịch sử nhập hàng của Nhân viên chỉ gồm phiếu mình tạo.
 
+Tương tự, Nhân viên chỉ xem được đơn bán mình tạo (danh sách, chi tiết, in lại); trên trang chủ cửa hàng họ thấy số đơn và tổng tiền đơn của mình hôm nay, không thấy doanh thu cả cửa hàng (cần `report.store`). Nhân viên giảm giá tới mức trần của cửa hàng: tiền giảm × 100 ≤ mức trần × tạm tính (chốt ở M4).
+
 ## Quy tắc
 
 - Mỗi request nghiệp vụ mang `storeId` trong URL. Server kiểm tra membership còn hiệu lực và quyền; không tin dữ liệu ngữ cảnh từ client.

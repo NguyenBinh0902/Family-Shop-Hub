@@ -24,6 +24,20 @@ Bán một đơn nhanh nhất có thể; một đơn thường dưới 15 giây.
 - Mạng lỗi khi gửi → client gửi lại cùng `id`; server trả đơn đã có nếu đã tạo.
 - Cửa hàng không `ACTIVE` → từ chối.
 
+## Chi tiết đã chốt (M4)
+- **Giá đổi giữa chừng:** mỗi dòng gửi kèm giá POS đang hiển thị (`unitPrice`). Khác giá hiện tại → 409 `PRICE_CHANGED`, mỗi dòng lệch có lỗi trường `lines[i].unitPrice` ghi giá mới, không ghi gì. POS cập nhật giỏ rồi cho bấm lại.
+- **Gửi lại cùng `id` (BR-17):** server lưu dấu nội dung đơn (`request_hash`). Cùng cửa hàng, cùng nội dung → 200 kèm đơn cũ; khác nội dung hoặc khác cửa hàng → 409 `DOCUMENT_ID_TAKEN`. Client chỉ gửi lại cùng `id` khi lỗi mạng; sau một câu trả lời rõ ràng của server mà giỏ đổi thì sinh `id` mới.
+- **Dòng đơn:** số lượng thập phân tối đa 3 chữ số lẻ như M3; một sản phẩm một dòng (trùng → lỗi trường). Sản phẩm phải của cửa hàng, đang bán, `is_sellable`. Sản phẩm serial bị từ chối cho tới M6; POS ẩn chúng.
+- **Giá vốn:** sản phẩm `QUANTITY` lấy giá vốn bình quân lúc bán (BR-10, BR-28). Sản phẩm không theo dõi tồn ghi `unit_cost` 0 và **không** đánh dấu thiếu giá vốn; công thức ở M7 sẽ cho giá vốn.
+- **Giảm giá:** Quản lý và Chủ hộ giảm tới `subtotal`. Nhân viên: `discount_amount × 100 ≤ mức trần × subtotal`, vượt → 403 `DISCOUNT_CAP` kèm mức trần. Phần trăm quy ra tiền bằng `DivRound(subtotal × %, 100)` (BR-33).
+- **Thanh toán:** mỗi khoản > 0; tối đa một khoản tiền mặt; `tendered ≥ amount` và chỉ với tiền mặt. Chuyển khoản/ví **bắt buộc chọn tài khoản/ví** nếu chủ thể có tài khoản (ví) đang dùng cùng loại, không có thì bỏ trống được; có chọn thì phải đúng loại và đang dùng. `DEBT` → `BR-19` (M5 mới gắn khách); `DEPOSIT` → lỗi trường (M6).
+- **Số đơn:** `yyMMdd-NNN`, đếm từ 1 mỗi ngày nghiệp vụ theo cửa hàng; quá 999 thành 4 chữ số. Số cấp trong transaction của đơn nên đơn lỗi không làm nhảy số.
+- Bán không tạo phiếu thu chi; tiền vào đọc từ thanh toán của đơn (`domain/reporting.md`).
+- Sau khi commit gọi `InvoiceIssuer` (no-op trong MVP, TAX-04); lỗi chỉ ghi log.
+- **Ai xem đơn nào:** Nhân viên chỉ thấy đơn mình tạo (danh sách và chi tiết, đơn khác → 404); Quản lý và Chủ hộ thấy mọi đơn. Danh sách lọc theo ngày nghiệp vụ (mặc định hôm nay) và trạng thái, mới nhất trước, `limit` + `cursor`.
+- **Doanh thu hôm nay trên trang chủ:** người có `report.store` thấy doanh thu và số đơn cả cửa hàng (đơn hoàn tất hôm nay trừ phiếu đảo hôm nay, BR-29); Nhân viên thấy số đơn và tổng tiền đơn của mình.
+- **Dữ liệu cho POS:** `GET .../pos/catalog` trả nhóm, sản phẩm bán được kèm giá và tồn (sản phẩm `QUANTITY`), tài khoản/ví nhận tiền (tên + 4 số cuối), `allowNegativeStock` và mức giảm tối đa của người đang xem; không có giá vốn.
+
 ## Tiêu chí chấp nhận
 - **Given** "Bánh mì" `QUANTITY` 15.000 tồn 10 **When** bán 2, trả tiền mặt 50.000 **Then** đơn `COMPLETED` tổng 30.000, Payment `CASH` 30.000 với `tendered` 50.000, tồn còn 8, có movement `SALE` −2.
 - **Given** cùng đơn gửi hai lần với cùng `id` **Then** chỉ có một đơn, tồn chỉ giảm một lần, lần hai trả 200 với đơn cũ.
