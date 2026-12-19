@@ -105,6 +105,8 @@ export function CheckoutSheet(props: {
         })
       : []
   const priceChanged = props.error instanceof ApiError && props.error.code === 'PRICE_CHANGED'
+  // Q8: the cap is shown next to the discount, once.
+  const capped = props.error instanceof ApiError && props.error.code === 'DISCOUNT_CAP'
 
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>
@@ -342,7 +344,9 @@ export function CheckoutSheet(props: {
             </ul>
           )}
           <FormError
-            message={lineProblems.length > 0 || priceChanged ? undefined : formError(props.error)}
+            message={
+              lineProblems.length > 0 || priceChanged || capped ? undefined : formError(props.error)
+            }
           />
           <Button
             className="h-12 text-base"
