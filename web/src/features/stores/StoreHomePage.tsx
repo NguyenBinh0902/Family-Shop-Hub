@@ -9,10 +9,11 @@ import { StoreTypeIcon } from '@/components/StoreTypeIcon'
 import { can } from '@/lib/permissions'
 import { statusLabel } from '@/lib/stores'
 import { useStockSummary } from '@/features/inventory/api'
+import { TodayCard } from '@/features/sales/TodayCard'
 
 import { useStore } from './api'
 
-/** A store's home page: the low-stock card for now; sales and today's revenue arrive with M4. */
+/** A store's home page: today's sales (Q6) and the low-stock card. */
 export function StoreHomePage() {
   const { storeId = '' } = useParams()
   const store = useStore(storeId)
@@ -39,6 +40,9 @@ export function StoreHomePage() {
           {statusLabel[s.status]}: cửa hàng chỉ xem được, không bán hay nhập hàng.
         </p>
       )}
+      {s.capabilities.includes('core.pos') && can(s.role, 'sale.create') && (
+        <TodayCard storeId={s.id} />
+      )}
       {(summary.data?.lowStockCount ?? 0) > 0 && (
         // UC-15: the way in to restocking.
         <Link
@@ -50,7 +54,6 @@ export function StoreHomePage() {
           <span aria-hidden>›</span>
         </Link>
       )}
-      <p className="text-muted-foreground">Bán hàng sẽ có trong bản cập nhật tới.</p>
       {s.role === 'OWNER' && (
         <Button asChild variant="outline" className="h-11 justify-start text-base">
           <Link to={`/stores/${s.id}/settings`}>Cài đặt cửa hàng</Link>

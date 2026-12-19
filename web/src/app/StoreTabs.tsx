@@ -1,4 +1,4 @@
-import { Boxes, House, Package } from 'lucide-react'
+import { Boxes, House, Package, ShoppingCart } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 
 import type { Store } from '@/features/stores/api'
@@ -7,14 +7,26 @@ import { can } from '@/lib/permissions'
 /**
  * The store's bottom tab bar (M3 layout decision): one-handed, always in
  * reach. Tabs follow the store's capabilities and the person's role, never
- * the store type code. Sales joins in M4.
+ * the store type code. Bán hàng is second, the orders behind it (M4 layout
+ * decision).
  */
 export function StoreTabs({ store }: { store: Store }) {
   const base = `/stores/${store.id}`
-  const tabs = [
-    { to: base, label: 'Trang chủ', icon: House, paths: [] as string[] },
-    { to: `${base}/products`, label: 'Sản phẩm', icon: Package, paths: ['products', 'categories'] },
-  ]
+  const tabs = [{ to: base, label: 'Trang chủ', icon: House, paths: [] as string[] }]
+  if (store.capabilities.includes('core.pos') && can(store.role, 'sale.create')) {
+    tabs.push({
+      to: `${base}/pos`,
+      label: 'Bán hàng',
+      icon: ShoppingCart,
+      paths: ['pos', 'orders'],
+    })
+  }
+  tabs.push({
+    to: `${base}/products`,
+    label: 'Sản phẩm',
+    icon: Package,
+    paths: ['products', 'categories'],
+  })
   if (store.capabilities.includes('inv.quantity') && can(store.role, 'stock.view')) {
     tabs.push({
       to: `${base}/stock`,

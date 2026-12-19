@@ -28,6 +28,8 @@ import {
 } from '@/features/inventory/HistoryPages'
 import { ReceiptFormPage } from '@/features/inventory/ReceiptFormPage'
 import { StockPage } from '@/features/inventory/StockPage'
+import { OrderPage, OrdersPage } from '@/features/sales/OrderPages'
+import { PosPage } from '@/features/sales/PosPage'
 import { HomePage } from '@/routes/HomePage'
 
 import { AppLayout } from './AppLayout'
@@ -63,6 +65,9 @@ export const router = createBrowserRouter([
           { path: 'stores/:storeId/products/new', element: <ProductFormPage /> },
           { path: 'stores/:storeId/products/:productId', element: <ProductFormPage /> },
           { path: 'stores/:storeId/categories', element: <CategoriesPage /> },
+          { path: 'stores/:storeId/pos', element: <PosPage /> },
+          { path: 'stores/:storeId/orders', element: <OrdersPage /> },
+          { path: 'stores/:storeId/orders/:orderId', element: <OrderPage /> },
           { path: 'stores/:storeId/stock', element: <StockPage /> },
           { path: 'stores/:storeId/receipts', element: <ReceiptsPage /> },
           { path: 'stores/:storeId/receipts/new', element: <ReceiptFormPage /> },

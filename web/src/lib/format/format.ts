@@ -34,3 +34,22 @@ const dateTimeFormat = new Intl.DateTimeFormat('vi-VN', {
 export function formatDateTime(value: Date | string): string {
   return dateTimeFormat.format(typeof value === 'string' ? new Date(value) : value)
 }
+
+const isoDay = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE })
+
+/** Today's business date in Vietnam as "2026-12-01" (BR-25). */
+export function todayInVietnam(now = new Date()): string {
+  return isoDay.format(now)
+}
+
+const timeFormat = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+
+/** Formats an instant as "HH:mm" in Vietnam time. */
+export function formatTime(value: Date | string): string {
+  return timeFormat.format(typeof value === 'string' ? new Date(value) : value)
+}

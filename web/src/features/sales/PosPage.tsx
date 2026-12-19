@@ -1,0 +1,436 @@
+import { CircleCheck, ListOrdered, Minus, Plus, Search, ShoppingCart } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useParams } from 'react-router'
+
+import { lineField } from '@/components/form/serverErrors'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { useStore } from '@/features/stores/api'
+import { ApiError, errorMessage } from '@/lib/api/client'
+import { formatMoney } from '@/lib/format/format'
+import { uuidv7 } from '@/lib/id'
+import { formatQuantity, parseQuantityInput } from '@/lib/quantity'
+import { statusLabel } from '@/lib/stores'
+
+import { useCreateOrder, usePosCatalog, type Order, type OrderInput, type PosProduct } from './api'
+import {
+  addOne,
+  countOf,
+  lineTotal,
+  remove,
+  reprice,
+  setQuantity,
+  subtotal,
+  useCart,
+  type CartLine,
+} from './cart'
+import { CheckoutSheet } from './CheckoutSheet'
+
+/**
+ * The till (UC-16, M4 layout decision): a two-column grid of big tiles by
+ * category, one tap adds one; a cart bar at the bottom that opens the cart
+ * on phones, the cart as a right column on tablets; payment in a
+ * full-screen sheet; then a "sold" screen that waits for "Đơn mới".
+ */
+export function PosPage() {
+  const { storeId = '' } = useParams()
+  const store = useStore(storeId)
+  const catalog = usePosCatalog(storeId)
+  const [lines, setLines] = useCart(storeId)
+  const [category, setCategory] = useState<string>()
+  const [q, setQ] = useState('')
+  const [cartOpen, setCartOpen] = useState(false)
+  const [paying, setPaying] = useState(false)
+  const [sold, setSold] = useState<Order>()
+  // One id per attempt. It is kept while the network fails, so a resend
+  // returns the order already made (BR-17), and replaced as soon as the
+  // server has answered, so an edited cart is a new order (Q7).
+  const [id, setId] = useState(uuidv7)
+  // Each sale starts the payment sheet afresh: no discount or split left over.
+  const [round, setRound] = useState(0)
+  const create = useCreateOrder(storeId)
+
+  if (store.isPending || catalog.isPending)
+    return <p className="text-muted-foreground p-4">Đang tải…</p>
+  if (store.isError) return <p className="text-destructive p-4">{errorMessage(store.error)}</p>
+  if (catalog.isError) return <p className="text-destructive p-4">{errorMessage(catalog.error)}</p>
+  if (sold) {
+    return (
+      <SoldView
+        order={sold}
+        storeId={storeId}
+        onNext={() => {
+          setSold(undefined)
+        }}
+      />
+    )
+  }
+
+  const c = catalog.data
+  const readOnly = store.data.status !== 'ACTIVE'
+  const key = (s: string) =>
+    s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+  const shown = c.products.filter(
+    (p) => (!category || p.categoryId === category) && key(p.name).includes(key(q.trim())),
+  )
+  // Only categories that have something to sell get a chip.
+  const categories = c.categories.filter((cat) => c.products.some((p) => p.categoryId === cat.id))
+  const total = subtotal(lines)
+  const items = lines.length
+
+  function submit(body: Omit<OrderInput, 'id' | 'lines'>) {
+    const input: OrderInput = {
+      ...body,
+      id,
+      lines: lines.map((l) => ({
+        productId: l.productId,
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+      })),
+    }
+    create.mutate(input, {
+      onSuccess: (order) => {
+        setSold(order)
+        setLines([])
+        setPaying(false)
+        setCartOpen(false)
+        setId(uuidv7())
+        setRound((n) => n + 1)
+        create.reset()
+      },
+      onError: (err) => {
+        if (!(err instanceof ApiError)) return
+        setId(uuidv7())
+        // Q1: take the new prices and let the seller look before paying again.
+        if (err.code === 'PRICE_CHANGED') {
+          void catalog.refetch().then((r) => {
+            if (r.data) setLines((cur) => reprice(cur, r.data.products))
+          })
+        }
+      },
+    })
+  }
+
+  const cart = (
+    <CartList
+      lines={lines}
+      error={create.error}
+      onChange={(next) => {
+        setLines(next)
+      }}
+    />
+  )
+
+  return (
+    <div className="mx-auto w-full max-w-5xl lg:grid lg:grid-cols-[1fr_22rem] lg:gap-4 lg:p-4">
+      <section className="flex flex-col gap-3 p-4 lg:p-0">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-xl font-semibold">Bán hàng</h1>
+          <Button asChild variant="outline" className="h-11">
+            <Link to={`/stores/${storeId}/orders`}>
+              <ListOrdered aria-hidden /> Đơn hôm nay
+            </Link>
+          </Button>
+        </div>
+        {readOnly && (
+          <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm dark:bg-amber-950">
+            {statusLabel[store.data.status]}: cửa hàng không bán được.
+          </p>
+        )}
+        <div className="relative">
+          <Search className="text-muted-foreground absolute top-3.5 left-3 size-4" aria-hidden />
+          <Input
+            type="search"
+            aria-label="Tìm sản phẩm"
+            placeholder="Tìm sản phẩm"
+            className="h-11 pl-9 text-base"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value)
+            }}
+          />
+        </div>
+        {categories.length > 0 && (
+          <div
+            className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
+            role="radiogroup"
+            aria-label="Nhóm"
+          >
+            {[{ id: undefined, name: 'Tất cả' }, ...categories].map((cat) => (
+              <button
+                key={cat.id ?? 'all'}
+                type="button"
+                role="radio"
+                aria-checked={category === cat.id}
+                className={`h-11 shrink-0 rounded-full border px-4 text-sm ${
+                  category === cat.id ? 'bg-primary text-primary-foreground border-primary' : ''
+                }`}
+                onClick={() => {
+                  setCategory(cat.id)
+                }}
+              >
+                {cat.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <ul className="grid grid-cols-2 gap-2 pb-24 sm:grid-cols-3 lg:pb-4">
+          {shown.map((p) => (
+            <li key={p.id}>
+              <Tile
+                product={p}
+                inCart={countOf(lines, p.id)}
+                allowNegative={c.allowNegativeStock}
+                disabled={readOnly}
+                onTap={() => {
+                  setLines(addOne(lines, p))
+                }}
+              />
+            </li>
+          ))}
+          {shown.length === 0 && (
+            <li className="text-muted-foreground col-span-full p-2">
+              {c.products.length === 0
+                ? 'Chưa có sản phẩm nào để bán. Thêm ở tab Sản phẩm và bật "Bán được".'
+                : 'Không có sản phẩm nào khớp.'}
+            </li>
+          )}
+        </ul>
+      </section>
+
+      {/* Tablet and up: the cart is always in view. */}
+      <aside className="hidden lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:gap-3 lg:rounded-xl lg:border lg:p-3">
+        <h2 className="font-semibold">Giỏ hàng</h2>
+        <div className="flex-1 overflow-y-auto">{cart}</div>
+        <PayButton
+          total={total}
+          disabled={items === 0 || readOnly}
+          onClick={() => {
+            setPaying(true)
+          }}
+        />
+      </aside>
+
+      {/* Phone: the cart bar above the tabs. */}
+      <div className="bg-background fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 flex gap-2 border-t p-2 lg:hidden">
+        <button
+          type="button"
+          className="flex min-h-12 flex-1 items-center gap-2 rounded-lg px-2 text-left"
+          aria-label="Xem giỏ hàng"
+          disabled={items === 0}
+          onClick={() => {
+            setCartOpen(true)
+          }}
+        >
+          <ShoppingCart className="size-5" aria-hidden />
+          <span className="font-medium">
+            {items === 0 ? 'Giỏ trống' : `${String(items)} món · ${formatMoney(total)}`}
+          </span>
+        </button>
+        <Button
+          className="h-12 px-5 text-base"
+          disabled={items === 0 || readOnly}
+          onClick={() => {
+            setPaying(true)
+          }}
+        >
+          Thanh toán
+        </Button>
+      </div>
+      <Sheet open={cartOpen} onOpenChange={setCartOpen}>
+        <SheetContent side="bottom" className="max-h-[85dvh]">
+          <SheetHeader>
+            <SheetTitle>Giỏ hàng</SheetTitle>
+          </SheetHeader>
+          <div className="overflow-y-auto px-4">{cart}</div>
+          <div className="border-t p-4">
+            <PayButton
+              total={total}
+              disabled={items === 0 || readOnly}
+              onClick={() => {
+                setCartOpen(false)
+                setPaying(true)
+              }}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <CheckoutSheet
+        key={round}
+        open={paying}
+        onOpenChange={setPaying}
+        lines={lines}
+        catalog={c}
+        pending={create.isPending}
+        error={create.error}
+        onSubmit={submit}
+      />
+    </div>
+  )
+}
+
+function PayButton(props: { total: number; disabled: boolean; onClick: () => void }) {
+  return (
+    <Button className="h-12 w-full text-base" disabled={props.disabled} onClick={props.onClick}>
+      Thanh toán {formatMoney(props.total)}
+    </Button>
+  )
+}
+
+/** A big tile: name, price, stock left. A tap adds one. */
+function Tile(props: {
+  product: PosProduct
+  inCart: number
+  allowNegative: boolean
+  disabled: boolean
+  onTap: () => void
+}) {
+  const p = props.product
+  const left = p.onHand === undefined ? undefined : Number(p.onHand) - props.inCart
+  // BR-13: when the store does not sell below zero, an empty tile cannot add more.
+  const out = left !== undefined && left <= 0 && !props.allowNegative
+  return (
+    <button
+      type="button"
+      disabled={props.disabled || out}
+      aria-label={`${p.name}, ${formatMoney(p.sellPrice)}${props.inCart ? `, đã chọn ${String(props.inCart)}` : ''}`}
+      className={`relative flex min-h-24 w-full flex-col justify-between rounded-xl border p-3 text-left active:scale-[0.98] disabled:opacity-50 ${
+        props.inCart ? 'border-primary bg-primary/5' : ''
+      }`}
+      onClick={props.onTap}
+    >
+      <span className="line-clamp-2 pr-6 font-medium">{p.name}</span>
+      <span className="flex items-end justify-between gap-1">
+        <span className="font-semibold">{formatMoney(p.sellPrice)}</span>
+        {left !== undefined && (
+          <span className={`text-xs ${left <= 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
+            {out ? 'Hết hàng' : `còn ${formatQuantity(String(left))}`}
+          </span>
+        )}
+      </span>
+      {props.inCart > 0 && (
+        <span className="bg-primary text-primary-foreground absolute top-2 right-2 grid min-w-6 place-items-center rounded-full px-1.5 text-xs font-semibold">
+          {formatQuantity(String(props.inCart))}
+        </span>
+      )}
+    </button>
+  )
+}
+
+/** The cart's lines: − quantity +, the line total, and the server's word on a line. */
+function CartList(props: {
+  lines: CartLine[]
+  error: unknown
+  onChange: (lines: CartLine[]) => void
+}) {
+  const lineError = (i: number) => {
+    if (!(props.error instanceof ApiError)) return undefined
+    const errs = props.error.problem?.errors ?? []
+    return ['quantity', 'unitPrice', 'productId']
+      .map((f) => errs.find((e) => e.field === lineField(i, f))?.message)
+      .find(Boolean)
+  }
+  if (props.lines.length === 0)
+    return <p className="text-muted-foreground py-4">Chạm vào sản phẩm để thêm.</p>
+  return (
+    <ul className="flex flex-col divide-y">
+      {props.lines.map((l, i) => (
+        <li key={l.productId} className="flex flex-col gap-1 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">{l.name}</span>
+            <span className="font-semibold">{formatMoney(lineTotal(l))}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              className="size-11"
+              aria-label={`Bớt ${l.name}`}
+              onClick={() => {
+                const n = Number(l.quantity) - 1
+                props.onChange(
+                  n > 0
+                    ? setQuantity(props.lines, l.productId, String(n))
+                    : remove(props.lines, l.productId),
+                )
+              }}
+            >
+              <Minus aria-hidden />
+            </Button>
+            <QuantityInput
+              line={l}
+              onChange={(quantity) => {
+                props.onChange(setQuantity(props.lines, l.productId, quantity))
+              }}
+            />
+            <Button
+              variant="outline"
+              className="size-11"
+              aria-label={`Thêm ${l.name}`}
+              onClick={() => {
+                props.onChange(
+                  setQuantity(props.lines, l.productId, String(Math.floor(Number(l.quantity)) + 1)),
+                )
+              }}
+            >
+              <Plus aria-hidden />
+            </Button>
+            <span className="text-muted-foreground text-sm">
+              × {formatMoney(l.unitPrice)}/{l.unit}
+            </span>
+          </div>
+          {lineError(i) && <p className="text-destructive text-sm">{lineError(i)}</p>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Typed quantities such as "0,5" kg; the cart keeps the last valid one. */
+function QuantityInput(props: { line: CartLine; onChange: (quantity: string) => void }) {
+  const [text, setText] = useState<string>()
+  const shown = text ?? formatQuantity(props.line.quantity).replace(/\./g, '')
+  return (
+    <Input
+      inputMode="decimal"
+      aria-label={`Số lượng ${props.line.name}`}
+      className="h-11 w-20 text-center text-base"
+      value={shown}
+      onChange={(e) => {
+        setText(e.target.value)
+        const q = parseQuantityInput(e.target.value)
+        if (q !== undefined && Number(q) > 0) props.onChange(q)
+      }}
+      onBlur={() => {
+        setText(undefined)
+      }}
+    />
+  )
+}
+
+/** After a sale (M4 layout decision): number, total and change, until "Đơn mới". */
+function SoldView(props: { order: Order; storeId: string; onNext: () => void }) {
+  const o = props.order
+  const change = o.payments.reduce((sum, p) => sum + p.change, 0)
+  return (
+    <section className="mx-auto flex w-full max-w-md flex-col items-center gap-4 p-6 text-center">
+      <CircleCheck className="size-16 text-green-600" aria-hidden />
+      <h1 className="text-xl font-semibold">Đã bán · Đơn {o.number}</h1>
+      <p className="text-3xl font-bold">{formatMoney(o.total)}</p>
+      {change > 0 && (
+        <p className="w-full rounded-xl border-2 border-green-600 p-4 text-2xl font-bold">
+          Tiền thối {formatMoney(change)}
+        </p>
+      )}
+      <div className="grid w-full grid-cols-2 gap-2">
+        <Button asChild variant="outline" className="h-12 text-base">
+          <Link to={`/stores/${props.storeId}/orders/${o.id}`}>Xem hóa đơn</Link>
+        </Button>
+        <Button className="h-12 text-base" autoFocus onClick={props.onNext}>
+          Đơn mới
+        </Button>
+      </div>
+    </section>
+  )
+}

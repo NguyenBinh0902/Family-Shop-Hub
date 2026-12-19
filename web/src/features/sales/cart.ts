@@ -1,0 +1,105 @@
+import { useEffect, useState } from 'react'
+
+import type { DiscountType, PosProduct } from './api'
+
+/**
+ * The till's cart. Quantities are API strings ("2", "0.5"); each line keeps
+ * the price shown when it was added, which the server checks (Q1).
+ */
+export type CartLine = {
+  productId: string
+  name: string
+  unit: string
+  unitPrice: number
+  quantity: string
+}
+
+export type Discount = { type: DiscountType; value: number }
+
+/** Rounds half away from zero, like the server (BR-33). */
+export function divRound(num: number, den: number): number {
+  const q = Math.trunc(num / den)
+  const r = num - q * den
+  if (r === 0) return q
+  return 2 * Math.abs(r) >= Math.abs(den) ? q + Math.sign(num) * Math.sign(den) : q
+}
+
+/** A line's total: quantity × price, rounded to the đồng (BR-33). */
+export function lineTotal(l: CartLine): number {
+  // Quantities have at most 3 decimals: work in thousandths to stay exact.
+  const thousandths = Math.round(Number(l.quantity) * 1000)
+  return divRound(thousandths * l.unitPrice, 1000)
+}
+
+export function subtotal(lines: CartLine[]): number {
+  return lines.reduce((sum, l) => sum + lineTotal(l), 0)
+}
+
+/** The discount in đồng; the server has the last word. */
+export function discountAmount(sub: number, d: Discount): number {
+  if (d.type === 'AMOUNT') return Math.min(d.value, sub)
+  if (d.type === 'PERCENT') return divRound(sub * Math.min(d.value, 100), 100)
+  return 0
+}
+
+/** How many of a product are in the cart, as a number for the tile badge. */
+export function countOf(lines: CartLine[], productId: string): number {
+  return Number(lines.find((l) => l.productId === productId)?.quantity ?? 0)
+}
+
+/** Adds one, as a tap on a tile does. */
+export function addOne(lines: CartLine[], p: PosProduct): CartLine[] {
+  const i = lines.findIndex((l) => l.productId === p.id)
+  if (i < 0) {
+    return [
+      ...lines,
+      { productId: p.id, name: p.name, unit: p.unit, unitPrice: p.sellPrice, quantity: '1' },
+    ]
+  }
+  return setQuantity(lines, p.id, String(Math.floor(Number(lines[i].quantity)) + 1))
+}
+
+export function setQuantity(lines: CartLine[], productId: string, quantity: string): CartLine[] {
+  return lines.map((l) => (l.productId === productId ? { ...l, quantity } : l))
+}
+
+export function remove(lines: CartLine[], productId: string): CartLine[] {
+  return lines.filter((l) => l.productId !== productId)
+}
+
+/** Takes the catalog's current prices, after the server answered PRICE_CHANGED (Q1). */
+export function reprice(lines: CartLine[], products: PosProduct[]): CartLine[] {
+  return lines.map((l) => {
+    const p = products.find((x) => x.id === l.productId)
+    return p ? { ...l, unitPrice: p.sellPrice } : l
+  })
+}
+
+/**
+ * The cart of one store, kept in sessionStorage so that looking at today's
+ * orders and coming back does not empty it. It ends with the browser tab.
+ */
+export function useCart(storeId: string) {
+  const key = `cart:${storeId}`
+  const [lines, setLines] = useState<CartLine[]>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(key) ?? '[]') as CartLine[]
+    } catch {
+      return []
+    }
+  })
+  useEffect(() => {
+    sessionStorage.setItem(key, JSON.stringify(lines))
+  }, [key, lines])
+  return [lines, setLines] as const
+}
+
+/** "Đủ tiền" and the next round notes above the amount, e.g. 430.000 → 450.000, 500.000. */
+export function cashSuggestions(amount: number): number[] {
+  const out = new Set<number>([amount])
+  for (const note of [10_000, 50_000, 100_000, 500_000]) {
+    const v = Math.ceil(amount / note) * note
+    if (v > amount) out.add(v)
+  }
+  return [...out].sort((a, b) => a - b).slice(0, 4)
+}
