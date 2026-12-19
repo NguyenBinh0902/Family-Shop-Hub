@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"fmt"
 	"time"
 
 	"context"
@@ -96,16 +97,8 @@ func (r Orders) Get(ctx context.Context, householdID, storeID, id uuid.UUID) (ap
 		}
 	}
 
-	lines, err := r.q.ListOrderLines(ctx, sqlcgen.ListOrderLinesParams{HouseholdID: householdID, StoreID: storeID, OrderID: id})
-	if err != nil {
-		return app.OrderView{}, wrap("list sales order lines", err)
-	}
-	for _, l := range lines {
-		view.Lines = append(view.Lines, domain.Line{
-			LineNo: int(l.LineNo), ProductID: l.ProductID, ProductName: l.ProductName, Unit: l.Unit,
-			Quantity: kernel.Quantity(l.Quantity), UnitPrice: kernel.Money(l.UnitPrice), LineTotal: kernel.Money(l.LineTotal),
-			UnitCost: kernel.Money(l.UnitCost), CostMissing: l.CostMissing,
-		})
+	if view.Lines, err = r.lines(ctx, householdID, storeID, id); err != nil {
+		return app.OrderView{}, err
 	}
 
 	pays, err := r.q.ListPayments(ctx, sqlcgen.ListPaymentsParams{HouseholdID: householdID, StoreID: storeID, OrderID: id})
@@ -162,4 +155,108 @@ func toState(h orderHeader) (domain.OrderState, error) {
 		Total: kernel.Money(h.Total), Note: h.Note, RequestHash: h.RequestHash, CreatedBy: h.CreatedBy, CreatedAt: h.CreatedAt,
 		CompletedBy: h.CompletedBy, CompletedAt: h.CompletedAt, CancelledAt: h.CancelledAt, ReversalID: h.ReversalID,
 	}, nil
+}
+
+// GetForUpdate implements app.OrderRepository.
+func (r Orders) GetForUpdate(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.Order, error) {
+	row, err := r.q.GetOrderForUpdate(ctx, sqlcgen.GetOrderForUpdateParams{HouseholdID: householdID, StoreID: storeID, ID: id})
+	if err != nil {
+		return domain.Order{}, wrap("lock sales order", err)
+	}
+	state, err := toState(header(row))
+	if err != nil {
+		return domain.Order{}, err
+	}
+	if state.Lines, err = r.lines(ctx, householdID, storeID, id); err != nil {
+		return domain.Order{}, err
+	}
+	return domain.RestoreOrder(state), nil
+}
+
+// Cancel implements app.OrderRepository.
+func (r Orders) Cancel(ctx context.Context, cancelled domain.Order, reversal domain.Reversal) error {
+	o, rs := cancelled.State(), reversal.State()
+	if err := r.q.InsertReversal(ctx, sqlcgen.InsertReversalParams{
+		ID: rs.ID, HouseholdID: rs.HouseholdID, StoreID: rs.StoreID, OrderID: rs.OrderID, Reason: rs.Reason,
+		Total: int64(rs.Total), CreatedBy: rs.CreatedBy, CreatedAt: rs.CreatedAt,
+	}); err != nil {
+		return wrap("insert sales reversal", err)
+	}
+	lines := sqlcgen.InsertReversalLinesParams{HouseholdID: rs.HouseholdID, StoreID: rs.StoreID, ReversalID: rs.ID}
+	for _, l := range rs.Lines {
+		lines.LineNos = append(lines.LineNos, int32(l.LineNo)) //nolint:gosec // at most 200 lines
+		lines.Quantities = append(lines.Quantities, int64(l.Quantity))
+		lines.Amounts = append(lines.Amounts, int64(l.Amount))
+		lines.UnitCosts = append(lines.UnitCosts, int64(l.UnitCost))
+	}
+	if err := r.q.InsertReversalLines(ctx, lines); err != nil {
+		return wrap("insert sales reversal lines", err)
+	}
+	n, err := r.q.CancelOrder(ctx, sqlcgen.CancelOrderParams{
+		CancelledAt: o.CancelledAt, ReversalID: o.ReversalID, HouseholdID: o.HouseholdID, StoreID: o.StoreID, ID: o.ID,
+	})
+	if err != nil {
+		return wrap("cancel sales order", err)
+	}
+	if n != 1 {
+		return fmt.Errorf("cancel sales order %s: %d rows", o.ID, n)
+	}
+	return nil
+}
+
+// List implements app.OrderRepository.
+func (r Orders) List(ctx context.Context, householdID, storeID uuid.UUID, f app.OrderFilter) ([]app.OrderView, error) {
+	var status *string
+	if f.Status != nil {
+		code := statusCode[*f.Status]
+		status = &code
+	}
+	rows, err := r.q.ListOrders(ctx, sqlcgen.ListOrdersParams{
+		HouseholdID: householdID, StoreID: storeID, BusinessDate: pgDate(f.Day), CreatedBy: f.CreatedBy, Status: status,
+		Before: f.Before, RowLimit: int32(f.Limit), //nolint:gosec // the use case caps it at 101
+	})
+	if err != nil {
+		return nil, wrap("list sales orders", err)
+	}
+	out := make([]app.OrderView, 0, len(rows))
+	for _, row := range rows {
+		state, err := toState(orderHeader{
+			ID: row.ID, HouseholdID: row.HouseholdID, StoreID: row.StoreID, Number: row.Number, BusinessDate: row.BusinessDate,
+			Status: row.Status, Subtotal: row.Subtotal, DiscountType: row.DiscountType, DiscountValue: row.DiscountValue,
+			DiscountAmount: row.DiscountAmount, Total: row.Total, Note: row.Note, RequestHash: row.RequestHash,
+			CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt, CompletedBy: row.CompletedBy, CompletedAt: row.CompletedAt,
+			CancelledAt: row.CancelledAt, ReversalID: row.ReversalID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, app.OrderView{OrderState: state, SellerName: row.SellerName})
+	}
+	return out, nil
+}
+
+func header(o sqlcgen.SalesOrder) orderHeader {
+	return orderHeader{
+		ID: o.ID, HouseholdID: o.HouseholdID, StoreID: o.StoreID, Number: o.Number, BusinessDate: o.BusinessDate,
+		Status: o.Status, Subtotal: o.Subtotal, DiscountType: o.DiscountType, DiscountValue: o.DiscountValue,
+		DiscountAmount: o.DiscountAmount, Total: o.Total, Note: o.Note, RequestHash: o.RequestHash,
+		CreatedBy: o.CreatedBy, CreatedAt: o.CreatedAt, CompletedBy: o.CompletedBy, CompletedAt: o.CompletedAt,
+		CancelledAt: o.CancelledAt, ReversalID: o.ReversalID,
+	}
+}
+
+func (r Orders) lines(ctx context.Context, householdID, storeID, id uuid.UUID) ([]domain.Line, error) {
+	rows, err := r.q.ListOrderLines(ctx, sqlcgen.ListOrderLinesParams{HouseholdID: householdID, StoreID: storeID, OrderID: id})
+	if err != nil {
+		return nil, wrap("list sales order lines", err)
+	}
+	out := make([]domain.Line, 0, len(rows))
+	for _, l := range rows {
+		out = append(out, domain.Line{
+			LineNo: int(l.LineNo), ProductID: l.ProductID, ProductName: l.ProductName, Unit: l.Unit,
+			Quantity: kernel.Quantity(l.Quantity), UnitPrice: kernel.Money(l.UnitPrice), LineTotal: kernel.Money(l.LineTotal),
+			UnitCost: kernel.Money(l.UnitCost), CostMissing: l.CostMissing,
+		})
+	}
+	return out, nil
 }

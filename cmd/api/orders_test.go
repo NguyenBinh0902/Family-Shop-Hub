@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -431,4 +432,201 @@ func TestOrders_Q2_UC04_WhoSeesWhat(t *testing.T) {
 	if got := decode[httpapi.Order](t, e.getOrder(boss, st, mine.Id)); got.SellerName == "" || got.SellerName != mine.SellerName {
 		t.Errorf("UC-04: seller %q after removal, %q before", got.SellerName, mine.SellerName)
 	}
+}
+
+func (e *env) cancel(p person, st httpapi.Store, id uuid.UUID, reason string) response {
+	e.t.Helper()
+	return e.do("POST", storePath(st, "/orders/"+id.String()+"/cancel"), p.token, map[string]any{"reason": reason})
+}
+
+// orderRows is everything stored of an order but its cancellation columns,
+// to show that cancelling changes nothing else (BR-15).
+func (e *env) orderRows(id uuid.UUID) string {
+	e.t.Helper()
+	return e.scalar(`SELECT concat(
+		(SELECT row(number, business_date, subtotal, discount_amount, total, note, request_hash, created_by, created_at, completed_at)::text
+			FROM sales_orders WHERE id = $1),
+		(SELECT string_agg(l::text, ';' ORDER BY line_no) FROM sales_order_lines l WHERE order_id = $1),
+		(SELECT string_agg(p::text, ';' ORDER BY payment_no) FROM sales_payments p WHERE order_id = $1))`, id)
+}
+
+// TestOrders_UC20_Cancel: cancelling on 2 December an order of 1 December
+// reverses it on the 2nd, puts the bread back at its sold cost and leaves
+// the order otherwise as it was (BR-15, BR-29).
+func TestOrders_UC20_Cancel(t *testing.T) {
+	e := newEnv(t)
+	boss, manager, staff := e.person(phone), e.person("0902222222"), e.person("0903333333")
+	st, bread, ship := e.bakery(boss)
+	e.member(manager, boss.household, st.Id, "MANAGER")
+	e.member(staff, boss.household, st.Id, "STAFF")
+	o := e.sell(manager, st, orderBody(map[string]any{"discount": map[string]any{"type": "AMOUNT", "value": 5000}},
+		[]map[string]any{cashPaid(35000, 50000)}, orderLine(bread, "2", 15000), orderLine(ship, "1", 10000)))
+	before := e.orderRows(o.Id)
+
+	// The average cost moves before the cancellation; the bread goes back at 9.000.
+	e.receive(boss, st, receiptBody(nil, receiptLine(bread, "8", 120000)))
+	e.clock.advance(24 * time.Hour)
+	e.cancel(staff, st, o.Id, "Khách đổi ý").want(http.StatusForbidden, "FORBIDDEN")
+	r := e.cancel(manager, st, o.Id, "  Khách đổi ý ")
+	r.want(http.StatusOK, "")
+	got := decode[httpapi.Order](t, r)
+	if got.Status != httpapi.CANCELLED || got.Reversal == nil || got.Reversal.Reason != "Khách đổi ý" || got.Reversal.Total != 35000 ||
+		!got.Reversal.CancelledAt.Equal(e.clock.t) || got.Reversal.CancelledByName == "" || got.Total != 35000 || got.Number != o.Number {
+		t.Fatalf("cancelled = %+v, reversal %+v", got, got.Reversal)
+	}
+	if after := e.orderRows(o.Id); after != before {
+		t.Errorf("BR-15: order changed\nbefore %s\nafter  %s", before, after)
+	}
+	if got := e.scalar(`SELECT concat(r.total, ' ', (r.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, ' ', r.created_by = $2::uuid, ' ',
+		(SELECT string_agg(concat(line_no, ':', quantity, ':', amount, ':', unit_cost), ',' ORDER BY line_no) FROM sales_reversal_lines WHERE reversal_id = r.id))
+		FROM sales_reversals r WHERE order_id = $1`, o.Id, manager.id); got != "35000 2026-12-02 t 1:2000:30000:9000,2:1000:10000:0" {
+		t.Errorf("BR-29 reversal = %s", got)
+	}
+	// 10 − 2 + 8 + 2 = 18; (8 × 9.000 + 120.000) / 16 = 12.000, which the return does not move.
+	if got := e.stockOf(bread); got != "18000 12000" {
+		t.Errorf("stock = %s", got)
+	}
+	if got := e.scalar(`SELECT string_agg(concat(type, ' ', quantity_delta, ' ', unit_cost, ' ', ref_type), ',' ORDER BY occurred_at)
+		FROM stock_movements WHERE type = 'SALE_REVERSAL'`); got != "SALE_REVERSAL 2000 9000 sales_reversal" {
+		t.Errorf("movements = %s (Q3: none for the delivery fee)", got)
+	}
+	if got := e.scalar(`SELECT concat(action, ' ', actor_id = $2::uuid, ' ', reason, ' ', before->>'status', ' ', after->>'status')
+		FROM audit_logs WHERE target_id = $1`, o.Id, manager.id); got != "sales_order.cancelled t Khách đổi ý COMPLETED CANCELLED" {
+		t.Errorf("BR-26 audit = %s", got)
+	}
+
+	// Once is enough (Q12), and nothing changes the second time.
+	e.cancel(boss, st, o.Id, "Lần hai").want(http.StatusConflict, "ORDER_NOT_COMPLETED")
+	if got := e.scalar("SELECT count(*) FROM sales_reversals") + " " + e.stockOf(bread); got != "1 18000 12000" {
+		t.Errorf("second cancel: %s", got)
+	}
+}
+
+// TestOrders_Q12_CancelRace: cancellations sent at once cancel once. The
+// test holds the bread's stock row until as many as can run at once are
+// waiting on a lock, so they truly overlap: with the order locked first,
+// one cancels and the others find it cancelled; without that lock they
+// would all read it as completed. The pool has max(4, CPUs) connections,
+// so on a 4-CPU runner only 4 run at once and the rest wait for one.
+func TestOrders_Q12_CancelRace(t *testing.T) {
+	e := newEnv(t)
+	boss := e.person(phone)
+	st, bread, _ := e.bakery(boss)
+	o := e.sell(boss, st, orderBody(nil, []map[string]any{cashPaid(30000, 30000)}, orderLine(bread, "2", 15000)))
+
+	ctx := context.Background()
+	hold, err := e.d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback(ctx) }()
+	if _, err := hold.Exec(ctx, "SELECT 1 FROM stock_levels WHERE product_id = $1 FOR UPDATE", bread.Id); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan []response)
+	go func() { done <- parallel(10, func(int) response { return e.cancel(boss, st, o.Id, "Nhầm") }) }()
+	want := min(10, int(e.d.App.Config().MaxConns))
+	for waiting, start := 0, time.Now(); waiting < want; {
+		if time.Since(start) > 10*time.Second {
+			t.Fatalf("only %d of %d cancellations waiting on a lock", waiting, want)
+		}
+		time.Sleep(20 * time.Millisecond)
+		if err := e.d.Owner.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := hold.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	codes := map[int]int{}
+	for _, r := range <-done {
+		codes[r.Code]++
+	}
+	if codes[http.StatusOK] != 1 || codes[http.StatusConflict] != 9 {
+		t.Errorf("parallel cancels: %v", codes)
+	}
+	if got := e.scalar("SELECT count(*) FROM sales_reversals") + " " + e.stockOf(bread) + " " +
+		e.scalar("SELECT count(*) FROM audit_logs WHERE action = 'sales_order.cancelled'"); got != "1 10000 9000 1" {
+		t.Errorf("reversals, stock, audits: %s", got)
+	}
+}
+
+// TestOrders_UC20_Refused: what cannot be cancelled, changing nothing.
+func TestOrders_UC20_Refused(t *testing.T) {
+	e := newEnv(t)
+	boss := e.person(phone)
+	st, bread, ship := e.bakery(boss)
+	o := e.sell(boss, st, orderBody(nil, []map[string]any{cashPaid(15000, 15000)}, orderLine(bread, "1", 15000)))
+	delivery := e.sell(boss, st, orderBody(nil, []map[string]any{cashPaid(10000, 10000)}, orderLine(ship, "1", 10000)))
+
+	wantField(t, e.cancel(boss, st, o.Id, "   "), "reason")
+	wantField(t, e.cancel(boss, st, o.Id, strings.Repeat("x", 501)), "reason")
+	e.cancel(boss, st, kernel.NewID(), "x").want(http.StatusNotFound, "ORDER_NOT_FOUND")
+	other := e.newStore(boss, "fnb.milk_tea")
+	e.cancel(boss, other, o.Id, "x").want(http.StatusNotFound, "ORDER_NOT_FOUND")
+	e.cancel(e.person("0904444444"), st, o.Id, "x").want(http.StatusForbidden, "FORBIDDEN")
+	e.do("POST", storePath(st, "/suspend"), boss.token, nil).want(http.StatusOK, "")
+	e.cancel(boss, st, o.Id, "x").want(http.StatusConflict, "STORE_SUSPENDED")
+	// BR-05 also when no stock would move.
+	e.cancel(boss, st, delivery.Id, "x").want(http.StatusConflict, "STORE_SUSPENDED")
+
+	if got := e.scalar("SELECT concat(string_agg(DISTINCT status, ','), ' ', (SELECT count(*) FROM sales_reversals)) FROM sales_orders") + " " +
+		e.stockOf(bread); got != "COMPLETED 0 9000 9000" {
+		t.Errorf("refused cancels changed: %s", got)
+	}
+}
+
+// TestOrders_Q16_List: one business day's orders, newest first, paged;
+// staff see their own (Q2).
+func TestOrders_Q16_List(t *testing.T) {
+	e := newEnv(t)
+	boss, staff := e.person(phone), e.person("0902222222")
+	st, _, ship := e.bakery(boss)
+	e.member(staff, boss.household, st.Id, "STAFF")
+	sell := func(p person) httpapi.Order {
+		e.clock.advance(time.Minute)
+		return e.sell(p, st, orderBody(nil, []map[string]any{cashPaid(10000, 10000)}, orderLine(ship, "1", 10000)))
+	}
+	a, b, c := sell(boss), sell(staff), sell(boss)
+	e.cancel(boss, st, a.Id, "Nhầm").want(http.StatusOK, "")
+	e.clock.advance(10 * time.Hour) // 18:03 UTC: still 1 December in UTC, 2 December in Vietnam
+	d := sell(staff)
+
+	list := func(p person, query string) httpapi.OrderPage {
+		t.Helper()
+		r := e.do("GET", storePath(st, "/orders"+query), p.token, nil)
+		r.want(http.StatusOK, "")
+		return decode[httpapi.OrderPage](t, r)
+	}
+	numbers := func(pg httpapi.OrderPage) string {
+		var out []string
+		for _, s := range pg.Items {
+			out = append(out, s.Number+":"+string(s.Status))
+		}
+		return strings.Join(out, ",")
+	}
+	if got := numbers(list(boss, "")); got != d.Number+":COMPLETED" {
+		t.Errorf("today = %s", got)
+	}
+	day1 := "?date=2026-12-01"
+	if got := numbers(list(boss, day1)); got != c.Number+":COMPLETED,"+b.Number+":COMPLETED,"+a.Number+":CANCELLED" {
+		t.Errorf("1 December = %s", got)
+	}
+	if got := numbers(list(boss, day1+"&status=CANCELLED")); got != a.Number+":CANCELLED" {
+		t.Errorf("cancelled = %s", got)
+	}
+	if got := numbers(list(staff, day1)); got != b.Number+":COMPLETED" {
+		t.Errorf("Q2 staff = %s", got)
+	}
+	first := list(boss, day1+"&limit=2")
+	if len(first.Items) != 2 || first.NextCursor == nil || first.Items[0].SellerName == "" || first.Items[0].Total != 10000 {
+		t.Fatalf("page 1 = %+v", first)
+	}
+	if got := numbers(list(boss, day1+"&limit=2&cursor="+first.NextCursor.String())); got != a.Number+":CANCELLED" {
+		t.Errorf("page 2 = %s", got)
+	}
+	wantField(t, e.do("GET", storePath(st, "/orders?limit=101"), boss.token, nil), "limit")
+	wantField(t, e.do("GET", storePath(st, "/orders?status=LOST"), boss.token, nil), "status")
+	e.do("GET", storePath(st, "/orders"), e.person("0904444444").token, nil).want(http.StatusForbidden, "FORBIDDEN")
 }

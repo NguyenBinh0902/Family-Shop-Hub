@@ -1,0 +1,91 @@
+package app
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"familyshop-hub/internal/kernel"
+	"familyshop-hub/internal/platform/audit"
+	"familyshop-hub/internal/platform/permission"
+	"familyshop-hub/internal/platform/tenant"
+	"familyshop-hub/internal/sales/domain"
+)
+
+// CancelOrder cancels a completed order with a reason (UC-20): a reversal of
+// every line is recorded on today's date (BR-29), counted stock goes back at
+// the cost it was sold with, and the order becomes CANCELLED (BR-15). The
+// order is locked first, so of two cancellations at once the second finds
+// it cancelled (Q12).
+func (s *Service) CancelOrder(ctx context.Context, scope tenant.Scope, id uuid.UUID, reason string) (OrderView, error) {
+	if err := require(scope, permission.SaleCancel); err != nil {
+		return OrderView{}, err
+	}
+	var view OrderView
+	err := s.tx.InTx(ctx, scope.HouseholdID, func(ctx context.Context, r Repos) error {
+		st, err := posStore(ctx, r, scope)
+		if err != nil {
+			return err
+		}
+		if st.ReadOnly != nil {
+			return st.ReadOnly
+		}
+		order, err := r.Orders.GetForUpdate(ctx, scope.HouseholdID, scope.StoreID, id)
+		if err != nil {
+			return notFound(err, domain.ErrOrderNotFound)
+		}
+		cancelled, reversal, err := order.Cancel(kernel.NewID(), scope.UserID, reason, s.clock.Now())
+		if err != nil {
+			return err
+		}
+		if err := restoreStock(ctx, r, scope, order, reversal); err != nil {
+			return err
+		}
+		if err := r.Orders.Cancel(ctx, cancelled, reversal); err != nil {
+			return err
+		}
+		rs := reversal.State()
+		if err := r.Audit.Record(ctx, audit.Entry{
+			HouseholdID: scope.HouseholdID, StoreID: scope.StoreID, ActorID: scope.UserID,
+			Action: "sales_order.cancelled", TargetType: "sales_order", TargetID: id,
+			Before: map[string]any{"status": "COMPLETED", "number": order.State().Number, "total": order.State().Total},
+			After:  map[string]any{"status": "CANCELLED", "reversalId": rs.ID},
+			Reason: rs.Reason,
+		}); err != nil {
+			return err
+		}
+		if view, err = r.Orders.Get(ctx, scope.HouseholdID, scope.StoreID, id); err != nil {
+			return err
+		}
+		view.Store = st
+		return nil
+	})
+	return view, err
+}
+
+// restoreStock puts the QUANTITY lines of the order back into stock. Lines
+// do not store how their product tracks stock; the catalog says, and a
+// product's tracking never changes (BR-07).
+func restoreStock(ctx context.Context, r Repos, scope tenant.Scope, order domain.Order, reversal domain.Reversal) error {
+	lines := map[int]domain.Line{}
+	ids := make([]uuid.UUID, 0, len(order.State().Lines))
+	for _, l := range order.State().Lines {
+		lines[l.LineNo] = l
+		ids = append(ids, l.ProductID)
+	}
+	products, err := r.Products.Products(ctx, scope.HouseholdID, scope.StoreID, ids)
+	if err != nil {
+		return err
+	}
+	var restore []RestoreLine
+	for _, l := range reversal.State().Lines {
+		line := lines[l.LineNo]
+		if products[line.ProductID].Tracking == domain.TrackingQuantity {
+			restore = append(restore, RestoreLine{ProductID: line.ProductID, Quantity: l.Quantity, UnitCost: l.UnitCost})
+		}
+	}
+	if len(restore) == 0 {
+		return nil
+	}
+	return r.Stock.Restore(ctx, scope, reversal.State().ID, restore)
+}

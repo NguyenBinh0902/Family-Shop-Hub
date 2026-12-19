@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"familyshop-hub/internal/kernel"
 	"familyshop-hub/internal/platform/httpapi"
 	"familyshop-hub/internal/sales/app"
 	"familyshop-hub/internal/sales/domain"
@@ -99,4 +100,54 @@ func (h *Handler) GetOrder(ctx context.Context, req httpapi.GetOrderRequestObjec
 		return nil, err
 	}
 	return httpapi.GetOrder200JSONResponse(toOrder(view)), nil
+}
+
+// CancelOrder implements UC-20.
+func (h *Handler) CancelOrder(ctx context.Context, req httpapi.CancelOrderRequestObject) (httpapi.CancelOrderResponseObject, error) {
+	sc, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	view, err := h.svc.CancelOrder(ctx, sc, req.OrderId, req.Body.Reason)
+	if err != nil {
+		return nil, err
+	}
+	return httpapi.CancelOrder200JSONResponse(toOrder(view)), nil
+}
+
+// ListOrders implements the order list of one business day (Q16).
+func (h *Handler) ListOrders(ctx context.Context, req httpapi.ListOrdersRequestObject) (httpapi.ListOrdersResponseObject, error) {
+	sc, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := req.Params
+	q := app.OrderQuery{Cursor: p.Cursor}
+	if p.Limit != nil {
+		q.Limit = *p.Limit
+	}
+	if p.Date != nil {
+		day := kernel.DateOf(p.Date.Time)
+		q.Day = &day
+	}
+	if p.Status != nil {
+		st, err := parseEnum(statusCode, *p.Status, "status")
+		if err != nil {
+			return nil, err
+		}
+		q.Status = &st
+	}
+	page, err := h.svc.Orders(ctx, sc, q)
+	if err != nil {
+		return nil, err
+	}
+	out := httpapi.ListOrders200JSONResponse{Items: make([]httpapi.OrderSummary, 0, len(page.Items)), NextCursor: page.NextCursor}
+	for _, v := range page.Items {
+		out.Items = append(out.Items, httpapi.OrderSummary{
+			Id: v.ID, Number: v.Number, BusinessDate: date(v.BusinessDate), Status: statusCode[v.Status], Total: int64(v.Total),
+			CreatedBy: v.CreatedBy, SellerName: v.SellerName, CreatedAt: v.CreatedAt, CompletedAt: v.CompletedAt,
+			CancelledAt: v.CancelledAt,
+		})
+	}
+	return out, nil
 }

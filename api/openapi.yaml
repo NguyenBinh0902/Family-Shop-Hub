@@ -943,6 +943,22 @@ paths:
   /stores/{storeId}/orders:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listOrders
+      tags: [sales]
+      summary: Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2)
+      parameters:
+        - { name: date, in: query, description: Ngày nghiệp vụ; mặc định hôm nay theo giờ Việt Nam., schema: { type: string, format: date } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/OrderStatus" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderPage" }
+        default: { $ref: "#/components/responses/Error" }
     post:
       operationId: createOrder
       tags: [sales]
@@ -978,6 +994,27 @@ paths:
       responses:
         "200":
           description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/orders/{orderId}/cancel:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelOrder
+      tags: [sales]
+      summary: >-
+        Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CancelOrderInput" }
+      responses:
+        "200":
+          description: Đơn đã hủy, kèm phiếu đảo
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
@@ -1689,3 +1726,30 @@ components:
           type: array
           items: { $ref: "#/components/schemas/OrderPayment" }
         reversal: { $ref: "#/components/schemas/OrderReversal" }
+    CancelOrderInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, description: Lý do hủy, 1–500 ký tự. }
+    OrderSummary:
+      type: object
+      required: [id, number, businessDate, status, total, createdBy, sellerName, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        businessDate: { type: string, format: date }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        total: { $ref: "#/components/schemas/Money" }
+        createdBy: { type: string, format: uuid }
+        sellerName: { type: string }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time }
+        cancelledAt: { type: string, format: date-time }
+    OrderPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OrderSummary" }
+        nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }

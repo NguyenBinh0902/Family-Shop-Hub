@@ -88,6 +88,43 @@
       "commit": "b996702"
     },
     {
+      "slug": "uc-16-danh-sach-don",
+      "name": "Danh sách đơn theo ngày",
+      "summary": "Danh sách đơn của một ngày nghiệp vụ, mới nhất trước, lọc theo trạng thái, phân trang bằng cursor. Nhân viên chỉ thấy đơn mình tạo.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/orders",
+        "operationId": "listOrders"
+      },
+      "useCases": [
+        "UC-16",
+        "UC-20"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 8,
+      "updatedAt": "2026-12-19",
+      "commit": "f45e0d5"
+    },
+    {
+      "slug": "uc-20-huy-don",
+      "name": "Hủy đơn",
+      "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/orders/{orderId}/cancel",
+        "operationId": "cancelOrder"
+      },
+      "useCases": [
+        "UC-20"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 18,
+      "updatedAt": "2026-12-19",
+      "commit": "f45e0d5"
+    },
+    {
       "slug": "uc-21-chi-tiet-don",
       "name": "Xem chi tiết đơn (dữ liệu in hóa đơn)",
       "summary": "Trả đủ dữ liệu để xem và in một đơn: cửa hàng, người bán, dòng, thanh toán, phiếu đảo nếu đã hủy; không có giá vốn. Nhân viên chỉ xem được đơn mình tạo.",

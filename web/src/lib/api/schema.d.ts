@@ -864,7 +864,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2) */
+        get: operations["listOrders"];
         put?: never;
         /** Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18. */
         post: operations["createOrder"];
@@ -888,6 +889,26 @@ export interface paths {
         get: operations["getOrder"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/orders/{orderId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED. */
+        post: operations["cancelOrder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1523,6 +1544,36 @@ export interface components {
             lines: components["schemas"]["OrderLine"][];
             payments: components["schemas"]["OrderPayment"][];
             reversal?: components["schemas"]["OrderReversal"];
+        };
+        CancelOrderInput: {
+            /** @description Lý do hủy */
+            reason: string;
+        };
+        OrderSummary: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** Format: date */
+            businessDate: string;
+            status: components["schemas"]["OrderStatus"];
+            total: components["schemas"]["Money"];
+            /** Format: uuid */
+            createdBy: string;
+            sellerName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: date-time */
+            cancelledAt?: string;
+        };
+        OrderPage: {
+            items: components["schemas"]["OrderSummary"][];
+            /**
+             * Format: uuid
+             * @description Không có khi đã hết.
+             */
+            nextCursor?: string;
         };
     };
     responses: {
@@ -3045,6 +3096,36 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listOrders: {
+        parameters: {
+            query?: {
+                /** @description Ngày nghiệp vụ; mặc định hôm nay theo giờ Việt Nam. */
+                date?: string;
+                status?: components["schemas"]["OrderStatus"];
+                limit?: number;
+                /** @description nextCursor của trang trước. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     createOrder: {
         parameters: {
             query?: never;
@@ -3094,6 +3175,34 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    cancelOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelOrderInput"];
+            };
+        };
+        responses: {
+            /** @description Đơn đã hủy, kèm phiếu đảo */
             200: {
                 headers: {
                     [name: string]: unknown;

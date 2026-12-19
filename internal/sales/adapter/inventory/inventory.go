@@ -60,3 +60,12 @@ func orderFields(err error, lines []app.StockLine) error {
 	c.Fields = fields
 	return &c
 }
+
+// Restore implements app.Stock.
+func (s Stock) Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []app.RestoreLine) error {
+	in := make([]inventoryapp.RestoreLine, len(lines))
+	for i, l := range lines {
+		in[i] = inventoryapp.RestoreLine{ProductID: l.ProductID, Quantity: l.Quantity, UnitCost: l.UnitCost}
+	}
+	return s.stock.Restore(ctx, scope, reversalID, in)
+}

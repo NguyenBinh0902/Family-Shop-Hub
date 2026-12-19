@@ -56,7 +56,7 @@
       "label": "CreateOrder",
       "symbol": "internal/sales/adapter/http.(*Handler).CreateOrder",
       "file": "internal/sales/adapter/http/orders.go",
-      "line": 72,
+      "line": 73,
       "signature": "func (h *Handler) CreateOrder(ctx context.Context, req httpapi.CreateOrderRequestObject) (httpapi.CreateOrderResponseObject, error)",
       "description": "Đổi body sang domain.OrderInput (mã hình thức thanh toán, kiểu giảm giá, số lượng dạng chuỗi) rồi gọi CreateOrder. 201 khi đơn mới, 200 khi id đã được ghi với cùng nội dung.",
       "status": "implemented"
@@ -213,7 +213,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 113,
+      "line": 123,
       "description": "Port của sales để đọc và ghi đơn, cấp số đơn.",
       "status": "implemented"
     },
@@ -225,7 +225,7 @@
       "label": "postgres.Orders",
       "symbol": "internal/sales/adapter/postgres.Orders.Insert",
       "file": "internal/sales/adapter/postgres/orders.go",
-      "line": 32,
+      "line": 33,
       "signature": "func (r Orders) Insert(ctx context.Context, o domain.Order) error",
       "description": "Cài đặt bằng sqlc trên transaction hiện tại. Trùng khóa chính → ErrDuplicate.",
       "status": "implemented"
@@ -418,7 +418,7 @@
       "label": "InvoiceIssuer",
       "symbol": "internal/sales/app.InvoiceIssuer",
       "file": "internal/sales/app/ports.go",
-      "line": 128,
+      "line": 154,
       "description": "Port phát hóa đơn điện tử (TAX-04), gọi sau commit.",
       "rules": [
         "TAX-04"
@@ -1295,7 +1295,7 @@
       "text": "Sau commit gọi InvoiceIssuer (no-op); lỗi chỉ ghi log, không làm hỏng đơn.",
       "symbol": "internal/sales/app.InvoiceIssuer",
       "file": "internal/sales/app/ports.go",
-      "line": 128
+      "line": 154
     }
   ]
 }

@@ -1,0 +1,746 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-20-huy-don",
+    "name": "Hủy đơn",
+    "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/orders/{orderId}/cancel",
+      "operationId": "cancelOrder"
+    },
+    "useCases": [
+      "UC-20"
+    ],
+    "contexts": [
+      "sales",
+      "catalog",
+      "inventory",
+      "setup",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-19",
+    "commit": "f45e0d5"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Quản lý / Chủ hộ",
+      "description": "Người có quyền sale.cancel. Nhập lý do hủy (bắt buộc) trên chi tiết đơn.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL; người không thuộc cửa hàng bị chặn.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.cancel",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "sales",
+      "label": "CancelOrder",
+      "symbol": "internal/sales/adapter/http.(*Handler).CancelOrder",
+      "file": "internal/sales/adapter/http/orders.go",
+      "line": 106,
+      "signature": "func (h *Handler) CancelOrder(ctx context.Context, req httpapi.CancelOrderRequestObject) (httpapi.CancelOrderResponseObject, error)",
+      "description": "Đọc lý do từ body, gọi CancelOrder, trả đơn đã hủy kèm phiếu đảo.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.cancel",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "CancelOrder",
+      "symbol": "internal/sales/app.(*Service).CancelOrder",
+      "file": "internal/sales/app/cancel.go",
+      "line": 20,
+      "signature": "func (s *Service) CancelOrder(ctx context.Context, scope tenant.Scope, id uuid.UUID, reason string) (OrderView, error)",
+      "description": "Quyền sale.cancel; trong một transaction: cửa hàng ghi được, khóa đơn, tạo phiếu đảo, hoàn kho dòng QUANTITY theo giá vốn lúc bán, ghi phiếu đảo và đổi trạng thái đơn, ghi nhật ký có lý do.",
+      "rules": [
+        "UC-20",
+        "BR-15",
+        "BR-26",
+        "Q12"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "uc.store",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "posStore",
+      "symbol": "internal/sales/app.posStore",
+      "file": "internal/sales/app/orders.go",
+      "line": 18,
+      "signature": "func posStore(ctx context.Context, r Repos, scope tenant.Scope) (Store, error)",
+      "description": "Cửa hàng phải có core.pos; tạm ngưng hoặc đã đóng thì không hủy được (BR-05).",
+      "rules": [
+        "BR-05"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.orders",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "OrderRepository",
+      "symbol": "internal/sales/app.OrderRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 123,
+      "description": "Đọc đơn có khóa, ghi phiếu đảo và đổi trạng thái.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.orders",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "postgres.Orders",
+      "symbol": "internal/sales/adapter/postgres.Orders.Cancel",
+      "file": "internal/sales/adapter/postgres/orders.go",
+      "line": 177,
+      "signature": "func (r Orders) Cancel(ctx context.Context, cancelled domain.Order, reversal domain.Reversal) error",
+      "description": "Cài đặt bằng sqlc trên transaction hiện tại.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.orders",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "sales_orders",
+      "symbol": "table:sales_orders",
+      "file": "db/migrations/0009_sales.sql",
+      "line": 7,
+      "description": "SELECT … FOR UPDATE khóa đơn: hai lần hủy cùng lúc thì lần sau chờ rồi thấy đơn đã CANCELLED. UPDATE chỉ được ba cột, trigger chỉ cho COMPLETED → CANCELLED.",
+      "rules": [
+        "BR-15"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.reversals",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "sales_reversals",
+      "symbol": "table:sales_reversals",
+      "file": "db/migrations/0009_sales.sql",
+      "line": 105,
+      "description": "Phiếu đảo: lý do, tổng, người và thời điểm hủy (ngày ghi nhận âm, BR-29). Mỗi đơn tối đa một phiếu.",
+      "rules": [
+        "BR-29"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.revlines",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "sales_reversal_lines",
+      "symbol": "table:sales_reversal_lines",
+      "file": "db/migrations/0009_sales.sql",
+      "line": 120,
+      "description": "Một dòng đảo cho mỗi dòng đơn: số lượng, tiền, giá vốn lúc bán.",
+      "rules": [
+        "BR-15"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.cancel",
+      "kind": "domain-service",
+      "layer": "domain",
+      "context": "sales",
+      "label": "Order.Cancel",
+      "symbol": "internal/sales/domain.Order.Cancel",
+      "file": "internal/sales/domain/reversal.go",
+      "line": 43,
+      "signature": "func (o Order) Cancel(reversalID, by uuid.UUID, reason string, at time.Time) (Order, Reversal, error)",
+      "description": "Lý do 1–500 ký tự; chỉ đơn COMPLETED; trả đơn CANCELLED và phiếu đảo đủ mọi dòng với giá vốn lúc bán. Phần còn lại của đơn không đổi.",
+      "rules": [
+        "BR-15",
+        "BR-29",
+        "Q12"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.products",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "ProductInfo",
+      "symbol": "internal/sales/app.ProductInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 67,
+      "description": "Hỏi catalog sản phẩm nào theo dõi tồn số lượng (không lưu trên dòng đơn vì không bao giờ đổi, BR-07).",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.catalog",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "catalog.Products",
+      "symbol": "internal/sales/adapter/catalog.Products",
+      "file": "internal/sales/adapter/catalog/catalog.go",
+      "line": 16,
+      "description": "Adapter đổi ProductState sang domain.Product.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stock",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "Stock",
+      "symbol": "internal/sales/app.Stock",
+      "file": "internal/sales/app/ports.go",
+      "line": 83,
+      "description": "Hoàn kho dòng QUANTITY.",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.inventory",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "inventory.Stock",
+      "symbol": "internal/sales/adapter/inventory.Stock.Restore",
+      "file": "internal/sales/adapter/inventory/inventory.go",
+      "line": 65,
+      "signature": "func (s Stock) Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []app.RestoreLine) error",
+      "description": "Gọi StockService.Restore trên transaction của việc hủy.",
+      "status": "implemented"
+    },
+    {
+      "id": "x.restore",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockService.Restore",
+      "symbol": "internal/inventory/app.(*StockService).Restore",
+      "file": "internal/inventory/app/stock_service.go",
+      "line": 103,
+      "signature": "func (s *StockService) Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []RestoreLine) error",
+      "description": "Khóa tồn, cộng lại, một movement SALE_REVERSAL mỗi dòng theo giá vốn lúc bán; giá vốn bình quân không đổi.",
+      "rules": [
+        "BR-15",
+        "BR-37"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.audit",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "AuditLogger",
+      "symbol": "internal/sales/app.AuditLogger",
+      "file": "internal/sales/app/ports.go",
+      "line": 159,
+      "description": "Ghi nhật ký sales_order.cancelled: người hủy, lý do, trạng thái trước và sau.",
+      "rules": [
+        "BR-26"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.audit",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "platform",
+      "label": "audit_logs",
+      "symbol": "table:audit_logs",
+      "file": "db/migrations/0003_audit.sql",
+      "line": 4,
+      "description": "Nhật ký hành động nhạy cảm.",
+      "rules": [
+        "BR-26"
+      ],
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST /api/v1/stores/{storeId}/orders/{orderId}/cancel {reason}",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.cancel",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.cancel",
+      "to": "uc.cancel",
+      "label": "CancelOrder(scope, id, reason)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.cancel",
+      "to": "uc.store",
+      "label": "posStore",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.cancel",
+      "to": "port.orders",
+      "label": "GetForUpdate(id)",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "port.orders",
+      "to": "repo.orders",
+      "label": "GetForUpdate",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "repo.orders",
+      "to": "tbl.orders",
+      "label": "GetOrderForUpdate (FOR UPDATE), ListOrderLines",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.cancel",
+      "to": "dom.cancel",
+      "label": "Cancel(reversalId, người hủy, lý do, now)",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "uc.cancel",
+      "to": "port.products",
+      "label": "Products(ids): dòng nào theo dõi tồn?",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "port.products",
+      "to": "ad.catalog",
+      "label": "Products",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "uc.cancel",
+      "to": "port.stock",
+      "label": "Restore(dòng QUANTITY, giá vốn lúc bán)",
+      "order": 11,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e12",
+      "from": "port.stock",
+      "to": "ad.inventory",
+      "label": "Restore",
+      "order": 12,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e13",
+      "from": "ad.inventory",
+      "to": "x.restore",
+      "label": "StockService.Restore",
+      "order": 13,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e14",
+      "from": "uc.cancel",
+      "to": "port.orders",
+      "label": "Cancel(order đã hủy, phiếu đảo)",
+      "order": 14,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e15",
+      "from": "port.orders",
+      "to": "repo.orders",
+      "label": "Cancel",
+      "order": 15,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e16",
+      "from": "repo.orders",
+      "to": "tbl.reversals",
+      "label": "InsertReversal",
+      "order": 16,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e17",
+      "from": "repo.orders",
+      "to": "tbl.revlines",
+      "label": "InsertReversalLines (unnest)",
+      "order": 17,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e18",
+      "from": "repo.orders",
+      "to": "tbl.orders",
+      "label": "CancelOrder (status, cancelled_at, reversal_id)",
+      "order": 18,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e19",
+      "from": "uc.cancel",
+      "to": "port.audit",
+      "label": "Record(sales_order.cancelled, lý do)",
+      "order": 19,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e20",
+      "from": "port.audit",
+      "to": "tbl.audit",
+      "label": "INSERT",
+      "order": 20,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e21",
+      "from": "uc.cancel",
+      "to": "port.orders",
+      "label": "Get(id): đọc lại để trả",
+      "order": 21,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e22",
+      "from": "uc.cancel",
+      "to": "h.cancel",
+      "label": "OrderView (có reversal)",
+      "order": 22,
+      "path": "happy"
+    },
+    {
+      "id": "e23",
+      "from": "h.cancel",
+      "to": "user",
+      "label": "200 Order CANCELLED",
+      "order": 23,
+      "path": "happy"
+    },
+    {
+      "id": "e24",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 2,
+      "path": "error",
+      "condition": "người dùng không thuộc cửa hàng"
+    },
+    {
+      "id": "e25",
+      "from": "uc.cancel",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 3,
+      "path": "error",
+      "condition": "vai trò không có sale.cancel (Nhân viên)"
+    },
+    {
+      "id": "e26",
+      "from": "uc.store",
+      "to": "user",
+      "label": "404 CAPABILITY_MISSING",
+      "order": 4,
+      "path": "error",
+      "condition": "cửa hàng không có core.pos"
+    },
+    {
+      "id": "e27",
+      "from": "uc.store",
+      "to": "user",
+      "label": "409 BR-05",
+      "order": 4,
+      "path": "error",
+      "condition": "cửa hàng tạm ngưng hoặc đã đóng"
+    },
+    {
+      "id": "e28",
+      "from": "uc.cancel",
+      "to": "user",
+      "label": "404 ORDER_NOT_FOUND",
+      "order": 5,
+      "path": "error",
+      "condition": "không có đơn này ở cửa hàng"
+    },
+    {
+      "id": "e29",
+      "from": "dom.cancel",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 8,
+      "path": "error",
+      "condition": "lý do trống hoặc quá 500 ký tự"
+    },
+    {
+      "id": "e30",
+      "from": "dom.cancel",
+      "to": "user",
+      "label": "409 ORDER_NOT_COMPLETED",
+      "order": 8,
+      "path": "error",
+      "condition": "đơn đã hủy (kể cả do lần hủy song song vừa xong)"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "entities": [
+    {
+      "name": "SalesOrder",
+      "symbol": "internal/sales/domain.OrderState",
+      "file": "internal/sales/domain/order.go",
+      "line": 204,
+      "description": "Đơn bán; khi hủy chỉ đổi trạng thái, thời điểm hủy và phiếu đảo.",
+      "fields": [
+        {
+          "name": "Status",
+          "type": "Status",
+          "meaning": "COMPLETED → CANCELLED"
+        },
+        {
+          "name": "CancelledAt",
+          "type": "*time.Time",
+          "meaning": "Thời điểm hủy"
+        },
+        {
+          "name": "ReversalID",
+          "type": "*uuid.UUID",
+          "meaning": "Phiếu đảo của lần hủy"
+        }
+      ],
+      "invariants": [
+        {
+          "text": "Dòng, thanh toán, tiền đơn không đổi khi hủy",
+          "rule": "BR-15"
+        }
+      ],
+      "relations": [
+        {
+          "to": "Reversal",
+          "kind": "1-1",
+          "label": "hủy bằng"
+        }
+      ]
+    },
+    {
+      "name": "Reversal",
+      "symbol": "internal/sales/domain.ReversalState",
+      "file": "internal/sales/domain/reversal.go",
+      "line": 21,
+      "description": "Phiếu đảo của một đơn đã hủy.",
+      "fields": [
+        {
+          "name": "Reason",
+          "type": "string",
+          "meaning": "Lý do hủy, bắt buộc"
+        },
+        {
+          "name": "Total",
+          "type": "kernel.Money",
+          "meaning": "Bằng tiền đơn"
+        },
+        {
+          "name": "CreatedAt",
+          "type": "time.Time",
+          "meaning": "Ngày ghi nhận âm (BR-29)"
+        },
+        {
+          "name": "Lines",
+          "type": "[]ReversalLine",
+          "meaning": "Đủ mọi dòng của đơn"
+        }
+      ],
+      "invariants": [
+        {
+          "text": "Bất biến, mỗi đơn tối đa một phiếu",
+          "rule": "BR-15"
+        }
+      ]
+    }
+  ],
+  "states": [
+    {
+      "entity": "SalesOrder",
+      "from": "COMPLETED",
+      "to": "CANCELLED",
+      "trigger": "CancelOrder",
+      "guard": "đơn đang COMPLETED, có lý do",
+      "symbol": "internal/sales/domain.Order.Cancel",
+      "file": "internal/sales/domain/reversal.go",
+      "line": 43
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "người dùng không thuộc cửa hàng",
+      "node": "h.tenant",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.noPermission",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "vai trò không có sale.cancel (Nhân viên)",
+      "node": "uc.cancel",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.capability",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không bán tại quầy",
+      "condition": "cửa hàng không có core.pos",
+      "node": "uc.store",
+      "symbol": "internal/sales/domain.ErrCapabilityMissing",
+      "file": "internal/sales/domain/errors.go",
+      "line": 22
+    },
+    {
+      "id": "err.suspended",
+      "code": "BR-05",
+      "status": 409,
+      "title": "Cửa hàng không hoạt động",
+      "condition": "cửa hàng tạm ngưng hoặc đã đóng",
+      "node": "uc.store"
+    },
+    {
+      "id": "err.notFound",
+      "code": "ORDER_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy đơn",
+      "condition": "không có đơn này ở cửa hàng",
+      "node": "uc.cancel",
+      "symbol": "internal/sales/domain.ErrOrderNotFound",
+      "file": "internal/sales/domain/errors.go",
+      "line": 20
+    },
+    {
+      "id": "err.reason",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Thiếu lý do",
+      "condition": "lý do trống hoặc quá 500 ký tự",
+      "node": "dom.cancel"
+    },
+    {
+      "id": "err.notCompleted",
+      "code": "ORDER_NOT_COMPLETED",
+      "status": 409,
+      "title": "Đơn không thể hủy",
+      "condition": "đơn đã hủy (kể cả do lần hủy song song vừa xong)",
+      "node": "dom.cancel",
+      "symbol": "internal/sales/domain.ErrOrderNotCompleted",
+      "file": "internal/sales/domain/errors.go",
+      "line": 18
+    }
+  ],
+  "rules": [
+    {
+      "id": "BR-15",
+      "text": "Đơn hoàn tất không sửa, không xóa; hủy bằng phiếu đảo theo từng dòng, có lý do và người thực hiện.",
+      "symbol": "internal/sales/domain.Order.Cancel",
+      "file": "internal/sales/domain/reversal.go",
+      "line": 43
+    },
+    {
+      "id": "BR-29",
+      "text": "Phiếu đảo ghi vào ngày hủy; doanh thu ngày bán không đổi.",
+      "symbol": "internal/sales/domain.Order.Cancel",
+      "file": "internal/sales/domain/reversal.go",
+      "line": 43
+    },
+    {
+      "id": "Q12",
+      "text": "Khóa đơn FOR UPDATE; đơn không COMPLETED → 409 ORDER_NOT_COMPLETED, cả khi hai lần hủy chạy song song.",
+      "symbol": "internal/sales/app.(*Service).CancelOrder",
+      "file": "internal/sales/app/cancel.go",
+      "line": 20
+    },
+    {
+      "id": "BR-26",
+      "text": "Hủy đơn ghi nhật ký kèm lý do.",
+      "symbol": "internal/sales/app.(*Service).CancelOrder",
+      "file": "internal/sales/app/cancel.go",
+      "line": 20
+    }
+  ]
+}

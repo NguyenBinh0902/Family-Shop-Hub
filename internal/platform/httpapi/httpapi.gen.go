@@ -401,6 +401,12 @@ type BusinessEntity struct {
 	Wallets        []Wallet `json:"wallets"`
 }
 
+// CancelOrderInput defines model for CancelOrderInput.
+type CancelOrderInput struct {
+	// Reason Lý do hủy
+	Reason string `json:"reason"`
+}
+
 // Capability defines model for Capability.
 type Capability struct {
 	// Code Example: inv.quantity
@@ -676,6 +682,14 @@ type OrderLineInput struct {
 	UnitPrice Money `json:"unitPrice"`
 }
 
+// OrderPage defines model for OrderPage.
+type OrderPage struct {
+	Items []OrderSummary `json:"items"`
+
+	// NextCursor Không có khi đã hết.
+	NextCursor *openapi_types.UUID `json:"nextCursor,omitempty"`
+}
+
 // OrderPayment defines model for OrderPayment.
 type OrderPayment struct {
 	AccountId    *openapi_types.UUID `json:"accountId,omitempty"`
@@ -742,6 +756,24 @@ type OrderStore struct {
 	Address string `json:"address"`
 	Name    string `json:"name"`
 	Phone   string `json:"phone"`
+}
+
+// OrderSummary defines model for OrderSummary.
+type OrderSummary struct {
+	BusinessDate openapi_types.Date `json:"businessDate"`
+	CancelledAt  *time.Time         `json:"cancelledAt,omitempty"`
+	CompletedAt  *time.Time         `json:"completedAt,omitempty"`
+	CreatedAt    time.Time          `json:"createdAt"`
+	CreatedBy    openapi_types.UUID `json:"createdBy"`
+	Id           openapi_types.UUID `json:"id"`
+	Number       string             `json:"number"`
+	SellerName   string             `json:"sellerName"`
+	Status       OrderStatus        `json:"status"`
+
+	// Total Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Total Money `json:"total"`
 }
 
 // PasswordResetConfirm defines model for PasswordResetConfirm.
@@ -1199,6 +1231,17 @@ type Error = Problem
 // ServiceUnavailable Problem Details (RFC 9457) kèm hai trường mở rộng `code` và `errors`.
 type ServiceUnavailable = Problem
 
+// ListOrdersParams defines parameters for ListOrders.
+type ListOrdersParams struct {
+	// Date Ngày nghiệp vụ; mặc định hôm nay theo giờ Việt Nam.
+	Date   *openapi_types.Date `form:"date,omitempty" json:"date,omitempty"`
+	Status *OrderStatus        `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int                `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor của trang trước.
+	Cursor *openapi_types.UUID `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListProductsParams defines parameters for ListProducts.
 type ListProductsParams struct {
 	Status     *ProductStatus      `form:"status,omitempty" json:"status,omitempty"`
@@ -1308,6 +1351,9 @@ type CloseStoreJSONRequestBody = CloseStore
 
 // CreateOrderJSONRequestBody defines body for CreateOrder for application/json ContentType.
 type CreateOrderJSONRequestBody = OrderInput
+
+// CancelOrderJSONRequestBody defines body for CancelOrder for application/json ContentType.
+type CancelOrderJSONRequestBody = CancelOrderInput
 
 // CreateProductJSONRequestBody defines body for CreateProduct for application/json ContentType.
 type CreateProductJSONRequestBody = ProductInput
@@ -1440,12 +1486,18 @@ type ServerInterface interface {
 	// CloseStore Đóng cửa hàng vĩnh viễn, phải gõ lại tên (UC-08, BR-05)
 	// (POST /stores/{storeId}/close)
 	CloseStore(c *gin.Context, storeId openapi_types.UUID)
+	// ListOrders Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2)
+	// (GET /stores/{storeId}/orders)
+	ListOrders(c *gin.Context, storeId openapi_types.UUID, params ListOrdersParams)
 	// CreateOrder Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18.
 	// (POST /stores/{storeId}/orders)
 	CreateOrder(c *gin.Context, storeId openapi_types.UUID)
 	// GetOrder Một đơn với đủ dữ liệu để in (UC-21); Nhân viên chỉ xem được đơn mình tạo (Q2)
 	// (GET /stores/{storeId}/orders/{orderId})
 	GetOrder(c *gin.Context, storeId openapi_types.UUID, orderId openapi_types.UUID)
+	// CancelOrder Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED.
+	// (POST /stores/{storeId}/orders/{orderId}/cancel)
+	CancelOrder(c *gin.Context, storeId openapi_types.UUID, orderId openapi_types.UUID)
 	// ListPaymentAccounts Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23)
 	// (GET /stores/{storeId}/payment-accounts)
 	ListPaymentAccounts(c *gin.Context, storeId openapi_types.UUID)
@@ -2500,6 +2552,66 @@ func (siw *ServerInterfaceWrapper) CloseStore(c *gin.Context) {
 	siw.Handler.CloseStore(c, storeId)
 }
 
+// ListOrders operation middleware
+func (siw *ServerInterfaceWrapper) ListOrders(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOrdersParams
+
+	// ------------- Optional query parameter "date" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "date", c.Request.URL.Query(), &params.Date, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter date: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", c.Request.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListOrders(c, storeId, params)
+}
+
 // CreateOrder operation middleware
 func (siw *ServerInterfaceWrapper) CreateOrder(c *gin.Context) {
 
@@ -2557,6 +2669,40 @@ func (siw *ServerInterfaceWrapper) GetOrder(c *gin.Context) {
 	}
 
 	siw.Handler.GetOrder(c, storeId, orderId)
+}
+
+// CancelOrder operation middleware
+func (siw *ServerInterfaceWrapper) CancelOrder(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "orderId" -------------
+	var orderId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orderId", c.Param("orderId"), &orderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter orderId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CancelOrder(c, storeId, orderId)
 }
 
 // ListPaymentAccounts operation middleware
@@ -3344,8 +3490,10 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/stores/:storeId/stock-counts/:countId", wrapper.GetStockCount)
 	router.GET(options.BaseURL+"/stores/:storeId/stock", wrapper.ListStock)
 	router.GET(options.BaseURL+"/stores/:storeId/stock/summary", wrapper.GetStockSummary)
+	router.GET(options.BaseURL+"/stores/:storeId/orders", wrapper.ListOrders)
 	router.POST(options.BaseURL+"/stores/:storeId/orders", wrapper.CreateOrder)
 	router.GET(options.BaseURL+"/stores/:storeId/orders/:orderId", wrapper.GetOrder)
+	router.POST(options.BaseURL+"/stores/:storeId/orders/:orderId/cancel", wrapper.CancelOrder)
 }
 
 type ErrorApplicationProblemPlusJSONResponse Problem
@@ -4872,6 +5020,46 @@ func (response CloseStoredefaultApplicationProblemPlusJSONResponse) VisitCloseSt
 	return err
 }
 
+type ListOrdersRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Params  ListOrdersParams
+}
+
+type ListOrdersResponseObject interface {
+	VisitListOrdersResponse(w http.ResponseWriter) error
+}
+
+type ListOrders200JSONResponse OrderPage
+
+func (response ListOrders200JSONResponse) VisitListOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrdersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListOrdersdefaultApplicationProblemPlusJSONResponse) VisitListOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateOrderRequestObject struct {
 	StoreId openapi_types.UUID `json:"storeId"`
 	Body    *CreateOrderJSONRequestBody
@@ -4955,6 +5143,47 @@ type GetOrderdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetOrderdefaultApplicationProblemPlusJSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelOrderRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	OrderId openapi_types.UUID `json:"orderId"`
+	Body    *CancelOrderJSONRequestBody
+}
+
+type CancelOrderResponseObject interface {
+	VisitCancelOrderResponse(w http.ResponseWriter) error
+}
+
+type CancelOrder200JSONResponse Order
+
+func (response CancelOrder200JSONResponse) VisitCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelOrderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CancelOrderdefaultApplicationProblemPlusJSONResponse) VisitCancelOrderResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -5940,12 +6169,18 @@ type StrictServerInterface interface {
 	// CloseStore Đóng cửa hàng vĩnh viễn, phải gõ lại tên (UC-08, BR-05)
 	// (POST /stores/{storeId}/close)
 	CloseStore(ctx context.Context, request CloseStoreRequestObject) (CloseStoreResponseObject, error)
+	// ListOrders Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2)
+	// (GET /stores/{storeId}/orders)
+	ListOrders(ctx context.Context, request ListOrdersRequestObject) (ListOrdersResponseObject, error)
 	// CreateOrder Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18.
 	// (POST /stores/{storeId}/orders)
 	CreateOrder(ctx context.Context, request CreateOrderRequestObject) (CreateOrderResponseObject, error)
 	// GetOrder Một đơn với đủ dữ liệu để in (UC-21); Nhân viên chỉ xem được đơn mình tạo (Q2)
 	// (GET /stores/{storeId}/orders/{orderId})
 	GetOrder(ctx context.Context, request GetOrderRequestObject) (GetOrderResponseObject, error)
+	// CancelOrder Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED.
+	// (POST /stores/{storeId}/orders/{orderId}/cancel)
+	CancelOrder(ctx context.Context, request CancelOrderRequestObject) (CancelOrderResponseObject, error)
 	// ListPaymentAccounts Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23)
 	// (GET /stores/{storeId}/payment-accounts)
 	ListPaymentAccounts(ctx context.Context, request ListPaymentAccountsRequestObject) (ListPaymentAccountsResponseObject, error)
@@ -7415,6 +7650,33 @@ func (sh *strictHandler) CloseStore(ctx *gin.Context, storeId openapi_types.UUID
 	}
 }
 
+// ListOrders operation middleware
+func (sh *strictHandler) ListOrders(ctx *gin.Context, storeId openapi_types.UUID, params ListOrdersParams) {
+	var request ListOrdersRequestObject
+
+	request.StoreId = storeId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListOrders(ctx, request.(ListOrdersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrders")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListOrdersResponseObject); ok {
+		if err := validResponse.VisitListOrdersResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateOrder operation middleware
 func (sh *strictHandler) CreateOrder(ctx *gin.Context, storeId openapi_types.UUID) {
 	var request CreateOrderRequestObject
@@ -7479,6 +7741,51 @@ func (sh *strictHandler) GetOrder(ctx *gin.Context, storeId openapi_types.UUID, 
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(GetOrderResponseObject); ok {
 		if err := validResponse.VisitGetOrderResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelOrder operation middleware
+func (sh *strictHandler) CancelOrder(ctx *gin.Context, storeId openapi_types.UUID, orderId openapi_types.UUID) {
+	var request CancelOrderRequestObject
+
+	request.StoreId = storeId
+	request.OrderId = orderId
+
+	var body CancelOrderJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CancelOrder(ctx, request.(CancelOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelOrder")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CancelOrderResponseObject); ok {
+		if err := validResponse.VisitCancelOrderResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

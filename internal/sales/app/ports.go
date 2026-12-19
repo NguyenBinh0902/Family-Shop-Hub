@@ -86,6 +86,16 @@ type Stock interface {
 	// and some lines lack it, nothing changes and the error is BR-13 with
 	// a field error per order line short of stock.
 	Consume(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, lines []StockLine) (map[int]domain.LineCost, error)
+	// Restore puts the lines of a cancelled order back into stock at the
+	// cost they were sold with (BR-15).
+	Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []RestoreLine) error
+}
+
+// RestoreLine is a cancelled order line going back to counted stock.
+type RestoreLine struct {
+	ProductID uuid.UUID
+	Quantity  kernel.Quantity
+	UnitCost  kernel.Money // the order line's snapshot
 }
 
 // AccountLabel names the account a payment went to, as printed.
@@ -121,6 +131,22 @@ type OrderRepository interface {
 	// Get returns an order of the store with its lines and payments, or
 	// ErrNotFound. Line tracking is not stored and is left unknown.
 	Get(ctx context.Context, householdID, storeID, id uuid.UUID) (OrderView, error)
+	// GetForUpdate returns an order with its lines, without payments,
+	// locked until the transaction ends, or ErrNotFound (Q12).
+	GetForUpdate(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.Order, error)
+	// Cancel stores the reversal and the order's cancellation (BR-15).
+	Cancel(ctx context.Context, cancelled domain.Order, r domain.Reversal) error
+	// List returns orders without lines or payments, newest first.
+	List(ctx context.Context, householdID, storeID uuid.UUID, f OrderFilter) ([]OrderView, error)
+}
+
+// OrderFilter selects a page of one business day's orders (Q16).
+type OrderFilter struct {
+	Day       kernel.Date
+	Status    *domain.Status
+	CreatedBy *uuid.UUID // only this user's orders (staff, Q2)
+	Before    *uuid.UUID // the cursor: the last id of the previous page
+	Limit     int
 }
 
 // InvoiceIssuer issues the electronic invoice of a completed order

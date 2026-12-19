@@ -55,7 +55,7 @@
       "label": "GetOrder",
       "symbol": "internal/sales/adapter/http.(*Handler).GetOrder",
       "file": "internal/sales/adapter/http/orders.go",
-      "line": 92,
+      "line": 93,
       "signature": "func (h *Handler) GetOrder(ctx context.Context, req httpapi.GetOrderRequestObject) (httpapi.GetOrderResponseObject, error)",
       "description": "Gọi Order rồi đổi OrderView sang JSON: số lượng dạng chuỗi, tiền thối của khoản tiền mặt, phiếu đảo nếu đã hủy. Không có giá vốn.",
       "status": "implemented"
@@ -97,7 +97,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 113,
+      "line": 123,
       "description": "Đọc đơn kèm tên người bán, tài khoản nhận tiền, phiếu đảo.",
       "status": "implemented"
     },
@@ -109,7 +109,7 @@
       "label": "postgres.Orders",
       "symbol": "internal/sales/adapter/postgres.Orders.Get",
       "file": "internal/sales/adapter/postgres/orders.go",
-      "line": 76,
+      "line": 77,
       "signature": "func (r Orders) Get(ctx context.Context, householdID, storeID, id uuid.UUID) (app.OrderView, error)",
       "description": "Cài đặt bằng sqlc.",
       "status": "implemented"
