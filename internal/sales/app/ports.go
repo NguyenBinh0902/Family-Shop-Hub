@@ -1,0 +1,184 @@
+package app
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+
+	"familyshop-hub/internal/kernel"
+	"familyshop-hub/internal/platform/audit"
+	"familyshop-hub/internal/platform/tenant"
+	"familyshop-hub/internal/sales/domain"
+)
+
+// Errors returned by repositories.
+var (
+	ErrNotFound = errors.New("sales: not found")
+	// ErrDuplicate: an order with the same id already exists. The
+	// transaction is spoiled; the use case reads the order again in a new
+	// one (BR-17).
+	ErrDuplicate = errors.New("sales: duplicate order id")
+)
+
+// Repos are the repositories of one transaction (ADR-0004).
+type Repos struct {
+	Orders   OrderRepository
+	Stores   StoreInfo
+	Products ProductInfo
+	Stock    Stock
+	Audit    AuditLogger
+}
+
+// TxRunner opens transactions. *db.TxRunner[Repos] implements it.
+type TxRunner interface {
+	InTx(ctx context.Context, householdID uuid.UUID, fn func(context.Context, Repos) error) error
+	InReadTx(ctx context.Context, householdID uuid.UUID, fn func(context.Context, Repos) error) error
+}
+
+// Store is what sales needs to know about a store.
+type Store struct {
+	POS                bool  // capability core.pos
+	AllowNegativeStock bool  // BR-13, shown by the till
+	StaffDiscountCap   int   // percent (Q8)
+	ReadOnly           error // why the store accepts no changes, or nil (BR-05)
+	// Printed on the invoice (UC-21).
+	Name, Address, Phone string
+}
+
+// PaymentAccount is an active bank account or wallet of the store's
+// business entity. Method is the payment method it serves (Q4).
+type PaymentAccount struct {
+	ID     uuid.UUID
+	Method domain.PaymentMethod
+	Name   string
+	Last4  string
+}
+
+// StoreInfo is implemented by setup, which owns stores.
+type StoreInfo interface {
+	// Store returns a store of the household, or ErrNotFound.
+	Store(ctx context.Context, householdID, storeID uuid.UUID) (Store, error)
+	PaymentAccounts(ctx context.Context, householdID, storeID uuid.UUID) ([]PaymentAccount, error)
+	MarkHasTransactions(ctx context.Context, householdID, storeID uuid.UUID) error // BR-04
+}
+
+// ProductInfo is implemented by catalog, which owns products.
+type ProductInfo interface {
+	// Products returns the products of the store among ids, by id; ids of
+	// other stores are absent.
+	Products(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]domain.Product, error)
+	MarkHaveTransactions(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error // BR-06
+	// Menu returns the store's categories in display order and the
+	// products the till sells, by name (Q9, Q17).
+	Menu(ctx context.Context, householdID, storeID uuid.UUID) (Menu, error)
+}
+
+// Menu is what the till offers.
+type Menu struct {
+	Categories []MenuCategory
+	Products   []MenuProduct
+}
+
+// MenuCategory is a category of the till's menu.
+type MenuCategory struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// MenuProduct is a product the till sells.
+type MenuProduct struct {
+	domain.Product
+	CategoryID *uuid.UUID
+}
+
+// StockLine is an order line that takes counted stock.
+type StockLine struct {
+	LineNo    int
+	ProductID uuid.UUID
+	Quantity  kernel.Quantity
+}
+
+// Stock is implemented by inventory, which owns stock. It runs on the
+// order's transaction, so stock and order commit together.
+type Stock interface {
+	// Consume takes the lines out of stock and returns their costs by line
+	// number (BR-10, BR-28). When the store refuses to sell without stock
+	// and some lines lack it, nothing changes and the error is BR-13 with
+	// a field error per order line short of stock.
+	Consume(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, lines []StockLine) (map[int]domain.LineCost, error)
+	// Restore puts the lines of a cancelled order back into stock at the
+	// cost they were sold with (BR-15).
+	Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []RestoreLine) error
+	// Levels returns the stock of the store's QUANTITY products.
+	Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)
+}
+
+// RestoreLine is a cancelled order line going back to counted stock.
+type RestoreLine struct {
+	ProductID uuid.UUID
+	Quantity  kernel.Quantity
+	UnitCost  kernel.Money // the order line's snapshot
+}
+
+// AccountLabel names the account a payment went to, as printed.
+type AccountLabel struct{ Name, Last4 string }
+
+// ReversalView is the cancellation of an order, as shown.
+type ReversalView struct {
+	Reason          string
+	Total           kernel.Money
+	CancelledByName string
+}
+
+// OrderView is a stored order with the names a screen and an invoice show.
+type OrderView struct {
+	domain.OrderState
+	SellerName string
+	// Accounts labels the account of each payment, in payment order; empty
+	// labels for payments without one.
+	Accounts []AccountLabel
+	Reversal *ReversalView // nil unless cancelled
+	Store    Store         // filled by the use case, for the invoice header
+}
+
+// OrderRepository stores orders.
+type OrderRepository interface {
+	// NextNumber takes the next sequence number of the store's business
+	// day. The counter stays locked until the transaction ends, which also
+	// queues orders of the store (Q11).
+	NextNumber(ctx context.Context, householdID, storeID uuid.UUID, day kernel.Date) (int, error)
+	// Insert stores an order with its lines and payments, or returns
+	// ErrDuplicate if its id is taken.
+	Insert(ctx context.Context, o domain.Order) error
+	// Get returns an order of the store with its lines and payments, or
+	// ErrNotFound. Line tracking is not stored and is left unknown.
+	Get(ctx context.Context, householdID, storeID, id uuid.UUID) (OrderView, error)
+	// GetForUpdate returns an order with its lines, without payments,
+	// locked until the transaction ends, or ErrNotFound (Q12).
+	GetForUpdate(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.Order, error)
+	// Cancel stores the reversal and the order's cancellation (BR-15).
+	Cancel(ctx context.Context, cancelled domain.Order, r domain.Reversal) error
+	// List returns orders without lines or payments, newest first.
+	List(ctx context.Context, householdID, storeID uuid.UUID, f OrderFilter) ([]OrderView, error)
+}
+
+// OrderFilter selects a page of one business day's orders (Q16).
+type OrderFilter struct {
+	Day       kernel.Date
+	Status    *domain.Status
+	CreatedBy *uuid.UUID // only this user's orders (staff, Q2)
+	Before    *uuid.UUID // the cursor: the last id of the previous page
+	Limit     int
+}
+
+// InvoiceIssuer issues the electronic invoice of a completed order
+// (TAX-04). It is called after commit; the MVP's does nothing.
+type InvoiceIssuer interface {
+	Issue(ctx context.Context, o domain.OrderState) error
+}
+
+// AuditLogger records sensitive actions (BR-26). *audit.Writer implements it.
+type AuditLogger interface {
+	Record(ctx context.Context, e audit.Entry) error
+}

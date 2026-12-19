@@ -1,0 +1,257 @@
+package domain
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+
+	"github.com/google/uuid"
+
+	"familyshop-hub/internal/kernel"
+)
+
+const (
+	maxOrderLines = 200
+	maxPayments   = 10
+	// maxAmount keeps every price, line and payment far from int64 limits:
+	// 200 lines of 100 billion still add up exactly.
+	maxAmount kernel.Money = 100_000_000_000
+)
+
+// PaymentMethod is how part of an order was paid (TAX-02). The zero value is
+// invalid.
+type PaymentMethod int
+
+// Payment methods. DEBT needs a customer (M5) and DEPOSIT a deposit (M6).
+const (
+	PaymentUnknown PaymentMethod = iota
+	PaymentCash
+	PaymentBankTransfer
+	PaymentEWallet
+	PaymentDebt
+	PaymentDeposit
+)
+
+// NeedsAccount reports whether the method is paid into a bank account or a
+// wallet of the business entity (Q4).
+func (m PaymentMethod) NeedsAccount() bool {
+	return m == PaymentBankTransfer || m == PaymentEWallet
+}
+
+// DiscountType is how an order-level discount is given. The zero value is
+// "no discount".
+type DiscountType int
+
+// Discount types.
+const (
+	DiscountNone DiscountType = iota
+	DiscountAmount
+	DiscountPercent
+)
+
+// LineInput is one line of the till: a product, a quantity as decimal text,
+// and the unit price the till showed (Q1).
+type LineInput struct {
+	ProductID uuid.UUID
+	Quantity  string
+	UnitPrice int64
+}
+
+// PaymentInput is one way the customer paid. Tendered is what they handed
+// over, for cash only, to print the change.
+type PaymentInput struct {
+	Method    PaymentMethod
+	AccountID *uuid.UUID
+	Amount    int64
+	Tendered  *int64
+}
+
+// DiscountInput is the order-level discount: an amount in VND or a
+// percentage.
+type DiscountInput struct {
+	Type  DiscountType
+	Value int64
+}
+
+// OrderInput is an order as the till sends it.
+type OrderInput struct {
+	Note     string
+	Discount DiscountInput
+	Lines    []LineInput
+	Payments []PaymentInput
+}
+
+// DraftLine is a checked line, not yet priced.
+type DraftLine struct {
+	LineNo    int
+	ProductID uuid.UUID
+	Quantity  kernel.Quantity
+	UnitPrice kernel.Money
+}
+
+// Payment is a checked payment.
+type Payment struct {
+	PaymentNo int
+	Method    PaymentMethod
+	AccountID *uuid.UUID
+	Amount    kernel.Money
+	Tendered  *kernel.Money
+}
+
+// Change is what the cashier hands back: zero unless cash was overpaid.
+func (p Payment) Change() kernel.Money {
+	if p.Tendered == nil {
+		return 0
+	}
+	return *p.Tendered - p.Amount
+}
+
+// OrderDraft is an order form whose shape is valid: what it says about
+// products and prices is checked by Price against the catalog.
+type OrderDraft struct {
+	id       uuid.UUID
+	note     string
+	discount DiscountInput
+	lines    []DraftLine
+	payments []Payment
+	hash     [sha256.Size]byte
+}
+
+// NewOrderDraft checks the form and reports every problem at once (UC-16,
+// M4 plan Q9 and Q10). id is the client's UUID v7 (BR-17).
+func NewOrderDraft(id uuid.UUID, in OrderInput) (OrderDraft, error) {
+	var f fieldErrors
+	d := OrderDraft{id: id, note: f.text("note", in.Note, 0, 500), discount: in.Discount}
+
+	switch in.Discount.Type {
+	case DiscountNone:
+		if in.Discount.Value != 0 {
+			f.add("discount.value", "Không giảm giá thì để 0")
+		}
+	case DiscountAmount:
+		if in.Discount.Value < 0 || kernel.Money(in.Discount.Value) > maxAmount {
+			f.add("discount.value", "Số tiền giảm không hợp lệ")
+		}
+	case DiscountPercent:
+		if in.Discount.Value < 0 || in.Discount.Value > 100 {
+			f.add("discount.value", "Phần trăm giảm từ 0 đến 100")
+		}
+	default:
+		f.add("discount.type", "Cách giảm giá không hợp lệ")
+	}
+
+	switch {
+	case len(in.Lines) == 0:
+		f.add("lines", "Đơn cần ít nhất một món")
+	case len(in.Lines) > maxOrderLines:
+		f.add("lines", fmt.Sprintf("Một đơn tối đa %d dòng", maxOrderLines))
+	}
+	seen := map[uuid.UUID]bool{}
+	for i, l := range in.Lines {
+		field := fmt.Sprintf("lines[%d].", i)
+		line := DraftLine{LineNo: i + 1, ProductID: l.ProductID, UnitPrice: kernel.Money(l.UnitPrice)}
+		if seen[l.ProductID] {
+			f.add(field+"productId", "Sản phẩm đã có ở dòng khác")
+		}
+		seen[l.ProductID] = true
+		q, err := kernel.ParseQuantity(l.Quantity)
+		switch {
+		case err != nil:
+			f.add(field+"quantity", "Số lượng tối đa 3 chữ số thập phân")
+		case q <= 0:
+			f.add(field+"quantity", "Số lượng phải lớn hơn 0")
+		default:
+			line.Quantity = q
+		}
+		if line.UnitPrice < 0 || line.UnitPrice > maxAmount {
+			f.add(field+"unitPrice", "Giá bán không hợp lệ")
+		}
+		d.lines = append(d.lines, line)
+	}
+
+	switch {
+	case len(in.Payments) == 0:
+		f.add("payments", "Hãy chọn hình thức thanh toán")
+	case len(in.Payments) > maxPayments:
+		f.add("payments", fmt.Sprintf("Tối đa %d khoản thanh toán", maxPayments))
+	}
+	cash, debt := 0, []kernel.FieldError(nil)
+	for i, p := range in.Payments {
+		field := fmt.Sprintf("payments[%d].", i)
+		pay := Payment{PaymentNo: i + 1, Method: p.Method, AccountID: p.AccountID, Amount: kernel.Money(p.Amount)}
+		if pay.Amount <= 0 || pay.Amount > maxAmount {
+			f.add(field+"amount", "Số tiền phải lớn hơn 0")
+		}
+		switch p.Method {
+		case PaymentCash:
+			if cash++; cash > 1 {
+				f.add(field+"method", "Chỉ một khoản tiền mặt")
+			}
+		case PaymentBankTransfer, PaymentEWallet:
+		case PaymentDebt:
+			// M4 has no customer to attach, so a debt is always refused.
+			debt = append(debt, kernel.FieldError{Field: field + "method", Message: "Bán nợ cần chọn khách hàng"})
+		case PaymentDeposit:
+			f.add(field+"method", "Chưa trừ tiền cọc được ở đây")
+		default:
+			f.add(field+"method", "Hình thức thanh toán không hợp lệ")
+		}
+		if p.AccountID != nil && !p.Method.NeedsAccount() {
+			f.add(field+"accountId", "Chỉ chọn tài khoản khi chuyển khoản hoặc ví điện tử")
+		}
+		if p.Tendered != nil {
+			t := kernel.Money(*p.Tendered)
+			switch {
+			case p.Method != PaymentCash:
+				f.add(field+"tendered", "Chỉ ghi tiền khách đưa khi trả tiền mặt")
+			case t < pay.Amount || t > maxAmount:
+				f.add(field+"tendered", "Tiền khách đưa không đủ")
+			default:
+				pay.Tendered = &t
+			}
+		}
+		d.payments = append(d.payments, pay)
+	}
+	if err := f.err(); err != nil {
+		return OrderDraft{}, err
+	}
+	if debt != nil {
+		return OrderDraft{}, ErrDebtNeedsCustomer.WithFields(debt...)
+	}
+	d.hash = d.computeHash()
+	return d, nil
+}
+
+// computeHash fingerprints the checked content, so a resend with the same
+// id is recognised whatever the JSON spacing or "2" versus "2.000" (Q7).
+// Struct fields marshal in declaration order, which keeps it stable.
+func (d OrderDraft) computeHash() [sha256.Size]byte {
+	b, err := json.Marshal(struct {
+		Note     string
+		Discount DiscountInput
+		Lines    []DraftLine
+		Payments []Payment
+	}{d.note, d.discount, d.lines, d.payments})
+	if err != nil {
+		panic(fmt.Sprintf("sales: hash order: %v", err)) // plain values always marshal
+	}
+	return sha256.Sum256(b)
+}
+
+// ID returns the client's id of the order.
+func (d OrderDraft) ID() uuid.UUID { return d.id }
+
+// Hash returns the fingerprint of the order's content.
+func (d OrderDraft) Hash() []byte { return d.hash[:] }
+
+// ProductIDs lists the products of the order in line order.
+func (d OrderDraft) ProductIDs() []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(d.lines))
+	for _, l := range d.lines {
+		ids = append(ids, l.ProductID)
+	}
+	return ids
+}
+
+// Payments returns the checked payments.
+func (d OrderDraft) Payments() []Payment { return d.payments }

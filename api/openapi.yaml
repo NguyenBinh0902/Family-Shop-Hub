@@ -22,6 +22,10 @@ tags:
     description: Sản phẩm, nhóm sản phẩm
   - name: inventory
     description: Nhà cung cấp, nhập hàng, kiểm kê, tồn kho
+  - name: sales
+    description: Bán hàng, hủy đơn, hóa đơn
+  - name: reporting
+    description: Số liệu tổng hợp, tính từ dữ liệu gốc (BR-24).
 paths:
   /healthz:
     get:
@@ -938,6 +942,117 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/StockSummary" }
         default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/orders:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listOrders
+      tags: [sales]
+      summary: Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2)
+      parameters:
+        - { name: date, in: query, description: Ngày nghiệp vụ; mặc định hôm nay theo giờ Việt Nam., schema: { type: string, format: date } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/OrderStatus" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderPage" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createOrder
+      tags: [sales]
+      summary: >-
+        Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409
+        DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409
+        BR-13; tổng thanh toán lệch → 422 BR-18.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderInput" }
+      responses:
+        "200":
+          description: Đơn đã có với id này và cùng nội dung
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "201":
+          description: Đơn mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/orders/{orderId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getOrder
+      tags: [sales]
+      summary: Một đơn với đủ dữ liệu để in (UC-21); Nhân viên chỉ xem được đơn mình tạo (Q2)
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/pos/catalog:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getPosCatalog
+      tags: [sales]
+      summary: >-
+        Mọi thứ màn Bán hàng cần, một lần tải: nhóm, sản phẩm bán được kèm giá và tồn, tài khoản nhận tiền,
+        cho bán âm không, mức giảm tối đa của người đang xem. Không có giá vốn.
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PosCatalog" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/sales/today:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getSalesToday
+      tags: [reporting]
+      summary: >-
+        Doanh thu hôm nay theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày (BR-29).
+        Người có report.store thấy cả cửa hàng; Nhân viên thấy đơn mình bán (Q6).
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SalesToday" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/orders/{orderId}/cancel:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelOrder
+      tags: [sales]
+      summary: >-
+        Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CancelOrderInput" }
+      responses:
+        "200":
+          description: Đơn đã hủy, kèm phiếu đảo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        default: { $ref: "#/components/responses/Error" }
 components:
   headers:
     SessionCookie:
@@ -1536,3 +1651,193 @@ components:
         message:
           type: string
           example: Bắt buộc
+    SalePaymentMethod:
+      type: string
+      description: DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+      enum: [CASH, BANK_TRANSFER, EWALLET, DEBT, DEPOSIT]
+    DiscountType:
+      type: string
+      enum: [NONE, AMOUNT, PERCENT]
+    OrderStatus:
+      type: string
+      enum: [OPEN, COMPLETED, CANCELLED]
+    OrderDiscount:
+      type: object
+      required: [type, value]
+      properties:
+        type: { $ref: "#/components/schemas/DiscountType" }
+        value: { type: integer, format: int64, description: Số tiền (AMOUNT) hoặc phần trăm 0–100 (PERCENT); 0 với NONE. }
+    OrderLineInput:
+      type: object
+      required: [productId, quantity, unitPrice]
+      properties:
+        productId: { type: string, format: uuid }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        unitPrice: { $ref: "#/components/schemas/Money", description: Giá POS đang hiển thị; khác giá hiện tại → 409 PRICE_CHANGED (Q1). }
+    OrderPaymentInput:
+      type: object
+      required: [method, amount]
+      properties:
+        method: { $ref: "#/components/schemas/SalePaymentMethod" }
+        accountId: { type: string, format: uuid, description: Tài khoản/ví nhận tiền; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (Q4). }
+        amount: { $ref: "#/components/schemas/Money" }
+        tendered: { $ref: "#/components/schemas/Money", description: Tiền khách đưa, chỉ với tiền mặt, ≥ amount. }
+    OrderInput:
+      type: object
+      required: [id, lines, payments]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh (BR-17). }
+        note: { type: string }
+        discount: { $ref: "#/components/schemas/OrderDiscount" }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/OrderLineInput" }
+        payments:
+          type: array
+          items: { $ref: "#/components/schemas/OrderPaymentInput" }
+    OrderLine:
+      type: object
+      description: Snapshot lúc bán (BR-16); không có giá vốn.
+      required: [lineNo, productId, productName, unit, quantity, unitPrice, lineTotal]
+      properties:
+        lineNo: { type: integer }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        unit: { type: string }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        unitPrice: { $ref: "#/components/schemas/Money" }
+        lineTotal: { $ref: "#/components/schemas/Money" }
+    OrderPayment:
+      type: object
+      required: [method, amount, change]
+      properties:
+        method: { $ref: "#/components/schemas/SalePaymentMethod" }
+        accountId: { type: string, format: uuid }
+        accountName: { type: string, description: Tên ngân hàng hoặc ví. }
+        accountLast4: { type: string }
+        amount: { $ref: "#/components/schemas/Money" }
+        tendered: { $ref: "#/components/schemas/Money" }
+        change: { $ref: "#/components/schemas/Money", description: Tiền thối; 0 khi không có tiền khách đưa. }
+    OrderStore:
+      type: object
+      description: Phần đầu hóa đơn.
+      required: [name, address, phone]
+      properties:
+        name: { type: string }
+        address: { type: string }
+        phone: { type: string }
+    OrderReversal:
+      type: object
+      required: [reason, total, cancelledAt, cancelledByName]
+      properties:
+        reason: { type: string }
+        total: { $ref: "#/components/schemas/Money" }
+        cancelledAt: { type: string, format: date-time }
+        cancelledByName: { type: string }
+    Order:
+      type: object
+      required: [id, number, businessDate, status, subtotal, discount, discountAmount, total, note, createdBy, sellerName,
+        createdAt, store, lines, payments]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, example: 261201-001 }
+        businessDate: { type: string, format: date }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        subtotal: { $ref: "#/components/schemas/Money" }
+        discount: { $ref: "#/components/schemas/OrderDiscount" }
+        discountAmount: { $ref: "#/components/schemas/Money" }
+        total: { $ref: "#/components/schemas/Money" }
+        note: { type: string }
+        createdBy: { type: string, format: uuid }
+        sellerName: { type: string, description: Tên người bán, còn cả khi thành viên đã bị thu hồi (UC-04). }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time }
+        store: { $ref: "#/components/schemas/OrderStore" }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/OrderLine" }
+        payments:
+          type: array
+          items: { $ref: "#/components/schemas/OrderPayment" }
+        reversal: { $ref: "#/components/schemas/OrderReversal" }
+    CancelOrderInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, description: Lý do hủy, 1–500 ký tự. }
+    OrderSummary:
+      type: object
+      required: [id, number, businessDate, status, total, createdBy, sellerName, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        businessDate: { type: string, format: date }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        total: { $ref: "#/components/schemas/Money" }
+        createdBy: { type: string, format: uuid }
+        sellerName: { type: string }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time }
+        cancelledAt: { type: string, format: date-time }
+    OrderPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OrderSummary" }
+        nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
+    PosCategory:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    PosProduct:
+      type: object
+      required: [id, name, unit, sellPrice, stockTracking]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        unit: { type: string }
+        sellPrice: { $ref: "#/components/schemas/Money" }
+        categoryId: { type: string, format: uuid }
+        stockTracking: { $ref: "#/components/schemas/StockTracking" }
+        onHand:
+          allOf: [{ $ref: "#/components/schemas/Quantity" }]
+          description: Tồn hiện tại; chỉ có với sản phẩm QUANTITY.
+    PosAccount:
+      type: object
+      required: [id, method, name]
+      properties:
+        id: { type: string, format: uuid }
+        method: { $ref: "#/components/schemas/SalePaymentMethod" }
+        name: { type: string }
+        last4: { type: string }
+    PosCatalog:
+      type: object
+      required: [categories, products, accounts, allowNegativeStock, maxDiscountPercent]
+      properties:
+        categories:
+          type: array
+          items: { $ref: "#/components/schemas/PosCategory" }
+        products:
+          type: array
+          items: { $ref: "#/components/schemas/PosProduct" }
+        accounts:
+          type: array
+          items: { $ref: "#/components/schemas/PosAccount" }
+        allowNegativeStock: { type: boolean }
+        maxDiscountPercent: { type: integer, minimum: 0, maximum: 100, description: Mức giảm tối đa của người đang xem (Q8). }
+    SalesToday:
+      type: object
+      required: [scope, businessDate, orderCount, cancelledCount, revenue]
+      properties:
+        scope:
+          type: string
+          enum: [STORE, MINE]
+          description: STORE là cả cửa hàng; MINE là đơn người xem tạo (Q6).
+        businessDate: { type: string, format: date }
+        orderCount: { type: integer, description: Số đơn hoàn tất trong ngày. }
+        cancelledCount: { type: integer, description: Số phiếu đảo ghi trong ngày. }
+        revenue: { $ref: "#/components/schemas/Money" }

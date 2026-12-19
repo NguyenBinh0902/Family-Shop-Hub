@@ -1,0 +1,285 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-27-doanh-thu-hom-nay",
+    "name": "Doanh thu hôm nay (trang chủ cửa hàng)",
+    "summary": "Doanh thu và số đơn hôm nay của cửa hàng theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày. Nhân viên chỉ thấy số liệu đơn của mình.",
+    "entrypoint": {
+      "method": "GET",
+      "path": "/api/v1/stores/{storeId}/sales/today",
+      "operationId": "getSalesToday"
+    },
+    "useCases": [
+      "UC-27"
+    ],
+    "contexts": [
+      "reporting",
+      "sales",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-19",
+    "commit": "0ee7545"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Trang chủ cửa hàng: thẻ Doanh thu hôm nay (hoặc Đơn của tôi hôm nay với Nhân viên).",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL; người không thuộc cửa hàng bị chặn.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.today",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "reporting",
+      "label": "GetSalesToday",
+      "symbol": "internal/reporting/adapter/http.(*Handler).GetSalesToday",
+      "file": "internal/reporting/adapter/http/handler.go",
+      "line": 31,
+      "signature": "func (h *Handler) GetSalesToday(ctx context.Context, _ httpapi.GetSalesTodayRequestObject) (httpapi.GetSalesTodayResponseObject, error)",
+      "description": "Trả phạm vi (STORE hoặc MINE), ngày nghiệp vụ, số đơn, số đơn hủy và doanh thu.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.today",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "reporting",
+      "label": "SalesToday",
+      "symbol": "internal/reporting/app.(*Service).SalesToday",
+      "file": "internal/reporting/app/service.go",
+      "line": 74,
+      "signature": "func (s *Service) SalesToday(ctx context.Context, scope tenant.Scope) (TodaySales, error)",
+      "description": "Quyền sale.create. Ngày là ngày nghiệp vụ hôm nay theo giờ Việt Nam, đổi thành khoảng [0h, 24h) giờ Việt Nam theo UTC. Có report.store thì cả cửa hàng, không thì chỉ đơn người xem tạo (Q6).",
+      "rules": [
+        "Q6",
+        "Q18",
+        "BR-25"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.sales",
+      "kind": "port",
+      "layer": "application",
+      "context": "reporting",
+      "label": "SalesReader",
+      "symbol": "internal/reporting/app.SalesReader",
+      "file": "internal/reporting/app/service.go",
+      "line": 33,
+      "description": "Port đọc số liệu bán của một khoảng thời gian.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.sales",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "reporting",
+      "label": "postgres.Sales",
+      "symbol": "internal/reporting/adapter/postgres.Sales.Day",
+      "file": "internal/reporting/adapter/postgres/postgres.go",
+      "line": 24,
+      "signature": "func (s Sales) Day(ctx context.Context, householdID, storeID uuid.UUID, f app.SalesFilter) (app.Sales, error)",
+      "description": "Một query sqlc đọc thẳng bảng của sales (read model, BR-24: không lưu bản tổng hợp).",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.orders",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "sales_orders",
+      "symbol": "table:sales_orders",
+      "file": "db/migrations/0009_sales.sql",
+      "line": 7,
+      "description": "Đơn hoàn tất trong ngày theo completed_at (BR-25).",
+      "rules": [
+        "BR-25"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.reversals",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "sales_reversals",
+      "symbol": "table:sales_reversals",
+      "file": "db/migrations/0009_sales.sql",
+      "line": 105,
+      "description": "Phiếu đảo ghi trong ngày theo created_at, bất kể đơn bán ngày nào (BR-29).",
+      "rules": [
+        "BR-29"
+      ],
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "GET /api/v1/stores/{storeId}/sales/today",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.today",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.today",
+      "to": "uc.today",
+      "label": "SalesToday(scope)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.today",
+      "to": "port.sales",
+      "label": "Day(store, từ, đến, người tạo?)",
+      "order": 4,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e5",
+      "from": "port.sales",
+      "to": "repo.sales",
+      "label": "Day",
+      "order": 5,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e6",
+      "from": "repo.sales",
+      "to": "tbl.orders",
+      "label": "SalesOfDay: Σ total đơn hoàn tất",
+      "order": 6,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e7",
+      "from": "repo.sales",
+      "to": "tbl.reversals",
+      "label": "SalesOfDay: − Σ total phiếu đảo",
+      "order": 7,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e8",
+      "from": "uc.today",
+      "to": "h.today",
+      "label": "TodaySales",
+      "order": 8,
+      "path": "happy"
+    },
+    {
+      "id": "e9",
+      "from": "h.today",
+      "to": "user",
+      "label": "200 SalesToday",
+      "order": 9,
+      "path": "happy"
+    },
+    {
+      "id": "e10",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 2,
+      "path": "error",
+      "condition": "người dùng không thuộc cửa hàng"
+    },
+    {
+      "id": "e11",
+      "from": "uc.today",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 3,
+      "path": "error",
+      "condition": "vai trò không có sale.create"
+    }
+  ],
+  "groups": [
+    {
+      "id": "read",
+      "label": "Một transaction chỉ đọc (InReadTx)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "người dùng không thuộc cửa hàng",
+      "node": "h.tenant",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.noPermission",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "vai trò không có sale.create",
+      "node": "uc.today",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    }
+  ],
+  "rules": [
+    {
+      "id": "BR-24",
+      "text": "Báo cáo là phép gộp trên dữ liệu gốc, không lưu bảng tổng hợp.",
+      "symbol": "query:SalesOfDay",
+      "file": "db/queries/reporting/today.sql",
+      "line": 1
+    },
+    {
+      "id": "BR-29",
+      "text": "Doanh thu ngày = đơn hoàn tất trong ngày − phiếu đảo ghi trong ngày.",
+      "symbol": "query:SalesOfDay",
+      "file": "db/queries/reporting/today.sql",
+      "line": 1
+    },
+    {
+      "id": "Q6",
+      "text": "report.store thấy cả cửa hàng; Nhân viên thấy đơn mình bán.",
+      "symbol": "internal/reporting/app.(*Service).SalesToday",
+      "file": "internal/reporting/app/service.go",
+      "line": 74
+    }
+  ]
+}

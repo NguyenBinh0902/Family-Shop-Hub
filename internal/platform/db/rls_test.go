@@ -40,10 +40,19 @@ var tenantTables = map[string]string{
 	"stock_counts":           "household_id",
 	"stock_count_lines":      "household_id",
 	"cash_entries":           "household_id",
+	// M4
+	"sales_orders":         "household_id",
+	"sales_order_lines":    "household_id",
+	"sales_payments":       "household_id",
+	"sales_reversals":      "household_id",
+	"sales_reversal_lines": "household_id",
+	"sales_order_counters": "household_id",
 }
 
 // appendOnly lists the tenant tables the application may only insert into
-// (BR-23, BR-26, BR-37, immutable receipts and counts).
+// (BR-15, BR-23, BR-26, BR-37, immutable receipts and counts). Of a sales
+// order only the cancellation columns may change, which
+// TestSchema_BR15_OrderChanges covers.
 var appendOnly = map[string]bool{
 	"audit_logs":             true,
 	"stock_movements":        true,
@@ -52,6 +61,11 @@ var appendOnly = map[string]bool{
 	"stock_counts":           true,
 	"stock_count_lines":      true,
 	"cash_entries":           true,
+	"sales_orders":           true,
+	"sales_order_lines":      true,
+	"sales_payments":         true,
+	"sales_reversals":        true,
+	"sales_reversal_lines":   true,
 }
 
 // deletable lists the tenant tables whose rows may be deleted, with the
@@ -68,6 +82,7 @@ var deletable = map[string]string{
 type tenantFixture struct {
 	household, user, store, entity    uuid.UUID
 	product, supplier, receipt, count uuid.UUID
+	order                             uuid.UUID
 	codeHash                          []byte
 }
 
@@ -78,6 +93,7 @@ func seedHousehold(t *testing.T, d *dbtest.DB, phone string) tenantFixture {
 	f := tenantFixture{
 		household: kernel.NewID(), user: kernel.NewID(), store: kernel.NewID(), entity: kernel.NewID(), codeHash: sum[:],
 		product: kernel.NewID(), supplier: kernel.NewID(), receipt: kernel.NewID(), count: kernel.NewID(),
+		order: kernel.NewID(),
 	}
 	now := time.Now()
 	mustExec(t, d, "INSERT INTO users VALUES ($1, $2, 'Test', 'hash', 'ACTIVE', $3)", f.user, phone, now)
@@ -126,6 +142,16 @@ func seedHousehold(t *testing.T, d *dbtest.DB, phone string) tenantFixture {
 	mustExec(t, d, `INSERT INTO cash_entries (id, household_id, store_id, direction, category, amount, method, occurred_on, source,
 		ref_type, ref_id, created_by, created_at) VALUES ($1, $2, $3, 'EXPENSE', 'PURCHASE_PAYMENT', 30000, 'CASH', current_date, 'SYSTEM',
 		'purchase_receipt', $5, $6, $4)`, kernel.NewID(), f.household, f.store, now, f.receipt, f.user)
+	// M4: a sale of the product, cancelled.
+	seedOrder(t, d, f, f.order, "000101-001", "2000-01-01 03:00:00+00")
+	reversal := kernel.NewID()
+	mustExec(t, d, `INSERT INTO sales_reversals (id, household_id, store_id, order_id, reason, total, created_by, created_at)
+		VALUES ($1, $2, $3, $4, 'Khách đổi ý', 30000, $5, $6)`, reversal, f.household, f.store, f.order, f.user, now)
+	mustExec(t, d, `INSERT INTO sales_reversal_lines (household_id, store_id, reversal_id, line_no, quantity, amount, unit_cost)
+		VALUES ($1, $2, $3, 1, 2000, 30000, 30)`, f.household, f.store, reversal)
+	mustExec(t, d, "UPDATE sales_orders SET status = 'CANCELLED', cancelled_at = $1, reversal_id = $2 WHERE id = $3", now, reversal, f.order)
+	mustExec(t, d, `INSERT INTO sales_order_counters (household_id, store_id, business_date, last_no)
+		VALUES ($1, $2, '2000-01-01', 1)`, f.household, f.store)
 	return f
 }
 
@@ -273,6 +299,12 @@ func TestRLS_BR01_UnfilteredQueries(t *testing.T) {
 		"stock_counts":           "INSERT INTO stock_counts (id, household_id, store_id, counted_at, created_by, reason) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', now(), '" + a.user.String() + "', 'x')",
 		"stock_count_lines":      "INSERT INTO stock_count_lines (household_id, store_id, count_id, product_id, system_qty, counted_qty, delta) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.count.String() + "', gen_random_uuid(), 0, 0, 0)",
 		"cash_entries":           "INSERT INTO cash_entries (id, household_id, store_id, direction, category, amount, method, occurred_on, source, created_by, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', 'EXPENSE', 'RENT', 1, 'CASH', now(), 'MANUAL', '" + a.user.String() + "', now())",
+		"sales_orders":           "INSERT INTO sales_orders (id, household_id, store_id, number, business_date, status, subtotal, discount_type, discount_value, discount_amount, total, request_hash, created_by, created_at, completed_by, completed_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '000101-002', '2000-01-01', 'COMPLETED', 0, 'NONE', 0, 0, 0, sha256('x'), '" + a.user.String() + "', '2000-01-01 03:00+00', '" + a.user.String() + "', '2000-01-01 03:00+00')",
+		"sales_order_lines":      "INSERT INTO sales_order_lines (household_id, store_id, order_id, line_no, product_id, product_name, unit, quantity, unit_price, line_total, unit_cost) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.order.String() + "', 2, '" + b.product.String() + "', 'x', 'ly', 1, 0, 0, 0)",
+		"sales_payments":         "INSERT INTO sales_payments (household_id, store_id, order_id, payment_no, method, amount) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.order.String() + "', 2, 'CASH', 1)",
+		"sales_reversals":        "INSERT INTO sales_reversals (id, household_id, store_id, order_id, reason, total, created_by, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', gen_random_uuid(), 'x', 0, '" + a.user.String() + "', now())",
+		"sales_reversal_lines":   "INSERT INTO sales_reversal_lines (household_id, store_id, reversal_id, line_no, quantity, amount, unit_cost) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', gen_random_uuid(), 1, 1, 0, 0)",
+		"sales_order_counters":   "INSERT INTO sales_order_counters (household_id, store_id, business_date, last_no) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '2000-01-02', 1)",
 		"audit_logs":             "INSERT INTO audit_logs (id, household_id, actor_id, action, target_type, target_id, occurred_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + a.user.String() + "', 'x', 'x', gen_random_uuid(), now())",
 	}
 	for table := range tenantTables {
@@ -544,4 +576,20 @@ func TestMigrations_DownThenUp(t *testing.T) {
 	if _, err := p.Up(ctx); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
+}
+
+// seedOrder inserts, as the owner role, a completed order of two units of
+// the fixture's product at 15.000, paid in cash, completed at completedAt.
+func seedOrder(t *testing.T, d *dbtest.DB, f tenantFixture, id uuid.UUID, number, completedAt string) {
+	t.Helper()
+	hash := sha256.Sum256(id[:])
+	mustExec(t, d, `INSERT INTO sales_orders (id, household_id, store_id, number, business_date, status, subtotal, discount_type,
+		discount_value, discount_amount, total, request_hash, created_by, created_at, completed_by, completed_at)
+		VALUES ($1, $2, $3, $4, ($5::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 'COMPLETED', 30000, 'NONE', 0, 0, 30000,
+		$6, $7, $5, $7, $5)`, id, f.household, f.store, number, completedAt, hash[:], f.user)
+	mustExec(t, d, `INSERT INTO sales_order_lines (household_id, store_id, order_id, line_no, product_id, product_name, unit, quantity,
+		unit_price, line_total, unit_cost) VALUES ($1, $2, $3, 1, $4, 'Sữa', 'ml', 2000, 15000, 30000, 30)`,
+		f.household, f.store, id, f.product)
+	mustExec(t, d, `INSERT INTO sales_payments (household_id, store_id, order_id, payment_no, method, amount, tendered)
+		VALUES ($1, $2, $3, 1, 'CASH', 30000, 50000)`, f.household, f.store, id)
 }

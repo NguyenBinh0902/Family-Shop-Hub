@@ -30,9 +30,9 @@ func scope(ctx context.Context) (tenant.Scope, error) {
 }
 
 var paymentCode = map[domain.PaymentMethod]httpapi.PaymentMethod{
-	domain.PaymentCash:         httpapi.CASH,
-	domain.PaymentBankTransfer: httpapi.BANKTRANSFER,
-	domain.PaymentEWallet:      httpapi.EWALLET,
+	domain.PaymentCash:         httpapi.PaymentMethodCASH,
+	domain.PaymentBankTransfer: httpapi.PaymentMethodBANKTRANSFER,
+	domain.PaymentEWallet:      httpapi.PaymentMethodEWALLET,
 }
 
 // parseEnum maps an API code back to its domain value. The generated

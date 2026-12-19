@@ -327,7 +327,7 @@
       "label": "catalog ProductInfo",
       "symbol": "internal/catalog/app.ProductInfo",
       "file": "internal/catalog/app/product_info.go",
-      "line": 15,
+      "line": 16,
       "description": "Phần app của catalog phục vụ context khác: sản phẩm theo danh sách id của một cửa hàng, đánh dấu đã có giao dịch (BR-06, Q9).",
       "status": "implemented"
     },

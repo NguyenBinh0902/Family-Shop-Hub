@@ -1,0 +1,367 @@
+import { Plus, X } from 'lucide-react'
+import { useState } from 'react'
+
+import { Field } from '@/components/form/Field'
+import { FormError } from '@/components/form/FormError'
+import { SelectField } from '@/components/form/SelectField'
+import { fieldError, formError } from '@/components/form/serverErrors'
+import { Button } from '@/components/ui/button'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { ApiError } from '@/lib/api/client'
+import { formatMoney } from '@/lib/format/format'
+import { parseMoneyInput } from '@/lib/quantity'
+
+import type { DiscountType, OrderInput, PosCatalog, SalePaymentMethod } from './api'
+import { cashSuggestions, discountAmount, subtotal, type CartLine } from './cart'
+import { payLabel, payMethods } from './labels'
+
+type PaymentRow = { method: SalePaymentMethod; accountId: string; amount: string; tendered: string }
+
+const discountLabel: Record<DiscountType, string> = {
+  NONE: 'Không giảm',
+  AMOUNT: 'Số tiền',
+  PERCENT: '%',
+}
+
+/**
+ * Payment, full screen (M4 layout decision). One payment takes the whole
+ * total; "Thêm hình thức" splits it, e.g. transfer plus cash (TAX-02).
+ * Closing the sheet keeps the cart as it was.
+ */
+export function CheckoutSheet(props: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  lines: CartLine[]
+  catalog: PosCatalog
+  pending: boolean
+  error: unknown
+  onSubmit: (body: Omit<OrderInput, 'id' | 'lines'>) => void
+}) {
+  const c = props.catalog
+  const [discountType, setDiscountType] = useState<DiscountType>('NONE')
+  const [discountText, setDiscountText] = useState('')
+  const [rows, setRows] = useState<PaymentRow[]>([
+    { method: 'CASH', accountId: '', amount: '', tendered: '' },
+  ])
+  const [note, setNote] = useState('')
+  const [localError, setLocalError] = useState<Partial<Record<string, string>>>({})
+  const error = (field: string) => localError[field] ?? fieldError(props.error, field)
+
+  const sub = subtotal(props.lines)
+  const discountValue = parseMoneyInput(discountText) ?? 0
+  const discount = discountAmount(sub, { type: discountType, value: discountValue })
+  const total = sub - discount
+  // One payment pays it all; with several, each says how much.
+  const amountOf = (r: PaymentRow) => (rows.length === 1 ? total : (parseMoneyInput(r.amount) ?? 0))
+  const paid = rows.reduce((sum, r) => sum + amountOf(r), 0)
+  const accountsFor = (m: SalePaymentMethod) => c.accounts.filter((a) => a.method === m)
+
+  function update(i: number, change: Partial<PaymentRow>) {
+    setRows(rows.map((r, j) => (j === i ? { ...r, ...change } : r)))
+  }
+
+  function setMethod(i: number, method: SalePaymentMethod) {
+    // Q4: with one account of that kind it is the one; with several, the seller picks.
+    const own = accountsFor(method)
+    update(i, { method, accountId: own.length === 1 ? own[0].id : '', tendered: '' })
+  }
+
+  function submit() {
+    const problems: Record<string, string> = {}
+    const payments: OrderInput['payments'] = []
+    rows.forEach((r, i) => {
+      const amount = amountOf(r)
+      if (amount <= 0) problems[`payments[${String(i)}].amount`] = 'Nhập số tiền'
+      const p: OrderInput['payments'][number] = { method: r.method, amount }
+      if (r.accountId) p.accountId = r.accountId
+      else if (accountsFor(r.method).length > 1)
+        problems[`payments[${String(i)}].accountId`] = 'Chọn tài khoản nhận'
+      if (r.method === 'CASH' && r.tendered.trim()) {
+        const tendered = parseMoneyInput(r.tendered)
+        if (tendered === undefined || tendered < amount) {
+          problems[`payments[${String(i)}].tendered`] = 'Khách đưa ít hơn số phải trả'
+        } else p.tendered = tendered
+      }
+      payments.push(p)
+    })
+    if (rows.length > 1 && paid !== total)
+      problems.payments = `Các khoản cộng lại phải bằng ${formatMoney(total)}`
+    if (discountType !== 'NONE' && discountValue <= 0) problems['discount.value'] = 'Nhập mức giảm'
+    setLocalError(problems)
+    if (Object.keys(problems).length > 0) return
+    const body: Omit<OrderInput, 'id' | 'lines'> = { payments }
+    if (discountType !== 'NONE') body.discount = { type: discountType, value: discountValue }
+    if (note.trim()) body.note = note
+    props.onSubmit(body)
+  }
+
+  // Errors about cart lines (BR-13, Q1) are shown here too, with the product's name.
+  const lineProblems =
+    props.error instanceof ApiError
+      ? (props.error.problem?.errors ?? []).flatMap((e) => {
+          const m = /^lines\[(\d+)\]/.exec(e.field)
+          const line = m ? props.lines[Number(m[1])] : undefined
+          return line ? [`${line.name}: ${e.message}`] : []
+        })
+      : []
+  const priceChanged = props.error instanceof ApiError && props.error.code === 'PRICE_CHANGED'
+  // Q8: the cap is shown next to the discount, once.
+  const capped = props.error instanceof ApiError && props.error.code === 'DISCOUNT_CAP'
+
+  return (
+    <Sheet open={props.open} onOpenChange={props.onOpenChange}>
+      <SheetContent side="bottom" className="h-dvh max-h-dvh sm:mx-auto sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle className="text-lg">Thanh toán</SheetTitle>
+        </SheetHeader>
+        <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4">
+          <dl className="flex flex-col gap-1">
+            <div className="flex justify-between">
+              <dt>Tạm tính ({props.lines.length} món)</dt>
+              <dd>{formatMoney(sub)}</dd>
+            </div>
+            {discount > 0 && (
+              <div className="flex justify-between">
+                <dt>Giảm giá</dt>
+                <dd>−{formatMoney(discount)}</dd>
+              </div>
+            )}
+            <div className="flex justify-between text-2xl font-bold">
+              <dt>Cần thu</dt>
+              <dd>{formatMoney(total)}</dd>
+            </div>
+          </dl>
+
+          {c.maxDiscountPercent > 0 && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-sm font-medium">
+                Giảm giá{c.maxDiscountPercent < 100 && ` (tối đa ${String(c.maxDiscountPercent)}%)`}
+              </legend>
+              <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="Kiểu giảm giá">
+                {(Object.keys(discountLabel) as DiscountType[]).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={discountType === t}
+                    className={`h-11 rounded-lg border text-sm ${discountType === t ? 'border-primary ring-primary ring-2' : ''}`}
+                    onClick={() => {
+                      setDiscountType(t)
+                      setDiscountText('')
+                    }}
+                  >
+                    {discountLabel[t]}
+                  </button>
+                ))}
+              </div>
+              {discountType !== 'NONE' && (
+                <Field
+                  label={discountType === 'PERCENT' ? 'Giảm bao nhiêu %' : 'Giảm bao nhiêu đồng'}
+                  inputMode="numeric"
+                  value={discountText}
+                  error={
+                    error('discount.value') ??
+                    (props.error instanceof ApiError && props.error.code === 'DISCOUNT_CAP'
+                      ? props.error.message
+                      : undefined)
+                  }
+                  onChange={(e) => {
+                    setDiscountText(e.target.value)
+                  }}
+                />
+              )}
+            </fieldset>
+          )}
+
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-1 text-sm font-medium">Khách trả</legend>
+            {rows.map((r, i) => {
+              const own = accountsFor(r.method)
+              const amount = amountOf(r)
+              const tendered = parseMoneyInput(r.tendered)
+              return (
+                <div key={i} className="flex flex-col gap-2 rounded-xl border p-3">
+                  <div className="flex items-center gap-1">
+                    <div
+                      className="grid flex-1 grid-cols-3 gap-1"
+                      role="radiogroup"
+                      aria-label="Hình thức"
+                    >
+                      {payMethods.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          role="radio"
+                          aria-checked={r.method === m}
+                          className={`h-11 rounded-lg border text-xs ${r.method === m ? 'border-primary ring-primary ring-2' : ''}`}
+                          onClick={() => {
+                            setMethod(i, m)
+                          }}
+                        >
+                          {payLabel[m]}
+                        </button>
+                      ))}
+                    </div>
+                    {rows.length > 1 && (
+                      <Button
+                        variant="ghost"
+                        className="size-11"
+                        aria-label="Bỏ khoản này"
+                        onClick={() => {
+                          setRows(rows.filter((_, j) => j !== i))
+                        }}
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    )}
+                  </div>
+                  {rows.length > 1 && (
+                    <Field
+                      label="Số tiền"
+                      inputMode="numeric"
+                      value={r.amount}
+                      error={error(`payments[${String(i)}].amount`)}
+                      onChange={(e) => {
+                        update(i, { amount: e.target.value })
+                      }}
+                    />
+                  )}
+                  {own.length > 1 && (
+                    <SelectField
+                      label="Tài khoản nhận"
+                      value={r.accountId}
+                      error={error(`payments[${String(i)}].accountId`)}
+                      onChange={(e) => {
+                        update(i, { accountId: e.target.value })
+                      }}
+                    >
+                      <option value="">Chọn tài khoản</option>
+                      {own.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                          {a.last4 ? ` ··${a.last4}` : ''}
+                        </option>
+                      ))}
+                    </SelectField>
+                  )}
+                  {own.length === 1 && (
+                    <p className="text-muted-foreground text-sm">
+                      Vào {own[0].name}
+                      {own[0].last4 ? ` ··${own[0].last4}` : ''}
+                    </p>
+                  )}
+                  {r.method === 'CASH' && amount > 0 && (
+                    <>
+                      <Field
+                        label="Khách đưa"
+                        hint="Không bắt buộc"
+                        inputMode="numeric"
+                        value={r.tendered}
+                        error={error(`payments[${String(i)}].tendered`)}
+                        onChange={(e) => {
+                          update(i, { tendered: e.target.value })
+                        }}
+                      />
+                      <div className="flex flex-wrap gap-1">
+                        {cashSuggestions(amount).map((v) => (
+                          <button
+                            key={v}
+                            type="button"
+                            className="h-11 rounded-lg border px-3 text-sm"
+                            onClick={() => {
+                              update(i, { tendered: String(v) })
+                            }}
+                          >
+                            {v === amount ? 'Đủ tiền' : formatMoney(v)}
+                          </button>
+                        ))}
+                      </div>
+                      {tendered !== undefined && tendered > amount && (
+                        <p className="text-xl font-bold text-green-700">
+                          Tiền thối {formatMoney(tendered - amount)}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              )
+            })}
+            {rows.length > 1 && paid !== total && (
+              <p
+                className={
+                  localError.payments ? 'text-destructive text-sm' : 'text-muted-foreground text-sm'
+                }
+              >
+                {paid < total
+                  ? `Còn thiếu ${formatMoney(total - paid)}`
+                  : `Thừa ${formatMoney(paid - total)}`}
+              </p>
+            )}
+            {rows.length < 3 && (
+              <Button
+                variant="outline"
+                className="h-11"
+                onClick={() => {
+                  // The first payment keeps what it covered; the new one takes the rest.
+                  const first = rows.length === 1 ? { ...rows[0], amount: String(total) } : rows[0]
+                  setRows([
+                    first,
+                    ...rows.slice(1),
+                    {
+                      method: 'BANK_TRANSFER',
+                      accountId: autoAccount('BANK_TRANSFER'),
+                      amount: '',
+                      tendered: '',
+                    },
+                  ])
+                }}
+              >
+                <Plus aria-hidden /> Thêm hình thức
+              </Button>
+            )}
+          </fieldset>
+
+          <Field
+            label="Ghi chú"
+            hint="Không bắt buộc"
+            value={note}
+            onChange={(e) => {
+              setNote(e.target.value)
+            }}
+          />
+        </div>
+        <div className="flex flex-col gap-2 border-t p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          {priceChanged && (
+            <p className="text-destructive text-sm" role="alert">
+              Giá vừa thay đổi, giỏ đã lấy giá mới. Kiểm tra số tiền rồi bấm lại.
+            </p>
+          )}
+          {lineProblems.length > 0 && !priceChanged && (
+            <ul className="text-destructive text-sm" role="alert">
+              {lineProblems.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+          )}
+          <FormError
+            message={
+              lineProblems.length > 0 || priceChanged || capped ? undefined : formError(props.error)
+            }
+          />
+          <Button
+            className="h-12 text-base"
+            disabled={props.pending || props.lines.length === 0}
+            onClick={submit}
+          >
+            {props.pending ? 'Đang gửi…' : `Hoàn tất ${formatMoney(total)}`}
+          </Button>
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+
+  function autoAccount(m: SalePaymentMethod): string {
+    const own = accountsFor(m)
+    return own.length === 1 ? own[0].id : ''
+  }
+}

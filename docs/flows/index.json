@@ -68,6 +68,116 @@
       "planned": 0,
       "implemented": 14,
       "updatedAt": "2026-12-15"
+    },
+    {
+      "slug": "uc-16-ban-tai-quay",
+      "name": "Bán tại quầy",
+      "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/orders",
+        "operationId": "createOrder"
+      },
+      "useCases": [
+        "UC-16"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 28,
+      "updatedAt": "2026-12-19",
+      "commit": "b996702"
+    },
+    {
+      "slug": "uc-16-danh-sach-don",
+      "name": "Danh sách đơn theo ngày",
+      "summary": "Danh sách đơn của một ngày nghiệp vụ, mới nhất trước, lọc theo trạng thái, phân trang bằng cursor. Nhân viên chỉ thấy đơn mình tạo.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/orders",
+        "operationId": "listOrders"
+      },
+      "useCases": [
+        "UC-16",
+        "UC-20"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 8,
+      "updatedAt": "2026-12-19",
+      "commit": "f45e0d5"
+    },
+    {
+      "slug": "uc-16-du-lieu-pos",
+      "name": "Dữ liệu cho màn Bán hàng (POS)",
+      "summary": "Một lần tải cho POS: nhóm, sản phẩm bán được với giá và tồn, tài khoản nhận tiền, cửa hàng có cho bán âm không và mức giảm tối đa của người đang xem. Không có giá vốn.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/pos/catalog",
+        "operationId": "getPosCatalog"
+      },
+      "useCases": [
+        "UC-16"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 13,
+      "updatedAt": "2026-12-19",
+      "commit": "0ee7545"
+    },
+    {
+      "slug": "uc-20-huy-don",
+      "name": "Hủy đơn",
+      "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/orders/{orderId}/cancel",
+        "operationId": "cancelOrder"
+      },
+      "useCases": [
+        "UC-20"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 18,
+      "updatedAt": "2026-12-19",
+      "commit": "f45e0d5"
+    },
+    {
+      "slug": "uc-21-chi-tiet-don",
+      "name": "Xem chi tiết đơn (dữ liệu in hóa đơn)",
+      "summary": "Trả đủ dữ liệu để xem và in một đơn: cửa hàng, người bán, dòng, thanh toán, phiếu đảo nếu đã hủy; không có giá vốn. Nhân viên chỉ xem được đơn mình tạo.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/orders/{orderId}",
+        "operationId": "getOrder"
+      },
+      "useCases": [
+        "UC-16",
+        "UC-21"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 10,
+      "updatedAt": "2026-12-19",
+      "commit": "b996702"
+    },
+    {
+      "slug": "uc-27-doanh-thu-hom-nay",
+      "name": "Doanh thu hôm nay (trang chủ cửa hàng)",
+      "summary": "Doanh thu và số đơn hôm nay của cửa hàng theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày. Nhân viên chỉ thấy số liệu đơn của mình.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/sales/today",
+        "operationId": "getSalesToday"
+      },
+      "useCases": [
+        "UC-27"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 8,
+      "updatedAt": "2026-12-19",
+      "commit": "0ee7545"
     }
   ]
 }

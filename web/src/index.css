@@ -128,3 +128,16 @@
     @apply font-sans;
   }
 }
+
+/* UC-21: printing shows only the receipt, never the app around it. */
+.receipt-print {
+  display: none;
+}
+@media print {
+  #root {
+    display: none !important;
+  }
+  .receipt-print {
+    display: block;
+  }
+}

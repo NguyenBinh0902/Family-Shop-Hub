@@ -1,0 +1,311 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-16-danh-sach-don",
+    "name": "Danh sách đơn theo ngày",
+    "summary": "Danh sách đơn của một ngày nghiệp vụ, mới nhất trước, lọc theo trạng thái, phân trang bằng cursor. Nhân viên chỉ thấy đơn mình tạo.",
+    "entrypoint": {
+      "method": "GET",
+      "path": "/api/v1/stores/{storeId}/orders",
+      "operationId": "listOrders"
+    },
+    "useCases": [
+      "UC-16",
+      "UC-20"
+    ],
+    "contexts": [
+      "sales",
+      "setup",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-19",
+    "commit": "f45e0d5"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Xem danh sách đơn của một ngày nghiệp vụ.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL; người không thuộc cửa hàng bị chặn.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.list",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "sales",
+      "label": "ListOrders",
+      "symbol": "internal/sales/adapter/http.(*Handler).ListOrders",
+      "file": "internal/sales/adapter/http/orders.go",
+      "line": 119,
+      "signature": "func (h *Handler) ListOrders(ctx context.Context, req httpapi.ListOrdersRequestObject) (httpapi.ListOrdersResponseObject, error)",
+      "description": "Đọc date (mặc định hôm nay), status, limit, cursor; trả trang đơn tóm tắt (không có dòng).",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.list",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "Orders",
+      "symbol": "internal/sales/app.(*Service).Orders",
+      "file": "internal/sales/app/list.go",
+      "line": 24,
+      "signature": "func (s *Service) Orders(ctx context.Context, scope tenant.Scope, q OrderQuery) (Page[OrderView], error)",
+      "description": "Quyền sale.create; ngày mặc định là ngày nghiệp vụ hôm nay theo giờ Việt Nam; Nhân viên chỉ thấy đơn mình tạo (Q2); limit 1–100, mặc định 20.",
+      "rules": [
+        "Q2",
+        "Q16",
+        "BR-25"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "uc.store",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "posStore",
+      "symbol": "internal/sales/app.posStore",
+      "file": "internal/sales/app/orders.go",
+      "line": 18,
+      "signature": "func posStore(ctx context.Context, r Repos, scope tenant.Scope) (Store, error)",
+      "description": "Cửa hàng phải có core.pos.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.orders",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "OrderRepository",
+      "symbol": "internal/sales/app.OrderRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 146,
+      "description": "Danh sách đơn theo ngày nghiệp vụ, mới nhất trước, keyset theo id.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.orders",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "postgres.Orders",
+      "symbol": "internal/sales/adapter/postgres.Orders.List",
+      "file": "internal/sales/adapter/postgres/orders.go",
+      "line": 208,
+      "signature": "func (r Orders) List(ctx context.Context, householdID, storeID uuid.UUID, f app.OrderFilter) ([]app.OrderView, error)",
+      "description": "Cài đặt bằng sqlc.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.orders",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "sales_orders",
+      "symbol": "table:sales_orders",
+      "file": "db/migrations/0009_sales.sql",
+      "line": 7,
+      "description": "Index (store_id, business_date, id) và (store_id, created_by, business_date, id).",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "GET /api/v1/stores/{storeId}/orders?date&status&limit&cursor",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.list",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.list",
+      "to": "uc.list",
+      "label": "Orders(scope, filter)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.list",
+      "to": "uc.store",
+      "label": "posStore",
+      "order": 4,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e5",
+      "from": "uc.list",
+      "to": "port.orders",
+      "label": "List(ngày, status, người tạo?, before, limit+1)",
+      "order": 5,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e6",
+      "from": "port.orders",
+      "to": "repo.orders",
+      "label": "List",
+      "order": 6,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e7",
+      "from": "repo.orders",
+      "to": "tbl.orders",
+      "label": "ListOrders (+ users)",
+      "order": 7,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e8",
+      "from": "uc.list",
+      "to": "h.list",
+      "label": "Page[OrderView] (cutPage)",
+      "order": 8,
+      "path": "happy"
+    },
+    {
+      "id": "e9",
+      "from": "h.list",
+      "to": "user",
+      "label": "200 OrderPage",
+      "order": 9,
+      "path": "happy"
+    },
+    {
+      "id": "e10",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 2,
+      "path": "error",
+      "condition": "người dùng không thuộc cửa hàng"
+    },
+    {
+      "id": "e11",
+      "from": "uc.list",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 3,
+      "path": "error",
+      "condition": "vai trò không có sale.create"
+    },
+    {
+      "id": "e12",
+      "from": "uc.list",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 3,
+      "path": "error",
+      "condition": "limit ngoài 1–100, status lạ"
+    },
+    {
+      "id": "e13",
+      "from": "uc.store",
+      "to": "user",
+      "label": "404 CAPABILITY_MISSING",
+      "order": 4,
+      "path": "error",
+      "condition": "cửa hàng không có core.pos"
+    }
+  ],
+  "groups": [
+    {
+      "id": "read",
+      "label": "Một transaction chỉ đọc (InReadTx)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "người dùng không thuộc cửa hàng",
+      "node": "h.tenant",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.noPermission",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "vai trò không có sale.create",
+      "node": "uc.list",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.filter",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Bộ lọc không hợp lệ",
+      "condition": "limit ngoài 1–100, status lạ",
+      "node": "uc.list"
+    },
+    {
+      "id": "err.capability",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không bán tại quầy",
+      "condition": "cửa hàng không có core.pos",
+      "node": "uc.store",
+      "symbol": "internal/sales/domain.ErrCapabilityMissing",
+      "file": "internal/sales/domain/errors.go",
+      "line": 22
+    }
+  ],
+  "rules": [
+    {
+      "id": "Q2",
+      "text": "Nhân viên chỉ thấy đơn mình tạo.",
+      "symbol": "internal/sales/app.(*Service).Orders",
+      "file": "internal/sales/app/list.go",
+      "line": 24
+    },
+    {
+      "id": "Q16",
+      "text": "Lọc theo ngày nghiệp vụ (mặc định hôm nay) và trạng thái; mới nhất trước; limit + cursor.",
+      "symbol": "internal/sales/app.(*Service).Orders",
+      "file": "internal/sales/app/list.go",
+      "line": 24
+    }
+  ]
+}

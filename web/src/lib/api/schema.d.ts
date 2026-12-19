@@ -855,6 +855,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2) */
+        get: operations["listOrders"];
+        put?: never;
+        /** Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18. */
+        post: operations["createOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/orders/{orderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        /** Một đơn với đủ dữ liệu để in (UC-21); Nhân viên chỉ xem được đơn mình tạo (Q2) */
+        get: operations["getOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/pos/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Mọi thứ màn Bán hàng cần, một lần tải: nhóm, sản phẩm bán được kèm giá và tồn, tài khoản nhận tiền, cho bán âm không, mức giảm tối đa của người đang xem. Không có giá vốn. */
+        get: operations["getPosCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/sales/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Doanh thu hôm nay theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày (BR-29). Người có report.store thấy cả cửa hàng; Nhân viên thấy đơn mình bán (Q6). */
+        get: operations["getSalesToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/orders/{orderId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED. */
+        post: operations["cancelOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1376,6 +1474,190 @@ export interface components {
             field: string;
             /** @example Bắt buộc */
             message: string;
+        };
+        /**
+         * @description DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+         * @enum {string}
+         */
+        SalePaymentMethod: "CASH" | "BANK_TRANSFER" | "EWALLET" | "DEBT" | "DEPOSIT";
+        /** @enum {string} */
+        DiscountType: "NONE" | "AMOUNT" | "PERCENT";
+        /** @enum {string} */
+        OrderStatus: "OPEN" | "COMPLETED" | "CANCELLED";
+        OrderDiscount: {
+            type: components["schemas"]["DiscountType"];
+            /**
+             * Format: int64
+             * @description Số tiền (AMOUNT) hoặc phần trăm 0–100 (PERCENT); 0 với NONE.
+             */
+            value: number;
+        };
+        OrderLineInput: {
+            /** Format: uuid */
+            productId: string;
+            quantity: components["schemas"]["Quantity"];
+            /** @description Giá POS đang hiển thị; khác giá hiện tại → 409 PRICE_CHANGED (Q1). */
+            unitPrice: components["schemas"]["Money"];
+        };
+        OrderPaymentInput: {
+            method: components["schemas"]["SalePaymentMethod"];
+            /**
+             * Format: uuid
+             * @description Tài khoản/ví nhận tiền; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (Q4).
+             */
+            accountId?: string;
+            amount: components["schemas"]["Money"];
+            /** @description Tiền khách đưa */
+            tendered?: components["schemas"]["Money"];
+        };
+        OrderInput: {
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh (BR-17).
+             */
+            id: string;
+            note?: string;
+            discount?: components["schemas"]["OrderDiscount"];
+            lines: components["schemas"]["OrderLineInput"][];
+            payments: components["schemas"]["OrderPaymentInput"][];
+        };
+        /** @description Snapshot lúc bán (BR-16); không có giá vốn. */
+        OrderLine: {
+            lineNo: number;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            unit: string;
+            quantity: components["schemas"]["Quantity"];
+            unitPrice: components["schemas"]["Money"];
+            lineTotal: components["schemas"]["Money"];
+        };
+        OrderPayment: {
+            method: components["schemas"]["SalePaymentMethod"];
+            /** Format: uuid */
+            accountId?: string;
+            /** @description Tên ngân hàng hoặc ví. */
+            accountName?: string;
+            accountLast4?: string;
+            amount: components["schemas"]["Money"];
+            tendered?: components["schemas"]["Money"];
+            /** @description Tiền thối; 0 khi không có tiền khách đưa. */
+            change: components["schemas"]["Money"];
+        };
+        /** @description Phần đầu hóa đơn. */
+        OrderStore: {
+            name: string;
+            address: string;
+            phone: string;
+        };
+        OrderReversal: {
+            reason: string;
+            total: components["schemas"]["Money"];
+            /** Format: date-time */
+            cancelledAt: string;
+            cancelledByName: string;
+        };
+        Order: {
+            /** Format: uuid */
+            id: string;
+            /** @example 261201-001 */
+            number: string;
+            /** Format: date */
+            businessDate: string;
+            status: components["schemas"]["OrderStatus"];
+            subtotal: components["schemas"]["Money"];
+            discount: components["schemas"]["OrderDiscount"];
+            discountAmount: components["schemas"]["Money"];
+            total: components["schemas"]["Money"];
+            note: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** @description Tên người bán */
+            sellerName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            completedAt?: string;
+            store: components["schemas"]["OrderStore"];
+            lines: components["schemas"]["OrderLine"][];
+            payments: components["schemas"]["OrderPayment"][];
+            reversal?: components["schemas"]["OrderReversal"];
+        };
+        CancelOrderInput: {
+            /** @description Lý do hủy */
+            reason: string;
+        };
+        OrderSummary: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** Format: date */
+            businessDate: string;
+            status: components["schemas"]["OrderStatus"];
+            total: components["schemas"]["Money"];
+            /** Format: uuid */
+            createdBy: string;
+            sellerName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: date-time */
+            cancelledAt?: string;
+        };
+        OrderPage: {
+            items: components["schemas"]["OrderSummary"][];
+            /**
+             * Format: uuid
+             * @description Không có khi đã hết.
+             */
+            nextCursor?: string;
+        };
+        PosCategory: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        PosProduct: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            unit: string;
+            sellPrice: components["schemas"]["Money"];
+            /** Format: uuid */
+            categoryId?: string;
+            stockTracking: components["schemas"]["StockTracking"];
+            /** @description Tồn hiện tại; chỉ có với sản phẩm QUANTITY. */
+            onHand?: components["schemas"]["Quantity"];
+        };
+        PosAccount: {
+            /** Format: uuid */
+            id: string;
+            method: components["schemas"]["SalePaymentMethod"];
+            name: string;
+            last4?: string;
+        };
+        PosCatalog: {
+            categories: components["schemas"]["PosCategory"][];
+            products: components["schemas"]["PosProduct"][];
+            accounts: components["schemas"]["PosAccount"][];
+            allowNegativeStock: boolean;
+            /** @description Mức giảm tối đa của người đang xem (Q8). */
+            maxDiscountPercent: number;
+        };
+        SalesToday: {
+            /**
+             * @description STORE là cả cửa hàng; MINE là đơn người xem tạo (Q6).
+             * @enum {string}
+             */
+            scope: "STORE" | "MINE";
+            /** Format: date */
+            businessDate: string;
+            /** @description Số đơn hoàn tất trong ngày. */
+            orderCount: number;
+            /** @description Số phiếu đảo ghi trong ngày. */
+            cancelledCount: number;
+            revenue: components["schemas"]["Money"];
         };
     };
     responses: {
@@ -2893,6 +3175,170 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listOrders: {
+        parameters: {
+            query?: {
+                /** @description Ngày nghiệp vụ; mặc định hôm nay theo giờ Việt Nam. */
+                date?: string;
+                status?: components["schemas"]["OrderStatus"];
+                limit?: number;
+                /** @description nextCursor của trang trước. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderInput"];
+            };
+        };
+        responses: {
+            /** @description Đơn đã có với id này và cùng nội dung */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description Đơn mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPosCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosCatalog"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSalesToday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesToday"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    cancelOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelOrderInput"];
+            };
+        };
+        responses: {
+            /** @description Đơn đã hủy, kèm phiếu đảo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
                 };
             };
             default: components["responses"]["Error"];
