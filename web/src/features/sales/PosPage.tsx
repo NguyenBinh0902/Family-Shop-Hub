@@ -26,6 +26,7 @@ import {
   type CartLine,
 } from './cart'
 import { CheckoutSheet } from './CheckoutSheet'
+import { ReceiptActions } from './ReceiptActions'
 
 /**
  * The till (UC-16, M4 layout decision): a two-column grid of big tiles by
@@ -409,7 +410,7 @@ function QuantityInput(props: { line: CartLine; onChange: (quantity: string) => 
   )
 }
 
-/** After a sale (M4 layout decision): number, total and change, until "Đơn mới". */
+/** After a sale (M4 layout decision): number, total and change, In · Chia sẻ · Đơn mới. */
 function SoldView(props: { order: Order; storeId: string; onNext: () => void }) {
   const o = props.order
   const change = o.payments.reduce((sum, p) => sum + p.change, 0)
@@ -423,14 +424,16 @@ function SoldView(props: { order: Order; storeId: string; onNext: () => void }) 
           Tiền thối {formatMoney(change)}
         </p>
       )}
-      <div className="grid w-full grid-cols-2 gap-2">
-        <Button asChild variant="outline" className="h-12 text-base">
-          <Link to={`/stores/${props.storeId}/orders/${o.id}`}>Xem hóa đơn</Link>
-        </Button>
-        <Button className="h-12 text-base" autoFocus onClick={props.onNext}>
-          Đơn mới
-        </Button>
-      </div>
+      <ReceiptActions order={o} />
+      <Button className="h-12 w-full text-base" autoFocus onClick={props.onNext}>
+        Đơn mới
+      </Button>
+      <Link
+        to={`/stores/${props.storeId}/orders/${o.id}`}
+        className="text-muted-foreground text-sm underline"
+      >
+        Xem chi tiết đơn
+      </Link>
     </section>
   )
 }

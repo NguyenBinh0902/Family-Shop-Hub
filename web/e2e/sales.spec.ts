@@ -36,7 +36,11 @@ test('M4: sell with change → today → cancel → stock back', async ({ page }
   await tabs.getByRole('link', { name: 'Sản phẩm' }).click()
   await page.getByRole('link', { name: 'Thêm sản phẩm' }).click()
   await page.getByRole('radio', { name: 'Theo số lượng' }).click()
-  await fill(page, { 'Tên sản phẩm': 'Bánh mì', 'Đơn vị tính': 'cái', 'Giá bán': '15000' })
+  await fill(page, {
+    'Tên sản phẩm': 'Bánh mì thịt nướng đặc biệt nhiều pate rau thơm',
+    'Đơn vị tính': 'cái',
+    'Giá bán': '15000',
+  })
   await page.getByRole('button', { name: 'Thêm sản phẩm' }).click()
   await expect(page.getByRole('link', { name: /Bánh mì/ })).toBeVisible()
   const storeId = new URL(page.url()).pathname.split('/')[2]
@@ -46,7 +50,7 @@ test('M4: sell with change → today → cancel → stock back', async ({ page }
     id: string
     name: string
   }[]
-  const bread = products.find((p) => p.name === 'Bánh mì')
+  const bread = products.find((p) => p.name.startsWith('Bánh mì'))
   expect(bread).toBeDefined()
   const receipt = await page.request.post(`/api/v1/stores/${storeId}/purchase-receipts`, {
     data: {
@@ -70,7 +74,7 @@ test('M4: sell with change → today → cancel → stock back', async ({ page }
   await expectNoHorizontalScroll(page)
   await shot(page, 'm4-1-pos')
   await page.getByRole('button', { name: 'Xem giỏ hàng' }).click()
-  await expect(page.getByRole('dialog').getByLabel('Số lượng Bánh mì')).toHaveValue('2')
+  await expect(page.getByRole('dialog').getByLabel(/^Số lượng Bánh mì/)).toHaveValue('2')
   await shot(page, 'm4-2-cart')
   await page
     .getByRole('dialog')
@@ -84,6 +88,54 @@ test('M4: sell with change → today → cancel → stock back', async ({ page }
   await expect(page.getByRole('heading', { name: /Đã bán · Đơn \d{6}-001/ })).toBeVisible()
   await expect(page.getByText(/Tiền thối 20\.000\s₫/)).toBeVisible()
   await shot(page, 'm4-4-sold')
+
+  // UC-21: "In" prints the receipt alone; at 58 mm the long name wraps and nothing is cut.
+  await page.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.printed = 'yes'
+    }
+  })
+  await page.getByRole('button', { name: 'In', exact: true }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-printed', 'yes')
+  await page.emulateMedia({ media: 'print' })
+  const printed = page.getByTestId('receipt')
+  await expect(printed).toBeVisible()
+  await expect(page.locator('#root')).toBeHidden()
+  await expect(printed).toContainText('Trà Sữa Bán')
+  await expect(printed).toContainText('nhiều pate rau thơm')
+  await expect(printed).toContainText(/Tiền thối\s*20\.000/)
+  expect(await printed.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await shot(page, 'm4-4a-print-58')
+  await page.emulateMedia({ media: 'screen' })
+
+  // UC-21: "Chia sẻ" hands a PNG to the share sheet, or downloads it where there is none.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true })
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: (data: { files: File[] }) => {
+        const f = data.files[0]
+        document.body.dataset.shared = `${f.name} ${f.type} ${String(f.size > 1000)}`
+        return Promise.resolve()
+      },
+    })
+  })
+  await page.getByRole('button', { name: 'Chia sẻ' }).click()
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-shared',
+    /^hoa-don-\d{6}-001\.png image\/png true$/,
+  )
+  await page.evaluate(() => {
+    Reflect.deleteProperty(navigator, 'canShare')
+    Reflect.deleteProperty(Navigator.prototype, 'canShare')
+  })
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Chia sẻ' }).click()
+  const image = await download
+  expect(image.suggestedFilename()).toMatch(/^hoa-don-\d{6}-001\.png$/)
+  if (process.env.E2E_SCREENSHOTS)
+    await image.saveAs(`${process.env.E2E_SCREENSHOTS}/m4-4b-share.png`)
+
   await page.getByRole('button', { name: 'Đơn mới' }).click()
   await expect(tile).toContainText('còn 8')
   await expect(page.getByRole('button', { name: 'Xem giỏ hàng' })).toContainText('Giỏ trống')
@@ -111,9 +163,18 @@ test('M4: sell with change → today → cancel → stock back', async ({ page }
   await expect(page.getByRole('button', { name: 'Hủy đơn' })).toBeHidden()
   await expectNoHorizontalScroll(page)
   await shot(page, 'm4-7-cancelled')
+  // UC-21: a reprint of a cancelled order says so, on the paper chosen for this device.
+  await page.getByRole('radio', { name: '80 mm' }).click()
+  await page.emulateMedia({ media: 'print' })
+  await expect(printed).toContainText('ĐÃ HỦY')
+  await expect(printed).toContainText('Khách đổi ý')
+  await shot(page, 'm4-7a-print-80-cancelled')
+  await page.emulateMedia({ media: 'screen' })
   await tabs.getByRole('link', { name: 'Trang chủ' }).click()
   await expect(today).toContainText(/0\s₫/)
   await expect(today).toContainText('1 đơn hủy')
   await tabs.getByRole('link', { name: 'Bán hàng' }).click()
   await expect(tile).toContainText('còn 10')
+  // The paper width stays with the device.
+  expect(await page.evaluate(() => localStorage.getItem('receipt.paper'))).toBe('80mm')
 })

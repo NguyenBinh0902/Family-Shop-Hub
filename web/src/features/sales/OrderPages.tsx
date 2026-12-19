@@ -21,6 +21,7 @@ import { charCount } from '@/lib/text'
 
 import { useCancelOrder, useOrder, useOrders, type OrderStatus } from './api'
 import { orderStatusLabel, payLabel } from './labels'
+import { ReceiptActions } from './ReceiptActions'
 
 const rowClass = 'hover:bg-muted flex min-h-14 items-center justify-between gap-3 px-3 py-2'
 
@@ -202,6 +203,7 @@ export function OrderPage() {
         ))}
       </dl>
       {o.note && <p className="text-sm">Ghi chú: {o.note}</p>}
+      <ReceiptActions order={o} showPaper />
       {canCancel && (
         <Button
           variant="outline"
