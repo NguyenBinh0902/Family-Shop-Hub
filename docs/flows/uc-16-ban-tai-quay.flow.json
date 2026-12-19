@@ -213,7 +213,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 123,
+      "line": 146,
       "description": "Port của sales để đọc và ghi đơn, cấp số đơn.",
       "status": "implemented"
     },
@@ -350,7 +350,7 @@
       "label": "catalog.ProductInfo",
       "symbol": "internal/sales/adapter/catalog.Products",
       "file": "internal/sales/adapter/catalog/catalog.go",
-      "line": 16,
+      "line": 17,
       "description": "Adapter đổi ProductState của catalog sang domain.Product của sales (bán được = ACTIVE và isSellable).",
       "status": "implemented"
     },
@@ -362,7 +362,7 @@
       "label": "catalog ProductInfo",
       "symbol": "internal/catalog/app.ProductInfo.Products",
       "file": "internal/catalog/app/product_info.go",
-      "line": 22,
+      "line": 54,
       "signature": "func (pi ProductInfo) Products(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) ([]domain.ProductState, error)",
       "description": "Products và MarkHaveTransactions trên transaction của đơn.",
       "status": "implemented"
@@ -375,7 +375,7 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 83,
+      "line": 104,
       "description": "Port sales khai để trừ kho dòng QUANTITY và nhận giá vốn.",
       "status": "implemented"
     },
@@ -418,7 +418,7 @@
       "label": "InvoiceIssuer",
       "symbol": "internal/sales/app.InvoiceIssuer",
       "file": "internal/sales/app/ports.go",
-      "line": 154,
+      "line": 177,
       "description": "Port phát hóa đơn điện tử (TAX-04), gọi sau commit.",
       "rules": [
         "TAX-04"
@@ -1295,7 +1295,7 @@
       "text": "Sau commit gọi InvoiceIssuer (no-op); lỗi chỉ ghi log, không làm hỏng đơn.",
       "symbol": "internal/sales/app.InvoiceIssuer",
       "file": "internal/sales/app/ports.go",
-      "line": 154
+      "line": 177
     }
   ]
 }

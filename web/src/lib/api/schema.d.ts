@@ -895,6 +895,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/pos/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Mọi thứ màn Bán hàng cần, một lần tải: nhóm, sản phẩm bán được kèm giá và tồn, tài khoản nhận tiền, cho bán âm không, mức giảm tối đa của người đang xem. Không có giá vốn. */
+        get: operations["getPosCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/sales/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Doanh thu hôm nay theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày (BR-29). Người có report.store thấy cả cửa hàng; Nhân viên thấy đơn mình bán (Q6). */
+        get: operations["getSalesToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stores/{storeId}/orders/{orderId}/cancel": {
         parameters: {
             query?: never;
@@ -1574,6 +1612,52 @@ export interface components {
              * @description Không có khi đã hết.
              */
             nextCursor?: string;
+        };
+        PosCategory: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        PosProduct: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            unit: string;
+            sellPrice: components["schemas"]["Money"];
+            /** Format: uuid */
+            categoryId?: string;
+            stockTracking: components["schemas"]["StockTracking"];
+            /** @description Tồn hiện tại; chỉ có với sản phẩm QUANTITY. */
+            onHand?: components["schemas"]["Quantity"];
+        };
+        PosAccount: {
+            /** Format: uuid */
+            id: string;
+            method: components["schemas"]["SalePaymentMethod"];
+            name: string;
+            last4?: string;
+        };
+        PosCatalog: {
+            categories: components["schemas"]["PosCategory"][];
+            products: components["schemas"]["PosProduct"][];
+            accounts: components["schemas"]["PosAccount"][];
+            allowNegativeStock: boolean;
+            /** @description Mức giảm tối đa của người đang xem (Q8). */
+            maxDiscountPercent: number;
+        };
+        SalesToday: {
+            /**
+             * @description STORE là cả cửa hàng; MINE là đơn người xem tạo (Q6).
+             * @enum {string}
+             */
+            scope: "STORE" | "MINE";
+            /** Format: date */
+            businessDate: string;
+            /** @description Số đơn hoàn tất trong ngày. */
+            orderCount: number;
+            /** @description Số phiếu đảo ghi trong ngày. */
+            cancelledCount: number;
+            revenue: components["schemas"]["Money"];
         };
     };
     responses: {
@@ -3181,6 +3265,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Order"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPosCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosCatalog"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSalesToday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesToday"];
                 };
             };
             default: components["responses"]["Error"];

@@ -149,6 +149,23 @@ linters:
               desc: reach inventory through a port (backend-go.md §2)
             - pkg: familyshop-hub/internal/cashbook
               desc: reach cashbook through a port (backend-go.md §2)
+        reporting-app:
+          files: ["**/internal/reporting/app/**", "!**/*_test.go"]
+          deny:
+            - pkg: familyshop-hub/internal/reporting/adapter
+              desc: app declares ports, adapters implement them (backend-go.md §2)
+            - pkg: familyshop-hub/internal/identity
+              desc: reporting reads other contexts' tables through its own queries (BR-24)
+            - pkg: familyshop-hub/internal/setup
+              desc: reporting reads other contexts' tables through its own queries (BR-24)
+            - pkg: familyshop-hub/internal/catalog
+              desc: reporting reads other contexts' tables through its own queries (BR-24)
+            - pkg: familyshop-hub/internal/inventory
+              desc: reporting reads other contexts' tables through its own queries (BR-24)
+            - pkg: familyshop-hub/internal/cashbook
+              desc: reporting reads other contexts' tables through its own queries (BR-24)
+            - pkg: familyshop-hub/internal/sales
+              desc: reporting reads other contexts' tables through its own queries (BR-24)
         # Use cases talk to the outside through ports they declare themselves.
         app:
           files:

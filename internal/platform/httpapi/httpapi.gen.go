@@ -202,6 +202,24 @@ func (e SalePaymentMethod) Valid() bool {
 	}
 }
 
+// Defines values for SalesTodayScope.
+const (
+	MINE  SalesTodayScope = "MINE"
+	STORE SalesTodayScope = "STORE"
+)
+
+// Valid indicates whether the value is a known member of the SalesTodayScope enum.
+func (e SalesTodayScope) Valid() bool {
+	switch e {
+	case MINE:
+		return true
+	case STORE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StockTracking.
 const (
 	StockTrackingNONE     StockTracking = "NONE"
@@ -804,6 +822,52 @@ type PaymentAccount struct {
 // PaymentMethod defines model for PaymentMethod.
 type PaymentMethod string
 
+// PosAccount defines model for PosAccount.
+type PosAccount struct {
+	Id    openapi_types.UUID `json:"id"`
+	Last4 *string            `json:"last4,omitempty"`
+
+	// Method DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+	Method SalePaymentMethod `json:"method"`
+	Name   string            `json:"name"`
+}
+
+// PosCatalog defines model for PosCatalog.
+type PosCatalog struct {
+	Accounts           []PosAccount  `json:"accounts"`
+	AllowNegativeStock bool          `json:"allowNegativeStock"`
+	Categories         []PosCategory `json:"categories"`
+
+	// MaxDiscountPercent Mức giảm tối đa của người đang xem (Q8).
+	MaxDiscountPercent int          `json:"maxDiscountPercent"`
+	Products           []PosProduct `json:"products"`
+}
+
+// PosCategory defines model for PosCategory.
+type PosCategory struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
+// PosProduct defines model for PosProduct.
+type PosProduct struct {
+	CategoryId *openapi_types.UUID `json:"categoryId,omitempty"`
+	Id         openapi_types.UUID  `json:"id"`
+	Name       string              `json:"name"`
+
+	// OnHand Tồn hiện tại; chỉ có với sản phẩm QUANTITY.
+	OnHand *Quantity `json:"onHand,omitempty"`
+
+	// SellPrice Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	SellPrice Money `json:"sellPrice"`
+
+	// StockTracking Kiểu theo dõi tồn, chọn lúc tạo và không đổi được (BR-07).
+	StockTracking StockTracking `json:"stockTracking"`
+	Unit          string        `json:"unit"`
+}
+
 // Problem Problem Details (RFC 9457) kèm hai trường mở rộng `code` và `errors`.
 type Problem struct {
 	// Code Mã quy tắc nghiệp vụ (BR-xx) hoặc VALIDATION.
@@ -1009,6 +1073,28 @@ type Role string
 
 // SalePaymentMethod DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
 type SalePaymentMethod string
+
+// SalesToday defines model for SalesToday.
+type SalesToday struct {
+	BusinessDate openapi_types.Date `json:"businessDate"`
+
+	// CancelledCount Số phiếu đảo ghi trong ngày.
+	CancelledCount int `json:"cancelledCount"`
+
+	// OrderCount Số đơn hoàn tất trong ngày.
+	OrderCount int `json:"orderCount"`
+
+	// Revenue Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Revenue Money `json:"revenue"`
+
+	// Scope STORE là cả cửa hàng; MINE là đơn người xem tạo (Q6).
+	Scope SalesTodayScope `json:"scope"`
+}
+
+// SalesTodayScope STORE là cả cửa hàng; MINE là đơn người xem tạo (Q6).
+type SalesTodayScope string
 
 // StockCount defines model for StockCount.
 type StockCount struct {
@@ -1501,6 +1587,9 @@ type ServerInterface interface {
 	// ListPaymentAccounts Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23)
 	// (GET /stores/{storeId}/payment-accounts)
 	ListPaymentAccounts(c *gin.Context, storeId openapi_types.UUID)
+	// GetPosCatalog Mọi thứ màn Bán hàng cần, một lần tải: nhóm, sản phẩm bán được kèm giá và tồn, tài khoản nhận tiền, cho bán âm không, mức giảm tối đa của người đang xem. Không có giá vốn.
+	// (GET /stores/{storeId}/pos/catalog)
+	GetPosCatalog(c *gin.Context, storeId openapi_types.UUID)
 	// ListProductAttributes Trường động của sản phẩm theo loại hình cửa hàng (UC-09)
 	// (GET /stores/{storeId}/product-attributes)
 	ListProductAttributes(c *gin.Context, storeId openapi_types.UUID)
@@ -1537,6 +1626,9 @@ type ServerInterface interface {
 	// ResumeStore Mở lại cửa hàng đang tạm ngưng (UC-08)
 	// (POST /stores/{storeId}/resume)
 	ResumeStore(c *gin.Context, storeId openapi_types.UUID)
+	// GetSalesToday Doanh thu hôm nay theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày (BR-29). Người có report.store thấy cả cửa hàng; Nhân viên thấy đơn mình bán (Q6).
+	// (GET /stores/{storeId}/sales/today)
+	GetSalesToday(c *gin.Context, storeId openapi_types.UUID)
 	// ListStock Tồn kho các sản phẩm theo số lượng (UC-15); avgCost chỉ có với quyền cost.view
 	// (GET /stores/{storeId}/stock)
 	ListStock(c *gin.Context, storeId openapi_types.UUID, params ListStockParams)
@@ -2730,6 +2822,31 @@ func (siw *ServerInterfaceWrapper) ListPaymentAccounts(c *gin.Context) {
 	siw.Handler.ListPaymentAccounts(c, storeId)
 }
 
+// GetPosCatalog operation middleware
+func (siw *ServerInterfaceWrapper) GetPosCatalog(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetPosCatalog(c, storeId)
+}
+
 // ListProductAttributes operation middleware
 func (siw *ServerInterfaceWrapper) ListProductAttributes(c *gin.Context) {
 
@@ -3154,6 +3271,31 @@ func (siw *ServerInterfaceWrapper) ResumeStore(c *gin.Context) {
 	siw.Handler.ResumeStore(c, storeId)
 }
 
+// GetSalesToday operation middleware
+func (siw *ServerInterfaceWrapper) GetSalesToday(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetSalesToday(c, storeId)
+}
+
 // ListStock operation middleware
 func (siw *ServerInterfaceWrapper) ListStock(c *gin.Context) {
 
@@ -3493,6 +3635,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/stores/:storeId/orders", wrapper.ListOrders)
 	router.POST(options.BaseURL+"/stores/:storeId/orders", wrapper.CreateOrder)
 	router.GET(options.BaseURL+"/stores/:storeId/orders/:orderId", wrapper.GetOrder)
+	router.GET(options.BaseURL+"/stores/:storeId/pos/catalog", wrapper.GetPosCatalog)
+	router.GET(options.BaseURL+"/stores/:storeId/sales/today", wrapper.GetSalesToday)
 	router.POST(options.BaseURL+"/stores/:storeId/orders/:orderId/cancel", wrapper.CancelOrder)
 }
 
@@ -5234,6 +5378,45 @@ func (response ListPaymentAccountsdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type GetPosCatalogRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+}
+
+type GetPosCatalogResponseObject interface {
+	VisitGetPosCatalogResponse(w http.ResponseWriter) error
+}
+
+type GetPosCatalog200JSONResponse PosCatalog
+
+func (response GetPosCatalog200JSONResponse) VisitGetPosCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPosCatalogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPosCatalogdefaultApplicationProblemPlusJSONResponse) VisitGetPosCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProductAttributesRequestObject struct {
 	StoreId openapi_types.UUID `json:"storeId"`
 }
@@ -5721,6 +5904,45 @@ func (response ResumeStoredefaultApplicationProblemPlusJSONResponse) VisitResume
 	return err
 }
 
+type GetSalesTodayRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+}
+
+type GetSalesTodayResponseObject interface {
+	VisitGetSalesTodayResponse(w http.ResponseWriter) error
+}
+
+type GetSalesToday200JSONResponse SalesToday
+
+func (response GetSalesToday200JSONResponse) VisitGetSalesTodayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSalesTodaydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSalesTodaydefaultApplicationProblemPlusJSONResponse) VisitGetSalesTodayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListStockRequestObject struct {
 	StoreId openapi_types.UUID `json:"storeId"`
 	Params  ListStockParams
@@ -6184,6 +6406,9 @@ type StrictServerInterface interface {
 	// ListPaymentAccounts Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23)
 	// (GET /stores/{storeId}/payment-accounts)
 	ListPaymentAccounts(ctx context.Context, request ListPaymentAccountsRequestObject) (ListPaymentAccountsResponseObject, error)
+	// GetPosCatalog Mọi thứ màn Bán hàng cần, một lần tải: nhóm, sản phẩm bán được kèm giá và tồn, tài khoản nhận tiền, cho bán âm không, mức giảm tối đa của người đang xem. Không có giá vốn.
+	// (GET /stores/{storeId}/pos/catalog)
+	GetPosCatalog(ctx context.Context, request GetPosCatalogRequestObject) (GetPosCatalogResponseObject, error)
 	// ListProductAttributes Trường động của sản phẩm theo loại hình cửa hàng (UC-09)
 	// (GET /stores/{storeId}/product-attributes)
 	ListProductAttributes(ctx context.Context, request ListProductAttributesRequestObject) (ListProductAttributesResponseObject, error)
@@ -6220,6 +6445,9 @@ type StrictServerInterface interface {
 	// ResumeStore Mở lại cửa hàng đang tạm ngưng (UC-08)
 	// (POST /stores/{storeId}/resume)
 	ResumeStore(ctx context.Context, request ResumeStoreRequestObject) (ResumeStoreResponseObject, error)
+	// GetSalesToday Doanh thu hôm nay theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày (BR-29). Người có report.store thấy cả cửa hàng; Nhân viên thấy đơn mình bán (Q6).
+	// (GET /stores/{storeId}/sales/today)
+	GetSalesToday(ctx context.Context, request GetSalesTodayRequestObject) (GetSalesTodayResponseObject, error)
 	// ListStock Tồn kho các sản phẩm theo số lượng (UC-15); avgCost chỉ có với quyền cost.view
 	// (GET /stores/{storeId}/stock)
 	ListStock(ctx context.Context, request ListStockRequestObject) (ListStockResponseObject, error)
@@ -7819,6 +8047,32 @@ func (sh *strictHandler) ListPaymentAccounts(ctx *gin.Context, storeId openapi_t
 	}
 }
 
+// GetPosCatalog operation middleware
+func (sh *strictHandler) GetPosCatalog(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request GetPosCatalogRequestObject
+
+	request.StoreId = storeId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetPosCatalog(ctx, request.(GetPosCatalogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPosCatalog")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetPosCatalogResponseObject); ok {
+		if err := validResponse.VisitGetPosCatalogResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListProductAttributes operation middleware
 func (sh *strictHandler) ListProductAttributes(ctx *gin.Context, storeId openapi_types.UUID) {
 	var request ListProductAttributesRequestObject
@@ -8186,6 +8440,32 @@ func (sh *strictHandler) ResumeStore(ctx *gin.Context, storeId openapi_types.UUI
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(ResumeStoreResponseObject); ok {
 		if err := validResponse.VisitResumeStoreResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSalesToday operation middleware
+func (sh *strictHandler) GetSalesToday(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request GetSalesTodayRequestObject
+
+	request.StoreId = storeId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetSalesToday(ctx, request.(GetSalesTodayRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSalesToday")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetSalesTodayResponseObject); ok {
+		if err := validResponse.VisitGetSalesTodayResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

@@ -9,6 +9,7 @@ import (
 
 	catalogapp "familyshop-hub/internal/catalog/app"
 	catalogdomain "familyshop-hub/internal/catalog/domain"
+	"familyshop-hub/internal/sales/app"
 	"familyshop-hub/internal/sales/domain"
 )
 
@@ -33,10 +34,34 @@ func (p Products) Products(ctx context.Context, householdID, storeID uuid.UUID, 
 	}
 	out := make(map[uuid.UUID]domain.Product, len(states))
 	for _, s := range states {
-		out[s.ID] = domain.Product{
-			ID: s.ID, Name: s.Info.Name, Unit: s.Info.Unit, SellPrice: s.Info.SellPrice,
-			Sellable: s.Status == catalogdomain.ProductStatusActive && s.Info.IsSellable,
-			Tracking: tracking[s.StockTracking],
+		out[s.ID] = product(s)
+	}
+	return out, nil
+}
+
+func product(s catalogdomain.ProductState) domain.Product {
+	return domain.Product{
+		ID: s.ID, Name: s.Info.Name, Unit: s.Info.Unit, SellPrice: s.Info.SellPrice,
+		Sellable: s.Status == catalogdomain.ProductStatusActive && s.Info.IsSellable,
+		Tracking: tracking[s.StockTracking],
+	}
+}
+
+// Menu implements app.ProductInfo. Catalog returns only products on sale
+// and marked sellable; serial ones are left out until the till can sell
+// them (M6, Q9).
+func (p Products) Menu(ctx context.Context, householdID, storeID uuid.UUID) (app.Menu, error) {
+	m, err := p.catalog.Menu(ctx, householdID, storeID)
+	if err != nil {
+		return app.Menu{}, err
+	}
+	out := app.Menu{Categories: make([]app.MenuCategory, 0, len(m.Categories)), Products: make([]app.MenuProduct, 0, len(m.Products))}
+	for _, c := range m.Categories {
+		out.Categories = append(out.Categories, app.MenuCategory{ID: c.ID, Name: c.Name})
+	}
+	for _, s := range m.Products {
+		if pr := product(s); pr.Tracking != domain.TrackingSerial {
+			out.Products = append(out.Products, app.MenuProduct{Product: pr, CategoryID: s.Info.CategoryID})
 		}
 	}
 	return out, nil

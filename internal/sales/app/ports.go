@@ -69,6 +69,27 @@ type ProductInfo interface {
 	// other stores are absent.
 	Products(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]domain.Product, error)
 	MarkHaveTransactions(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error // BR-06
+	// Menu returns the store's categories in display order and the
+	// products the till sells, by name (Q9, Q17).
+	Menu(ctx context.Context, householdID, storeID uuid.UUID) (Menu, error)
+}
+
+// Menu is what the till offers.
+type Menu struct {
+	Categories []MenuCategory
+	Products   []MenuProduct
+}
+
+// MenuCategory is a category of the till's menu.
+type MenuCategory struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// MenuProduct is a product the till sells.
+type MenuProduct struct {
+	domain.Product
+	CategoryID *uuid.UUID
 }
 
 // StockLine is an order line that takes counted stock.
@@ -89,6 +110,8 @@ type Stock interface {
 	// Restore puts the lines of a cancelled order back into stock at the
 	// cost they were sold with (BR-15).
 	Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []RestoreLine) error
+	// Levels returns the stock of the store's QUANTITY products.
+	Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)
 }
 
 // RestoreLine is a cancelled order line going back to counted stock.

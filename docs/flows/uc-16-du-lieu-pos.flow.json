@@ -1,0 +1,420 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-16-du-lieu-pos",
+    "name": "Dữ liệu cho màn Bán hàng (POS)",
+    "summary": "Một lần tải cho POS: nhóm, sản phẩm bán được với giá và tồn, tài khoản nhận tiền, cửa hàng có cho bán âm không và mức giảm tối đa của người đang xem. Không có giá vốn.",
+    "entrypoint": {
+      "method": "GET",
+      "path": "/api/v1/stores/{storeId}/pos/catalog",
+      "operationId": "getPosCatalog"
+    },
+    "useCases": [
+      "UC-16"
+    ],
+    "contexts": [
+      "sales",
+      "catalog",
+      "inventory",
+      "setup",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-19",
+    "commit": "0ee7545"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Mở màn Bán hàng: POS tải một lần mọi thứ cần để bấm đơn.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL; người không thuộc cửa hàng bị chặn.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.pos",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "sales",
+      "label": "GetPosCatalog",
+      "symbol": "internal/sales/adapter/http.(*Handler).GetPosCatalog",
+      "file": "internal/sales/adapter/http/pos.go",
+      "line": 17,
+      "signature": "func (h *Handler) GetPosCatalog(ctx context.Context, _ httpapi.GetPosCatalogRequestObject) (httpapi.GetPosCatalogResponseObject, error)",
+      "description": "Đổi PosCatalog sang JSON: số lượng tồn dạng chuỗi; không có giá vốn.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.pos",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "PosCatalog",
+      "symbol": "internal/sales/app.(*Service).PosCatalog",
+      "file": "internal/sales/app/pos.go",
+      "line": 30,
+      "signature": "func (s *Service) PosCatalog(ctx context.Context, scope tenant.Scope) (PosCatalog, error)",
+      "description": "Quyền sale.create; trong InReadTx: cửa hàng (core.pos), nhóm và sản phẩm đang bán (không serial), tồn của sản phẩm QUANTITY, tài khoản/ví nhận tiền, cho bán âm hay không, mức giảm tối đa của người đang xem.",
+      "rules": [
+        "Q17",
+        "Q8",
+        "Q9",
+        "Q4"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "uc.store",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "posStore",
+      "symbol": "internal/sales/app.posStore",
+      "file": "internal/sales/app/orders.go",
+      "line": 18,
+      "signature": "func posStore(ctx context.Context, r Repos, scope tenant.Scope) (Store, error)",
+      "description": "Cửa hàng phải có core.pos. Cửa hàng tạm ngưng vẫn xem được; bán sẽ bị chặn khi gửi đơn (BR-05).",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "StoreInfo",
+      "symbol": "internal/sales/app.StoreInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 59,
+      "description": "Cửa hàng và tài khoản/ví nhận tiền (tên + 4 số cuối).",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.setup",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "setup.Stores",
+      "symbol": "internal/sales/adapter/setup.Stores",
+      "file": "internal/sales/adapter/setup/setup.go",
+      "line": 19,
+      "description": "Adapter qua setup StoreInfo.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.products",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "ProductInfo",
+      "symbol": "internal/sales/app.ProductInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 67,
+      "description": "Menu của cửa hàng: nhóm theo thứ tự sắp xếp, sản phẩm ACTIVE và isSellable.",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.catalog",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "catalog.Products",
+      "symbol": "internal/sales/adapter/catalog.Products.Menu",
+      "file": "internal/sales/adapter/catalog/catalog.go",
+      "line": 53,
+      "signature": "func (p Products) Menu(ctx context.Context, householdID, storeID uuid.UUID) (app.Menu, error)",
+      "description": "Đổi nhóm và sản phẩm của catalog sang kiểu của sales; bỏ sản phẩm serial (Q9).",
+      "status": "implemented"
+    },
+    {
+      "id": "x.catalog",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "catalog",
+      "label": "catalog ProductInfo.Menu",
+      "symbol": "internal/catalog/app.ProductInfo.Menu",
+      "file": "internal/catalog/app/product_info.go",
+      "line": 35,
+      "signature": "func (pi ProductInfo) Menu(ctx context.Context, householdID, storeID uuid.UUID) (Menu, error)",
+      "description": "Mới: nhóm của cửa hàng và sản phẩm đang bán, xếp theo tên không dấu.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stock",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "Stock",
+      "symbol": "internal/sales/app.Stock",
+      "file": "internal/sales/app/ports.go",
+      "line": 104,
+      "description": "Tồn hiện tại của sản phẩm QUANTITY.",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.inventory",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "inventory.Stock",
+      "symbol": "internal/sales/adapter/inventory.Stock.Levels",
+      "file": "internal/sales/adapter/inventory/inventory.go",
+      "line": 74,
+      "signature": "func (s Stock) Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)",
+      "description": "Gọi StockService.Levels.",
+      "status": "implemented"
+    },
+    {
+      "id": "x.levels",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockService.Levels",
+      "symbol": "internal/inventory/app.(*StockService).Levels",
+      "file": "internal/inventory/app/stock_service.go",
+      "line": 132,
+      "signature": "func (s *StockService) Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)",
+      "description": "Mới: tồn mọi sản phẩm QUANTITY của cửa hàng (chưa nhập thì 0), không khóa, không giá vốn.",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "GET /api/v1/stores/{storeId}/pos/catalog",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.pos",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.pos",
+      "to": "uc.pos",
+      "label": "PosCatalog(scope)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.pos",
+      "to": "uc.store",
+      "label": "posStore",
+      "order": 4,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e5",
+      "from": "uc.store",
+      "to": "port.stores",
+      "label": "Store",
+      "order": 5,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e6",
+      "from": "port.stores",
+      "to": "ad.setup",
+      "label": "Store",
+      "order": 6,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e7",
+      "from": "uc.pos",
+      "to": "port.products",
+      "label": "Menu",
+      "order": 7,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e8",
+      "from": "port.products",
+      "to": "ad.catalog",
+      "label": "Menu",
+      "order": 8,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e9",
+      "from": "ad.catalog",
+      "to": "x.catalog",
+      "label": "Menu",
+      "order": 9,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e10",
+      "from": "uc.pos",
+      "to": "port.stock",
+      "label": "Levels",
+      "order": 10,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e11",
+      "from": "port.stock",
+      "to": "ad.inventory",
+      "label": "Levels",
+      "order": 11,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e12",
+      "from": "ad.inventory",
+      "to": "x.levels",
+      "label": "Levels",
+      "order": 12,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e13",
+      "from": "uc.pos",
+      "to": "port.stores",
+      "label": "PaymentAccounts",
+      "order": 13,
+      "path": "happy",
+      "group": "read"
+    },
+    {
+      "id": "e14",
+      "from": "uc.pos",
+      "to": "h.pos",
+      "label": "PosCatalog (mức giảm tối đa theo vai trò)",
+      "order": 14,
+      "path": "happy"
+    },
+    {
+      "id": "e15",
+      "from": "h.pos",
+      "to": "user",
+      "label": "200 PosCatalog",
+      "order": 15,
+      "path": "happy"
+    },
+    {
+      "id": "e16",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 2,
+      "path": "error",
+      "condition": "người dùng không thuộc cửa hàng"
+    },
+    {
+      "id": "e17",
+      "from": "uc.pos",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 3,
+      "path": "error",
+      "condition": "vai trò không có sale.create"
+    },
+    {
+      "id": "e18",
+      "from": "uc.store",
+      "to": "user",
+      "label": "404 CAPABILITY_MISSING",
+      "order": 4,
+      "path": "error",
+      "condition": "cửa hàng không có core.pos"
+    }
+  ],
+  "groups": [
+    {
+      "id": "read",
+      "label": "Một transaction chỉ đọc (InReadTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "người dùng không thuộc cửa hàng",
+      "node": "h.tenant",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.noPermission",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "vai trò không có sale.create",
+      "node": "uc.pos",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.capability",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không bán tại quầy",
+      "condition": "cửa hàng không có core.pos",
+      "node": "uc.store",
+      "symbol": "internal/sales/domain.ErrCapabilityMissing",
+      "file": "internal/sales/domain/errors.go",
+      "line": 22
+    }
+  ],
+  "rules": [
+    {
+      "id": "Q17",
+      "text": "Một lần tải cho POS: nhóm, sản phẩm bán được kèm giá và tồn, tài khoản nhận tiền, cho bán âm, mức giảm tối đa; không có giá vốn.",
+      "symbol": "internal/sales/app.(*Service).PosCatalog",
+      "file": "internal/sales/app/pos.go",
+      "line": 30
+    },
+    {
+      "id": "Q8",
+      "text": "Mức giảm tối đa: trần của cửa hàng với Nhân viên, 100% với Quản lý và Chủ hộ.",
+      "symbol": "internal/sales/app.discountLimit",
+      "file": "internal/sales/app/service.go",
+      "line": 60
+    },
+    {
+      "id": "Q9",
+      "text": "POS chỉ hiện sản phẩm ACTIVE, isSellable, không serial.",
+      "symbol": "internal/sales/adapter/catalog.Products.Menu",
+      "file": "internal/sales/adapter/catalog/catalog.go",
+      "line": 53
+    }
+  ]
+}

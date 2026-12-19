@@ -74,3 +74,16 @@ func TestDate_Compare(t *testing.T) {
 		t.Error("IsZero is wrong")
 	}
 }
+
+func TestDate_Bounds_BR25(t *testing.T) {
+	start, end := Date{2026, time.December, 1}.Bounds()
+	if want := time.Date(2026, time.November, 30, 17, 0, 0, 0, time.UTC); !start.Equal(want) {
+		t.Errorf("start = %s, want %s", start.UTC(), want)
+	}
+	if want := time.Date(2026, time.December, 1, 17, 0, 0, 0, time.UTC); !end.Equal(want) {
+		t.Errorf("end = %s, want %s", end.UTC(), want)
+	}
+	if BusinessDate(start) != (Date{2026, time.December, 1}) || BusinessDate(end.Add(-time.Nanosecond)) != (Date{2026, time.December, 1}) || BusinessDate(end) != (Date{2026, time.December, 2}) {
+		t.Error("bounds disagree with BusinessDate")
+	}
+}

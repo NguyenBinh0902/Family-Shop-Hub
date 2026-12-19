@@ -48,6 +48,9 @@ import (
 	"familyshop-hub/internal/platform/httpapi"
 	"familyshop-hub/internal/platform/httpserver"
 	"familyshop-hub/internal/platform/tenant"
+	reportinghttp "familyshop-hub/internal/reporting/adapter/http"
+	reportingpg "familyshop-hub/internal/reporting/adapter/postgres"
+	reportingapp "familyshop-hub/internal/reporting/app"
 	salescatalog "familyshop-hub/internal/sales/adapter/catalog"
 	saleshttp "familyshop-hub/internal/sales/adapter/http"
 	salesinventory "familyshop-hub/internal/sales/adapter/inventory"
@@ -204,6 +207,7 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 			catalogHandler:   cataloghttp.NewHandler(catalog),
 			inventoryHandler: inventoryhttp.NewHandler(inventory),
 			salesHandler:     saleshttp.NewHandler(sales),
+			reportingHandler: reportinghttp.NewHandler(reportingapp.NewService(db.NewTxRunner(pool, b.reporting), d.clock)),
 		},
 		identity: identity,
 		authn:    auth.Middleware(identity, d.cookies, publicRoutes, logger),
@@ -258,7 +262,7 @@ func (b builders) inventory(tx pgx.Tx) inventoryapp.Repos {
 		Receipts:  inventorypg.NewReceipts(tx),
 		Counts:    inventorypg.NewStockCounts(tx),
 		Stock:     inventorypg.NewStock(tx),
-		Products:  inventorycatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx))),
+		Products:  inventorycatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx))),
 		Stores:    inventorysetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
 		Cash:      inventorycash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
 		Audit:     audit.NewWriter(tx, b.clock),
@@ -267,11 +271,15 @@ func (b builders) inventory(tx pgx.Tx) inventoryapp.Repos {
 
 // sales runs inventory's StockService on the order's transaction, so
 // taking stock and recording the sale commit together (ADR-0004).
+func (b builders) reporting(tx pgx.Tx) reportingapp.Repos {
+	return reportingapp.Repos{Sales: reportingpg.NewSales(tx)}
+}
+
 func (b builders) sales(tx pgx.Tx) salesapp.Repos {
 	return salesapp.Repos{
 		Orders:   salespg.NewOrders(tx),
 		Stores:   salessetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
-		Products: salescatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx))),
+		Products: salescatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx))),
 		Stock:    salesinventory.New(inventoryapp.NewStockService(b.inventory(tx), b.clock)),
 		Audit:    audit.NewWriter(tx, b.clock),
 	}
@@ -292,6 +300,7 @@ type server struct {
 	*catalogHandler
 	*inventoryHandler
 	*salesHandler
+	*reportingHandler
 }
 
 // An embedded field is named after its type, and every context calls its
@@ -303,6 +312,7 @@ type (
 	catalogHandler   = cataloghttp.Handler
 	inventoryHandler = inventoryhttp.Handler
 	salesHandler     = saleshttp.Handler
+	reportingHandler = reportinghttp.Handler
 )
 
 // Compile-time check: the build fails here if an operation in openapi.yaml

@@ -99,7 +99,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 123,
+      "line": 146,
       "description": "Danh sách đơn theo ngày nghiệp vụ, mới nhất trước, keyset theo id.",
       "status": "implemented"
     },

@@ -97,7 +97,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 123,
+      "line": 146,
       "description": "Đọc đơn kèm tên người bán, tài khoản nhận tiền, phiếu đảo.",
       "status": "implemented"
     },

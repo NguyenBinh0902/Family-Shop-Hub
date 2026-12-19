@@ -69,3 +69,8 @@ func (s Stock) Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.
 	}
 	return s.stock.Restore(ctx, scope, reversalID, in)
 }
+
+// Levels implements app.Stock.
+func (s Stock) Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error) {
+	return s.stock.Levels(ctx, scope)
+}

@@ -24,6 +24,8 @@ tags:
     description: Nhà cung cấp, nhập hàng, kiểm kê, tồn kho
   - name: sales
     description: Bán hàng, hủy đơn, hóa đơn
+  - name: reporting
+    description: Số liệu tổng hợp, tính từ dữ liệu gốc (BR-24).
 paths:
   /healthz:
     get:
@@ -998,6 +1000,38 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
         default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/pos/catalog:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getPosCatalog
+      tags: [sales]
+      summary: >-
+        Mọi thứ màn Bán hàng cần, một lần tải: nhóm, sản phẩm bán được kèm giá và tồn, tài khoản nhận tiền,
+        cho bán âm không, mức giảm tối đa của người đang xem. Không có giá vốn.
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PosCatalog" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/sales/today:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getSalesToday
+      tags: [reporting]
+      summary: >-
+        Doanh thu hôm nay theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày (BR-29).
+        Người có report.store thấy cả cửa hàng; Nhân viên thấy đơn mình bán (Q6).
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SalesToday" }
+        default: { $ref: "#/components/responses/Error" }
   /stores/{storeId}/orders/{orderId}/cancel:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1753,3 +1787,57 @@ components:
           type: array
           items: { $ref: "#/components/schemas/OrderSummary" }
         nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
+    PosCategory:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    PosProduct:
+      type: object
+      required: [id, name, unit, sellPrice, stockTracking]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        unit: { type: string }
+        sellPrice: { $ref: "#/components/schemas/Money" }
+        categoryId: { type: string, format: uuid }
+        stockTracking: { $ref: "#/components/schemas/StockTracking" }
+        onHand:
+          allOf: [{ $ref: "#/components/schemas/Quantity" }]
+          description: Tồn hiện tại; chỉ có với sản phẩm QUANTITY.
+    PosAccount:
+      type: object
+      required: [id, method, name]
+      properties:
+        id: { type: string, format: uuid }
+        method: { $ref: "#/components/schemas/SalePaymentMethod" }
+        name: { type: string }
+        last4: { type: string }
+    PosCatalog:
+      type: object
+      required: [categories, products, accounts, allowNegativeStock, maxDiscountPercent]
+      properties:
+        categories:
+          type: array
+          items: { $ref: "#/components/schemas/PosCategory" }
+        products:
+          type: array
+          items: { $ref: "#/components/schemas/PosProduct" }
+        accounts:
+          type: array
+          items: { $ref: "#/components/schemas/PosAccount" }
+        allowNegativeStock: { type: boolean }
+        maxDiscountPercent: { type: integer, minimum: 0, maximum: 100, description: Mức giảm tối đa của người đang xem (Q8). }
+    SalesToday:
+      type: object
+      required: [scope, businessDate, orderCount, cancelledCount, revenue]
+      properties:
+        scope:
+          type: string
+          enum: [STORE, MINE]
+          description: STORE là cả cửa hàng; MINE là đơn người xem tạo (Q6).
+        businessDate: { type: string, format: date }
+        orderCount: { type: integer, description: Số đơn hoàn tất trong ngày. }
+        cancelledCount: { type: integer, description: Số phiếu đảo ghi trong ngày. }
+        revenue: { $ref: "#/components/schemas/Money" }

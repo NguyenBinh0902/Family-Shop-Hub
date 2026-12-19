@@ -31,3 +31,11 @@ func (c FixedClock) Now() time.Time { return c.T }
 func BusinessDate(t time.Time) Date {
 	return DateOf(t.In(Vietnam))
 }
+
+// Bounds returns the instants a business date spans, [start, end): from
+// 00:00 to the next 00:00 in Vietnam (BR-25). 1 December runs from 17:00 UTC
+// on 30 November to 17:00 UTC on 1 December.
+func (d Date) Bounds() (start, end time.Time) {
+	start = time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, Vietnam)
+	return start, start.AddDate(0, 0, 1)
+}

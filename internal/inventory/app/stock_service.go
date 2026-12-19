@@ -126,6 +126,21 @@ func (s *StockService) Restore(ctx context.Context, scope tenant.Scope, reversal
 	return s.save(ctx, scope, levels, moves)
 }
 
+// Levels returns the stock of every QUANTITY product of the store, 0 for
+// one never received, without locking it: the till shows it (M4 plan Q17).
+// A store without quantity stock has none.
+func (s *StockService) Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error) {
+	items, err := s.r.Stock.List(ctx, scope.HouseholdID, scope.StoreID, false)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]kernel.Quantity, len(items))
+	for _, it := range items {
+		out[it.ProductID] = it.OnHand
+	}
+	return out, nil
+}
+
 // ids returns the product of each line, in line order, repeats included.
 func ids[L any](lines []L, product func(L) uuid.UUID) []uuid.UUID {
 	out := make([]uuid.UUID, len(lines))
