@@ -81,6 +81,8 @@ linters:
               desc: reach inventory through a port (backend-go.md §2)
             - pkg: familyshop-hub/internal/cashbook
               desc: reach cashbook through a port (backend-go.md §2)
+            - pkg: familyshop-hub/internal/sales
+              desc: reach sales through a port (backend-go.md §2)
         inventory-domain:
           files: ["**/internal/inventory/domain/**"]
           deny:
@@ -101,6 +103,8 @@ linters:
               desc: reach catalog through a port (backend-go.md §2)
             - pkg: familyshop-hub/internal/cashbook
               desc: reach cashbook through a port (backend-go.md §2)
+            - pkg: familyshop-hub/internal/sales
+              desc: reach sales through a port (backend-go.md §2)
         cashbook-domain:
           files: ["**/internal/cashbook/domain/**"]
           deny:
@@ -121,6 +125,30 @@ linters:
               desc: reach catalog through a port (backend-go.md §2)
             - pkg: familyshop-hub/internal/inventory
               desc: reach inventory through a port (backend-go.md §2)
+            - pkg: familyshop-hub/internal/sales
+              desc: reach sales through a port (backend-go.md §2)
+        sales-domain:
+          files: ["**/internal/sales/domain/**"]
+          deny:
+            - pkg: familyshop-hub/internal/sales/app
+              desc: domain must not import app (backend-go.md §2)
+            - pkg: familyshop-hub/internal/sales/adapter
+              desc: domain must not import adapters (backend-go.md §2)
+        sales-app:
+          files: ["**/internal/sales/app/**", "!**/*_test.go"]
+          deny:
+            - pkg: familyshop-hub/internal/sales/adapter
+              desc: app declares ports, adapters implement them (backend-go.md §2)
+            - pkg: familyshop-hub/internal/identity
+              desc: reach identity through a port (backend-go.md §2)
+            - pkg: familyshop-hub/internal/setup
+              desc: reach setup through a port (backend-go.md §2)
+            - pkg: familyshop-hub/internal/catalog
+              desc: reach catalog through a port (backend-go.md §2)
+            - pkg: familyshop-hub/internal/inventory
+              desc: reach inventory through a port (backend-go.md §2)
+            - pkg: familyshop-hub/internal/cashbook
+              desc: reach cashbook through a port (backend-go.md §2)
         # Use cases talk to the outside through ports they declare themselves.
         app:
           files:
