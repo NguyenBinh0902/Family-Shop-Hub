@@ -33,6 +33,8 @@ type SalesOrder struct {
 	CancelledAt    *time.Time
 	ReversalID     *uuid.UUID
 	EinvoiceRef    *string
+	CustomerName   *string
+	CustomerPhone  *string
 }
 
 type SalesOrderLine struct {

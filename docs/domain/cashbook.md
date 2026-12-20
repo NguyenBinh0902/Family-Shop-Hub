@@ -21,7 +21,7 @@ Phiếu thu chi ngoài bán hàng. Là nguồn số liệu chi phí vận hành 
 | adjusts_entry_id | UUID, nullable | Phiếu điều chỉnh của phiếu nào (BR-23) |
 | created_by, created_at | | |
 
-Bất biến (BR-23). Phiếu điều chỉnh có cùng `direction`, `amount` có thể âm hoặc dương, bắt buộc có ghi chú; phiếu `SYSTEM` không điều chỉnh tay được.
+Bất biến (BR-23). Phiếu điều chỉnh có cùng `direction`, `category`, `method`, `account_id` với phiếu gốc, `amount` có thể âm hoặc dương (≠ 0), bắt buộc có ghi chú; phiếu gốc + Σ điều chỉnh ≥ 0. Chỉ phiếu `MANUAL` gốc được điều chỉnh, nhiều lần (M5 plan Q4). Phiếu tay có `request_hash` để gửi lại an toàn.
 
 ## Danh mục
 

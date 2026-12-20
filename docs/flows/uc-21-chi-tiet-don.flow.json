@@ -354,7 +354,7 @@
       "text": "Tên người bán lấy từ tài khoản người dùng, không mất khi thành viên bị thu hồi.",
       "symbol": "query:GetOrder",
       "file": "db/queries/sales/orders.sql",
-      "line": 33
+      "line": 35
     }
   ]
 }

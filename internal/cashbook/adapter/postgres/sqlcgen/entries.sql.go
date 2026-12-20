@@ -12,8 +12,113 @@ import (
 	"github.com/google/uuid"
 )
 
+const cashTotals = `-- name: CashTotals :one
+SELECT coalesce(sum(amount) FILTER (WHERE direction = 'INCOME'), 0)::bigint AS income,
+    coalesce(sum(amount) FILTER (WHERE direction = 'EXPENSE'), 0)::bigint AS expense
+FROM cash_entries
+WHERE household_id = $1 AND store_id = $2
+  AND occurred_on BETWEEN $3 AND $4
+  AND ($5::text IS NULL OR category = $5)
+`
+
+type CashTotalsParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	FromDate    time.Time
+	ToDate      time.Time
+	Category    *string
+}
+
+type CashTotalsRow struct {
+	Income  int64
+	Expense int64
+}
+
+// Income and expense of the same range, adjustments included (M5 plan Q12).
+func (q *Queries) CashTotals(ctx context.Context, arg CashTotalsParams) (CashTotalsRow, error) {
+	row := q.db.QueryRow(ctx, cashTotals,
+		arg.HouseholdID,
+		arg.StoreID,
+		arg.FromDate,
+		arg.ToDate,
+		arg.Category,
+	)
+	var i CashTotalsRow
+	err := row.Scan(&i.Income, &i.Expense)
+	return i, err
+}
+
+const getCashEntry = `-- name: GetCashEntry :one
+SELECT e.id, e.household_id, e.store_id, e.direction, e.category, e.amount, e.method, e.account_id, e.occurred_on, e.note, e.source, e.ref_type, e.ref_id, e.adjusts_entry_id, e.created_by, e.created_at, e.request_hash, u.display_name AS created_by_name,
+    coalesce(b.bank_name, w.provider, '')::text AS account_name,
+    right(coalesce(b.account_number, w.account, ''), 4)::text AS account_last4
+FROM cash_entries e
+JOIN users u ON u.id = e.created_by
+LEFT JOIN entity_bank_accounts b ON e.method = 'BANK_TRANSFER' AND b.id = e.account_id
+LEFT JOIN entity_wallets w ON e.method = 'EWALLET' AND w.id = e.account_id
+WHERE e.household_id = $1 AND e.store_id = $2 AND e.id = $3
+`
+
+type GetCashEntryParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	ID          uuid.UUID
+}
+
+type GetCashEntryRow struct {
+	ID             uuid.UUID
+	HouseholdID    uuid.UUID
+	StoreID        uuid.UUID
+	Direction      string
+	Category       string
+	Amount         int64
+	Method         string
+	AccountID      *uuid.UUID
+	OccurredOn     time.Time
+	Note           string
+	Source         string
+	RefType        *string
+	RefID          *uuid.UUID
+	AdjustsEntryID *uuid.UUID
+	CreatedBy      uuid.UUID
+	CreatedAt      time.Time
+	RequestHash    []byte
+	CreatedByName  string
+	AccountName    string
+	AccountLast4   string
+}
+
+// The author's name comes from users, which are never deleted (UC-04).
+func (q *Queries) GetCashEntry(ctx context.Context, arg GetCashEntryParams) (GetCashEntryRow, error) {
+	row := q.db.QueryRow(ctx, getCashEntry, arg.HouseholdID, arg.StoreID, arg.ID)
+	var i GetCashEntryRow
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.StoreID,
+		&i.Direction,
+		&i.Category,
+		&i.Amount,
+		&i.Method,
+		&i.AccountID,
+		&i.OccurredOn,
+		&i.Note,
+		&i.Source,
+		&i.RefType,
+		&i.RefID,
+		&i.AdjustsEntryID,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.RequestHash,
+		&i.CreatedByName,
+		&i.AccountName,
+		&i.AccountLast4,
+	)
+	return i, err
+}
+
 const getSystemCashEntry = `-- name: GetSystemCashEntry :one
-SELECT id, household_id, store_id, direction, category, amount, method, account_id, occurred_on, note, source, ref_type, ref_id, adjusts_entry_id, created_by, created_at FROM cash_entries
+SELECT id, household_id, store_id, direction, category, amount, method, account_id, occurred_on, note, source, ref_type, ref_id, adjusts_entry_id, created_by, created_at, request_hash FROM cash_entries
 WHERE household_id = $1 AND store_id = $2 AND source = 'SYSTEM' AND ref_type = $3 AND ref_id = $4 AND category = $5
 `
 
@@ -51,14 +156,15 @@ func (q *Queries) GetSystemCashEntry(ctx context.Context, arg GetSystemCashEntry
 		&i.AdjustsEntryID,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.RequestHash,
 	)
 	return i, err
 }
 
 const insertCashEntry = `-- name: InsertCashEntry :exec
 INSERT INTO cash_entries (id, household_id, store_id, direction, category, amount, method, account_id,
-    occurred_on, note, source, ref_type, ref_id, adjusts_entry_id, created_by, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+    occurred_on, note, source, ref_type, ref_id, adjusts_entry_id, request_hash, created_by, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 `
 
 type InsertCashEntryParams struct {
@@ -76,6 +182,7 @@ type InsertCashEntryParams struct {
 	RefType        *string
 	RefID          *uuid.UUID
 	AdjustsEntryID *uuid.UUID
+	RequestHash    []byte
 	CreatedBy      uuid.UUID
 	CreatedAt      time.Time
 }
@@ -96,8 +203,215 @@ func (q *Queries) InsertCashEntry(ctx context.Context, arg InsertCashEntryParams
 		arg.RefType,
 		arg.RefID,
 		arg.AdjustsEntryID,
+		arg.RequestHash,
 		arg.CreatedBy,
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const listAdjustments = `-- name: ListAdjustments :many
+SELECT e.id, e.household_id, e.store_id, e.direction, e.category, e.amount, e.method, e.account_id, e.occurred_on, e.note, e.source, e.ref_type, e.ref_id, e.adjusts_entry_id, e.created_by, e.created_at, e.request_hash, u.display_name AS created_by_name
+FROM cash_entries e JOIN users u ON u.id = e.created_by
+WHERE e.household_id = $1 AND e.store_id = $2 AND e.adjusts_entry_id = $3
+ORDER BY e.created_at, e.id
+`
+
+type ListAdjustmentsParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	EntryID     *uuid.UUID
+}
+
+type ListAdjustmentsRow struct {
+	ID             uuid.UUID
+	HouseholdID    uuid.UUID
+	StoreID        uuid.UUID
+	Direction      string
+	Category       string
+	Amount         int64
+	Method         string
+	AccountID      *uuid.UUID
+	OccurredOn     time.Time
+	Note           string
+	Source         string
+	RefType        *string
+	RefID          *uuid.UUID
+	AdjustsEntryID *uuid.UUID
+	CreatedBy      uuid.UUID
+	CreatedAt      time.Time
+	RequestHash    []byte
+	CreatedByName  string
+}
+
+func (q *Queries) ListAdjustments(ctx context.Context, arg ListAdjustmentsParams) ([]ListAdjustmentsRow, error) {
+	rows, err := q.db.Query(ctx, listAdjustments, arg.HouseholdID, arg.StoreID, arg.EntryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAdjustmentsRow
+	for rows.Next() {
+		var i ListAdjustmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.HouseholdID,
+			&i.StoreID,
+			&i.Direction,
+			&i.Category,
+			&i.Amount,
+			&i.Method,
+			&i.AccountID,
+			&i.OccurredOn,
+			&i.Note,
+			&i.Source,
+			&i.RefType,
+			&i.RefID,
+			&i.AdjustsEntryID,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.RequestHash,
+			&i.CreatedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCashEntries = `-- name: ListCashEntries :many
+SELECT e.id, e.household_id, e.store_id, e.direction, e.category, e.amount, e.method, e.account_id, e.occurred_on, e.note, e.source, e.ref_type, e.ref_id, e.adjusts_entry_id, e.created_by, e.created_at, e.request_hash, u.display_name AS created_by_name
+FROM cash_entries e JOIN users u ON u.id = e.created_by
+WHERE e.household_id = $1 AND e.store_id = $2
+  AND e.occurred_on BETWEEN $3 AND $4
+  AND ($5::text IS NULL OR e.category = $5)
+  AND ($6::uuid IS NULL
+       OR (e.occurred_on, e.id) < (SELECT p.occurred_on, p.id FROM cash_entries p
+                                   WHERE p.household_id = $1 AND p.id = $6))
+ORDER BY e.occurred_on DESC, e.id DESC
+LIMIT $7
+`
+
+type ListCashEntriesParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	FromDate    time.Time
+	ToDate      time.Time
+	Category    *string
+	Before      *uuid.UUID
+	RowLimit    int32
+}
+
+type ListCashEntriesRow struct {
+	ID             uuid.UUID
+	HouseholdID    uuid.UUID
+	StoreID        uuid.UUID
+	Direction      string
+	Category       string
+	Amount         int64
+	Method         string
+	AccountID      *uuid.UUID
+	OccurredOn     time.Time
+	Note           string
+	Source         string
+	RefType        *string
+	RefID          *uuid.UUID
+	AdjustsEntryID *uuid.UUID
+	CreatedBy      uuid.UUID
+	CreatedAt      time.Time
+	RequestHash    []byte
+	CreatedByName  string
+}
+
+// The cash book (UC-26): entries of a range of business days, newest first
+// by keyset on (occurred_on, id): pass the last id of the previous page as
+// before. category is optional.
+func (q *Queries) ListCashEntries(ctx context.Context, arg ListCashEntriesParams) ([]ListCashEntriesRow, error) {
+	rows, err := q.db.Query(ctx, listCashEntries,
+		arg.HouseholdID,
+		arg.StoreID,
+		arg.FromDate,
+		arg.ToDate,
+		arg.Category,
+		arg.Before,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCashEntriesRow
+	for rows.Next() {
+		var i ListCashEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.HouseholdID,
+			&i.StoreID,
+			&i.Direction,
+			&i.Category,
+			&i.Amount,
+			&i.Method,
+			&i.AccountID,
+			&i.OccurredOn,
+			&i.Note,
+			&i.Source,
+			&i.RefType,
+			&i.RefID,
+			&i.AdjustsEntryID,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.RequestHash,
+			&i.CreatedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockCashEntry = `-- name: LockCashEntry :one
+SELECT id, household_id, store_id, direction, category, amount, method, account_id, occurred_on, note, source, ref_type, ref_id, adjusts_entry_id, created_by, created_at, request_hash FROM cash_entries
+WHERE household_id = $1 AND store_id = $2 AND id = $3
+FOR UPDATE
+`
+
+type LockCashEntryParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	ID          uuid.UUID
+}
+
+// Locks an entry being adjusted, so two adjustments queue and the second
+// sees the first when it checks the sum stays at or above zero (M5 plan Q4).
+func (q *Queries) LockCashEntry(ctx context.Context, arg LockCashEntryParams) (CashEntry, error) {
+	row := q.db.QueryRow(ctx, lockCashEntry, arg.HouseholdID, arg.StoreID, arg.ID)
+	var i CashEntry
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.StoreID,
+		&i.Direction,
+		&i.Category,
+		&i.Amount,
+		&i.Method,
+		&i.AccountID,
+		&i.OccurredOn,
+		&i.Note,
+		&i.Source,
+		&i.RefType,
+		&i.RefID,
+		&i.AdjustsEntryID,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.RequestHash,
+	)
+	return i, err
 }

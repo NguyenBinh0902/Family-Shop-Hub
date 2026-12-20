@@ -47,6 +47,11 @@ var tenantTables = map[string]string{
 	"sales_reversals":      "household_id",
 	"sales_reversal_lines": "household_id",
 	"sales_order_counters": "household_id",
+	// M5
+	"customers":                   "household_id",
+	"receivables":                 "household_id",
+	"debt_collections":            "household_id",
+	"debt_collection_allocations": "household_id",
 }
 
 // appendOnly lists the tenant tables the application may only insert into
@@ -66,6 +71,11 @@ var appendOnly = map[string]bool{
 	"sales_payments":         true,
 	"sales_reversals":        true,
 	"sales_reversal_lines":   true,
+	// Of a debt only what is left and how it ended may change, which
+	// TestSchema_Q13_DebtChanges covers.
+	"receivables":                 true,
+	"debt_collections":            true,
+	"debt_collection_allocations": true,
 }
 
 // deletable lists the tenant tables whose rows may be deleted, with the
@@ -83,6 +93,7 @@ type tenantFixture struct {
 	household, user, store, entity    uuid.UUID
 	product, supplier, receipt, count uuid.UUID
 	order                             uuid.UUID
+	customer, receivable, collection  uuid.UUID
 	codeHash                          []byte
 }
 
@@ -93,7 +104,7 @@ func seedHousehold(t *testing.T, d *dbtest.DB, phone string) tenantFixture {
 	f := tenantFixture{
 		household: kernel.NewID(), user: kernel.NewID(), store: kernel.NewID(), entity: kernel.NewID(), codeHash: sum[:],
 		product: kernel.NewID(), supplier: kernel.NewID(), receipt: kernel.NewID(), count: kernel.NewID(),
-		order: kernel.NewID(),
+		order: kernel.NewID(), customer: kernel.NewID(), receivable: kernel.NewID(), collection: kernel.NewID(),
 	}
 	now := time.Now()
 	mustExec(t, d, "INSERT INTO users VALUES ($1, $2, 'Test', 'hash', 'ACTIVE', $3)", f.user, phone, now)
@@ -152,6 +163,18 @@ func seedHousehold(t *testing.T, d *dbtest.DB, phone string) tenantFixture {
 	mustExec(t, d, "UPDATE sales_orders SET status = 'CANCELLED', cancelled_at = $1, reversal_id = $2 WHERE id = $3", now, reversal, f.order)
 	mustExec(t, d, `INSERT INTO sales_order_counters (household_id, store_id, business_date, last_no)
 		VALUES ($1, $2, '2000-01-01', 1)`, f.household, f.store)
+	// M5: a customer with a debt, partly collected. The schema does not
+	// tie the debt to the order's status; the application does (Q9).
+	mustExec(t, d, `INSERT INTO customers (id, household_id, name, phone, created_in_store_id, created_by, created_at, updated_at)
+		VALUES ($1, $2, 'Chị Lan', $3, $4, $5, $6, $6)`, f.customer, f.household, phone, f.store, f.user, now)
+	mustExec(t, d, `INSERT INTO receivables (id, household_id, store_id, customer_id, order_id, order_number, original_amount,
+		remaining_amount, status, created_at) VALUES ($1, $2, $3, $4, $5, '000101-001', 30000, 20000, 'OPEN', $6)`,
+		f.receivable, f.household, f.store, f.customer, f.order, now)
+	mustExec(t, d, `INSERT INTO debt_collections (id, household_id, store_id, customer_id, amount, method, debt_after, request_hash,
+		created_by, created_at) VALUES ($1, $2, $3, $4, 10000, 'CASH', 20000, sha256('c'), $5, $6)`,
+		f.collection, f.household, f.store, f.customer, f.user, now)
+	mustExec(t, d, `INSERT INTO debt_collection_allocations (household_id, store_id, collection_id, receivable_id, amount)
+		VALUES ($1, $2, $3, $4, 10000)`, f.household, f.store, f.collection, f.receivable)
 	return f
 }
 
@@ -282,30 +305,34 @@ func TestRLS_BR01_UnfilteredQueries(t *testing.T) {
 	}
 
 	inserts := map[string]string{
-		"households":             "INSERT INTO households (id, name, created_at) VALUES (gen_random_uuid(), 'x', now())",
-		"memberships":            "INSERT INTO memberships (id, household_id, user_id, store_id, role, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + a.user.String() + "', gen_random_uuid(), 'STAFF', now())",
-		"invitations":            "INSERT INTO invitations (id, household_id, role, code_hash, created_by, created_at, expires_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', 'OWNER', sha256('x'), '" + a.user.String() + "', now(), now())",
-		"business_entities":      "INSERT INTO business_entities (id, household_id, legal_name, owner_name, created_at, updated_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', 'x', 'x', now(), now())",
-		"entity_bank_accounts":   "INSERT INTO entity_bank_accounts (id, household_id, business_entity_id, bank_name, account_number, account_holder, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.entity.String() + "', 'x', '1234', 'x', now())",
-		"entity_wallets":         "INSERT INTO entity_wallets (id, household_id, business_entity_id, provider, account, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.entity.String() + "', 'x', 'x', now())",
-		"stores":                 "INSERT INTO stores (id, household_id, business_entity_id, name, color, store_type_code, store_type_version, allow_negative_stock, created_at, updated_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.entity.String() + "', 'x', 'red', 'fnb.bakery', 1, true, now(), now())",
-		"categories":             "INSERT INTO categories (id, household_id, store_id, name, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', 'x', now())",
-		"products":               "INSERT INTO products (id, household_id, store_id, name, unit, sell_price, is_sellable, stock_tracking, created_at, updated_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', 'x', 'ly', 0, true, 'NONE', now(), now())",
-		"suppliers":              "INSERT INTO suppliers (id, household_id, name, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', 'x', now())",
-		"stock_levels":           "INSERT INTO stock_levels (household_id, store_id, product_id, updated_at) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.product.String() + "', now())",
-		"stock_movements":        "INSERT INTO stock_movements (id, household_id, store_id, product_id, type, quantity_delta, unit_cost, ref_type, ref_id, occurred_at, created_by) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '" + b.product.String() + "', 'ADJUSTMENT', 1, 0, 'x', gen_random_uuid(), now(), '" + a.user.String() + "')",
-		"purchase_receipts":      "INSERT INTO purchase_receipts (id, household_id, store_id, received_at, created_by, total, payment_method) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', now(), '" + a.user.String() + "', 0, 'CASH')",
-		"purchase_receipt_lines": "INSERT INTO purchase_receipt_lines (household_id, store_id, receipt_id, line_no, product_id, quantity, unit_cost, line_total) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.receipt.String() + "', 2, gen_random_uuid(), 1, 0, 0)",
-		"stock_counts":           "INSERT INTO stock_counts (id, household_id, store_id, counted_at, created_by, reason) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', now(), '" + a.user.String() + "', 'x')",
-		"stock_count_lines":      "INSERT INTO stock_count_lines (household_id, store_id, count_id, product_id, system_qty, counted_qty, delta) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.count.String() + "', gen_random_uuid(), 0, 0, 0)",
-		"cash_entries":           "INSERT INTO cash_entries (id, household_id, store_id, direction, category, amount, method, occurred_on, source, created_by, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', 'EXPENSE', 'RENT', 1, 'CASH', now(), 'MANUAL', '" + a.user.String() + "', now())",
-		"sales_orders":           "INSERT INTO sales_orders (id, household_id, store_id, number, business_date, status, subtotal, discount_type, discount_value, discount_amount, total, request_hash, created_by, created_at, completed_by, completed_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '000101-002', '2000-01-01', 'COMPLETED', 0, 'NONE', 0, 0, 0, sha256('x'), '" + a.user.String() + "', '2000-01-01 03:00+00', '" + a.user.String() + "', '2000-01-01 03:00+00')",
-		"sales_order_lines":      "INSERT INTO sales_order_lines (household_id, store_id, order_id, line_no, product_id, product_name, unit, quantity, unit_price, line_total, unit_cost) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.order.String() + "', 2, '" + b.product.String() + "', 'x', 'ly', 1, 0, 0, 0)",
-		"sales_payments":         "INSERT INTO sales_payments (household_id, store_id, order_id, payment_no, method, amount) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.order.String() + "', 2, 'CASH', 1)",
-		"sales_reversals":        "INSERT INTO sales_reversals (id, household_id, store_id, order_id, reason, total, created_by, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', gen_random_uuid(), 'x', 0, '" + a.user.String() + "', now())",
-		"sales_reversal_lines":   "INSERT INTO sales_reversal_lines (household_id, store_id, reversal_id, line_no, quantity, amount, unit_cost) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', gen_random_uuid(), 1, 1, 0, 0)",
-		"sales_order_counters":   "INSERT INTO sales_order_counters (household_id, store_id, business_date, last_no) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '2000-01-02', 1)",
-		"audit_logs":             "INSERT INTO audit_logs (id, household_id, actor_id, action, target_type, target_id, occurred_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + a.user.String() + "', 'x', 'x', gen_random_uuid(), now())",
+		"households":                  "INSERT INTO households (id, name, created_at) VALUES (gen_random_uuid(), 'x', now())",
+		"memberships":                 "INSERT INTO memberships (id, household_id, user_id, store_id, role, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + a.user.String() + "', gen_random_uuid(), 'STAFF', now())",
+		"invitations":                 "INSERT INTO invitations (id, household_id, role, code_hash, created_by, created_at, expires_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', 'OWNER', sha256('x'), '" + a.user.String() + "', now(), now())",
+		"business_entities":           "INSERT INTO business_entities (id, household_id, legal_name, owner_name, created_at, updated_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', 'x', 'x', now(), now())",
+		"entity_bank_accounts":        "INSERT INTO entity_bank_accounts (id, household_id, business_entity_id, bank_name, account_number, account_holder, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.entity.String() + "', 'x', '1234', 'x', now())",
+		"entity_wallets":              "INSERT INTO entity_wallets (id, household_id, business_entity_id, provider, account, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.entity.String() + "', 'x', 'x', now())",
+		"stores":                      "INSERT INTO stores (id, household_id, business_entity_id, name, color, store_type_code, store_type_version, allow_negative_stock, created_at, updated_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.entity.String() + "', 'x', 'red', 'fnb.bakery', 1, true, now(), now())",
+		"categories":                  "INSERT INTO categories (id, household_id, store_id, name, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', 'x', now())",
+		"products":                    "INSERT INTO products (id, household_id, store_id, name, unit, sell_price, is_sellable, stock_tracking, created_at, updated_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', 'x', 'ly', 0, true, 'NONE', now(), now())",
+		"suppliers":                   "INSERT INTO suppliers (id, household_id, name, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', 'x', now())",
+		"stock_levels":                "INSERT INTO stock_levels (household_id, store_id, product_id, updated_at) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.product.String() + "', now())",
+		"stock_movements":             "INSERT INTO stock_movements (id, household_id, store_id, product_id, type, quantity_delta, unit_cost, ref_type, ref_id, occurred_at, created_by) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '" + b.product.String() + "', 'ADJUSTMENT', 1, 0, 'x', gen_random_uuid(), now(), '" + a.user.String() + "')",
+		"purchase_receipts":           "INSERT INTO purchase_receipts (id, household_id, store_id, received_at, created_by, total, payment_method) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', now(), '" + a.user.String() + "', 0, 'CASH')",
+		"purchase_receipt_lines":      "INSERT INTO purchase_receipt_lines (household_id, store_id, receipt_id, line_no, product_id, quantity, unit_cost, line_total) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.receipt.String() + "', 2, gen_random_uuid(), 1, 0, 0)",
+		"stock_counts":                "INSERT INTO stock_counts (id, household_id, store_id, counted_at, created_by, reason) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', now(), '" + a.user.String() + "', 'x')",
+		"stock_count_lines":           "INSERT INTO stock_count_lines (household_id, store_id, count_id, product_id, system_qty, counted_qty, delta) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.count.String() + "', gen_random_uuid(), 0, 0, 0)",
+		"cash_entries":                "INSERT INTO cash_entries (id, household_id, store_id, direction, category, amount, method, occurred_on, source, request_hash, created_by, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', 'EXPENSE', 'RENT', 1, 'CASH', now(), 'MANUAL', sha256('x'), '" + a.user.String() + "', now())",
+		"sales_orders":                "INSERT INTO sales_orders (id, household_id, store_id, number, business_date, status, subtotal, discount_type, discount_value, discount_amount, total, request_hash, created_by, created_at, completed_by, completed_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '000101-002', '2000-01-01', 'COMPLETED', 0, 'NONE', 0, 0, 0, sha256('x'), '" + a.user.String() + "', '2000-01-01 03:00+00', '" + a.user.String() + "', '2000-01-01 03:00+00')",
+		"sales_order_lines":           "INSERT INTO sales_order_lines (household_id, store_id, order_id, line_no, product_id, product_name, unit, quantity, unit_price, line_total, unit_cost) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.order.String() + "', 2, '" + b.product.String() + "', 'x', 'ly', 1, 0, 0, 0)",
+		"sales_payments":              "INSERT INTO sales_payments (household_id, store_id, order_id, payment_no, method, amount) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.order.String() + "', 2, 'CASH', 1)",
+		"sales_reversals":             "INSERT INTO sales_reversals (id, household_id, store_id, order_id, reason, total, created_by, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', gen_random_uuid(), 'x', 0, '" + a.user.String() + "', now())",
+		"sales_reversal_lines":        "INSERT INTO sales_reversal_lines (household_id, store_id, reversal_id, line_no, quantity, amount, unit_cost) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', gen_random_uuid(), 1, 1, 0, 0)",
+		"sales_order_counters":        "INSERT INTO sales_order_counters (household_id, store_id, business_date, last_no) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '2000-01-02', 1)",
+		"customers":                   "INSERT INTO customers (id, household_id, name, created_in_store_id, created_by, created_at, updated_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', 'x', '" + b.store.String() + "', '" + a.user.String() + "', now(), now())",
+		"receivables":                 "INSERT INTO receivables (id, household_id, store_id, customer_id, order_id, order_number, original_amount, remaining_amount, status, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '" + b.customer.String() + "', gen_random_uuid(), 'x', 1, 1, 'OPEN', now())",
+		"debt_collections":            "INSERT INTO debt_collections (id, household_id, store_id, customer_id, amount, method, debt_after, request_hash, created_by, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '" + b.customer.String() + "', 1, 'CASH', 0, sha256('x'), '" + a.user.String() + "', now())",
+		"debt_collection_allocations": "INSERT INTO debt_collection_allocations (household_id, store_id, collection_id, receivable_id, amount) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.collection.String() + "', gen_random_uuid(), 1)",
+		"audit_logs":                  "INSERT INTO audit_logs (id, household_id, actor_id, action, target_type, target_id, occurred_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + a.user.String() + "', 'x', 'x', gen_random_uuid(), now())",
 	}
 	for table := range tenantTables {
 		t.Run("insert into other household: "+table, func(t *testing.T) {

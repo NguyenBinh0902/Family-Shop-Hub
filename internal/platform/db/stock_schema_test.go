@@ -232,8 +232,8 @@ func TestSchema_BR23_CashEntryChecks(t *testing.T) {
 	// account_id, source, ref_type, ref_id.
 	insert := func(values string) string {
 		return `INSERT INTO cash_entries (id, household_id, store_id, direction, category, amount, method, account_id,
-			source, ref_type, ref_id, occurred_on, created_by, created_at)
-			VALUES (gen_random_uuid(), $1, $2, ` + values + `, current_date, $3, now())`
+			source, ref_type, ref_id, occurred_on, request_hash, created_by, created_at)
+			VALUES (gen_random_uuid(), $1, $2, ` + values + `, current_date, sha256(gen_random_uuid()::text::bytea), $3, now())`
 	}
 	rejects(t, d, map[string]string{
 		"income category on an expense": insert("'EXPENSE', 'OTHER_INCOME', 1, 'CASH', NULL, 'MANUAL', NULL, NULL"),

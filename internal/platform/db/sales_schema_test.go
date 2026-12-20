@@ -22,14 +22,14 @@ import (
 func orderSQL(f tenantFixture, set map[string]string) string {
 	cols := []string{"id", "household_id", "store_id", "number", "business_date", "status", "subtotal", "discount_type",
 		"discount_value", "discount_amount", "total", "request_hash", "created_by", "created_at", "completed_by",
-		"completed_at", "cancelled_at"}
+		"completed_at", "cancelled_at", "customer_id", "customer_name", "customer_phone"}
 	vals := map[string]string{
 		"id": "gen_random_uuid()", "household_id": lit(f.household), "store_id": lit(f.store),
 		"number": "'261201-009'", "business_date": "'2026-12-01'", "status": "'COMPLETED'",
 		"subtotal": "100000", "discount_type": "'PERCENT'", "discount_value": "15", "discount_amount": "15000",
 		"total": "85000", "request_hash": "sha256('x')", "created_by": lit(f.user),
 		"created_at": "'2026-12-01 16:30+00'", "completed_by": lit(f.user), "completed_at": "'2026-12-01 16:30+00'",
-		"cancelled_at": "NULL",
+		"cancelled_at": "NULL", "customer_id": "NULL", "customer_name": "NULL", "customer_phone": "NULL",
 	}
 	for k, v := range set {
 		vals[k] = v
