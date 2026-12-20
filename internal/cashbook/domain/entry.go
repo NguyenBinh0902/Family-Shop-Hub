@@ -1,6 +1,6 @@
-// Package domain holds the cashbook's business rules (domain/cashbook.md).
-// M3 needs only the system entries other contexts write; manual entries and
-// adjustments come with UC-26 in M5.
+// Package domain holds the cashbook's business rules (domain/cashbook.md):
+// the system entries other contexts write (M3) and the manual entries and
+// adjustments of UC-26 (M5).
 package domain
 
 import (
@@ -24,6 +24,23 @@ const (
 
 // Category is the code of a cash entry category (domain/cashbook.md).
 type Category string
+
+// Categories a person chooses (UC-26, M5 plan Q11).
+const (
+	CategorySalary       Category = "SALARY"
+	CategoryRent         Category = "RENT"
+	CategoryUtilities    Category = "UTILITIES"
+	CategoryOtherExpense Category = "OTHER_EXPENSE"
+	CategoryOtherIncome  Category = "OTHER_INCOME"
+)
+
+var manualCategories = map[Category]Direction{
+	CategorySalary:       DirectionExpense,
+	CategoryRent:         DirectionExpense,
+	CategoryUtilities:    DirectionExpense,
+	CategoryOtherExpense: DirectionExpense,
+	CategoryOtherIncome:  DirectionIncome,
+}
 
 // Categories written by other contexts. Each belongs to one direction.
 const (
@@ -76,9 +93,18 @@ type Entry struct {
 	Source      Source
 	RefType     string
 	RefID       *uuid.UUID
+	// AdjustsEntryID is the manual entry this one corrects (BR-23).
+	AdjustsEntryID *uuid.UUID
+	// RequestHash fingerprints a manual entry as sent, so a resend with the
+	// same id is recognised (BR-17); system entries have none.
+	RequestHash []byte
 	CreatedBy   uuid.UUID
 	CreatedAt   time.Time
 }
+
+// Adjustable reports whether a person may correct the entry: only an
+// original manual entry, never a system one or an adjustment (M5 plan Q4).
+func (e Entry) Adjustable() bool { return e.Source == SourceManual && e.AdjustsEntryID == nil }
 
 // SystemEntryInput is what another context records: the document it comes
 // from, the amount and how it was paid.

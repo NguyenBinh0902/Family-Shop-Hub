@@ -258,7 +258,7 @@
       "label": "NewSystemEntry",
       "symbol": "internal/cashbook/domain.NewSystemEntry",
       "file": "internal/cashbook/domain/entry.go",
-      "line": 100,
+      "line": 126,
       "signature": "func NewSystemEntry(id uuid.UUID, in SystemEntryInput, now time.Time) (Entry, error)",
       "description": "Dựng phiếu chi hệ thống EXPENSE / PURCHASE_PAYMENT trỏ về phiếu nhập, ngày nghiệp vụ theo giờ Việt Nam.",
       "rules": [
@@ -1381,7 +1381,7 @@
       "name": "CashEntry",
       "symbol": "internal/cashbook/domain.Entry",
       "file": "internal/cashbook/domain/entry.go",
-      "line": 65,
+      "line": 82,
       "fields": [
         {
           "name": "Direction",

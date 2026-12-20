@@ -37,7 +37,8 @@ func (r Entries) Insert(ctx context.Context, e domain.Entry) error {
 		ID: e.ID, HouseholdID: e.HouseholdID, StoreID: e.StoreID, Direction: directionCode[e.Direction],
 		Category: string(e.Category), Amount: int64(e.Amount), Method: methodCode[e.Method], AccountID: e.AccountID,
 		OccurredOn: time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, time.UTC), Note: e.Note, Source: sourceCode[e.Source],
-		RefType: refType, RefID: e.RefID, CreatedBy: e.CreatedBy, CreatedAt: e.CreatedAt,
+		RefType: refType, RefID: e.RefID, AdjustsEntryID: e.AdjustsEntryID, RequestHash: e.RequestHash,
+		CreatedBy: e.CreatedBy, CreatedAt: e.CreatedAt,
 	})
 	if err != nil {
 		return fmt.Errorf("insert cash entry: %w", err)
