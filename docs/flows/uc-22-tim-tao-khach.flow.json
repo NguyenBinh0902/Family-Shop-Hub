@@ -113,7 +113,7 @@
       "label": "postgres.Customers",
       "symbol": "internal/customer/adapter/postgres.Customers.Insert",
       "file": "internal/customer/adapter/postgres/postgres.go",
-      "line": 88,
+      "line": 91,
       "signature": "func (r Customers) Insert(ctx context.Context, c domain.Customer) error",
       "description": "Tìm theo số; ghi khách. Trùng số (unique index) → ErrPhoneTaken, đọc lại trong transaction mới.",
       "rules": [

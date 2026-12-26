@@ -41,6 +41,9 @@ var (
 	receivableCode = map[domain.ReceivableStatus]string{
 		domain.ReceivableOpen: "OPEN", domain.ReceivablePaid: "PAID", domain.ReceivableVoided: "VOIDED",
 	}
+	methodCode = map[domain.Method]string{
+		domain.MethodCash: "CASH", domain.MethodBankTransfer: "BANK_TRANSFER", domain.MethodEWallet: "EWALLET",
+	}
 )
 
 // decode looks a database code up in a code table.
@@ -246,4 +249,58 @@ func (r Receivables) DebtByStore(ctx context.Context, householdID, customerID uu
 		out[row.StoreID] = kernel.Money(row.Debt)
 	}
 	return out, nil
+}
+
+// Collections stores debt collections.
+type Collections struct{ q *sqlcgen.Queries }
+
+// NewCollections returns Collections on a transaction.
+func NewCollections(tx pgx.Tx) Collections { return Collections{sqlcgen.New(tx)} }
+
+// Insert implements app.CollectionRepository.
+func (r Collections) Insert(ctx context.Context, c domain.Collection) error {
+	if err := r.q.InsertCollection(ctx, sqlcgen.InsertCollectionParams{
+		ID: c.ID, HouseholdID: c.HouseholdID, StoreID: c.StoreID, CustomerID: c.CustomerID, Amount: int64(c.Amount),
+		Method: methodCode[c.Method], AccountID: c.AccountID, Note: c.Note, DebtAfter: int64(c.DebtAfter),
+		RequestHash: c.Hash, CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt,
+	}); err != nil {
+		return wrap("insert debt collection", err)
+	}
+	a := sqlcgen.InsertAllocationsParams{HouseholdID: c.HouseholdID, StoreID: c.StoreID, CollectionID: c.ID}
+	for _, x := range c.Allocations {
+		a.ReceivableIds = append(a.ReceivableIds, x.ReceivableID)
+		a.Amounts = append(a.Amounts, int64(x.Amount))
+	}
+	return wrap("insert debt allocations", r.q.InsertAllocations(ctx, a))
+}
+
+// Get implements app.CollectionRepository.
+func (r Collections) Get(ctx context.Context, householdID, storeID, id uuid.UUID) (app.CollectionView, error) {
+	row, err := r.q.GetCollection(ctx, sqlcgen.GetCollectionParams{HouseholdID: householdID, StoreID: storeID, ID: id})
+	if err != nil {
+		return app.CollectionView{}, wrap("get debt collection", err)
+	}
+	method, err := decode(methodCode, row.Method)
+	if err != nil {
+		return app.CollectionView{}, fmt.Errorf("debt collection %s: %w", row.ID, err)
+	}
+	v := app.CollectionView{
+		Collection: domain.Collection{
+			ID: row.ID, HouseholdID: row.HouseholdID, StoreID: row.StoreID, CustomerID: row.CustomerID,
+			Amount: kernel.Money(row.Amount), Method: method, AccountID: row.AccountID, Note: row.Note,
+			DebtAfter: kernel.Money(row.DebtAfter), Hash: row.RequestHash, CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt,
+		},
+		CollectorName: row.CollectorName,
+		Account:       app.AccountLabel{Name: row.AccountName, Last4: row.AccountLast4},
+	}
+	rows, err := r.q.ListAllocations(ctx, sqlcgen.ListAllocationsParams{HouseholdID: householdID, StoreID: storeID, CollectionID: id})
+	if err != nil {
+		return app.CollectionView{}, wrap("list debt allocations", err)
+	}
+	for _, a := range rows {
+		v.Allocations = append(v.Allocations, domain.Allocation{
+			ReceivableID: a.ReceivableID, OrderID: a.OrderID, OrderNumber: a.OrderNumber, Amount: kernel.Money(a.Amount),
+		})
+	}
+	return v, nil
 }

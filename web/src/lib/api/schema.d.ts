@@ -1053,6 +1053,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/debt-collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Thu nợ (UC-24): phân bổ vào các khoản nợ mở của khách tại cửa hàng, cũ nhất trước, và ghi phiếu thu DEBT_COLLECTION (BR-31). Vượt tổng nợ còn lại tại cửa hàng → 422 BR-22. Gửi lại cùng id với cùng nội dung trả biên nhận đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. */
+        post: operations["collectDebt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/debt-collections/{collectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        /** Một biên nhận thu nợ với đủ dữ liệu để in lại (M5 plan Q3). */
+        get: operations["getDebtCollection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1383,6 +1422,55 @@ export interface components {
         DebtSummary: {
             customerCount: number;
             total: components["schemas"]["Money"];
+        };
+        /** @enum {string} */
+        CollectionMethod: "CASH" | "BANK_TRANSFER" | "EWALLET";
+        DebtCollectionInput: {
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh (BR-17).
+             */
+            id: string;
+            /** Format: uuid */
+            customerId: string;
+            amount: components["schemas"]["Money"];
+            method: components["schemas"]["CollectionMethod"];
+            /**
+             * Format: uuid
+             * @description Tài khoản/ví nhận tiền; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4).
+             */
+            accountId?: string;
+            /** @description Tối đa 500 ký tự. */
+            note?: string;
+        };
+        DebtAllocation: {
+            /** Format: uuid */
+            orderId: string;
+            orderNumber: string;
+            amount: components["schemas"]["Money"];
+        };
+        /** @description Biên nhận thu nợ, đủ để in (M5 plan Q3). */
+        DebtCollection: {
+            /** Format: uuid */
+            id: string;
+            customer: components["schemas"]["OrderCustomer"];
+            amount: components["schemas"]["Money"];
+            method: components["schemas"]["CollectionMethod"];
+            /** Format: uuid */
+            accountId?: string;
+            accountName?: string;
+            accountLast4?: string;
+            note: string;
+            /** @description Khách còn nợ tại cửa hàng sau lần thu này. */
+            debtAfter: components["schemas"]["Money"];
+            collectorName: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            store: components["schemas"]["OrderStore"];
+            /** @description Khoản nợ được trả, cũ nhất trước. */
+            allocations: components["schemas"]["DebtAllocation"][];
         };
         /**
          * Format: int64
@@ -3724,6 +3812,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DebtSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    collectDebt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DebtCollectionInput"];
+            };
+        };
+        responses: {
+            /** @description Biên nhận đã có với id này và cùng nội dung */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebtCollection"];
+                };
+            };
+            /** @description Biên nhận mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebtCollection"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDebtCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebtCollection"];
                 };
             };
             default: components["responses"]["Error"];

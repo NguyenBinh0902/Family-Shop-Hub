@@ -26,6 +26,7 @@ import (
 	catalogpg "familyshop-hub/internal/catalog/adapter/postgres"
 	catalogsetup "familyshop-hub/internal/catalog/adapter/setup"
 	catalogapp "familyshop-hub/internal/catalog/app"
+	customercash "familyshop-hub/internal/customer/adapter/cashbook"
 	customerhttp "familyshop-hub/internal/customer/adapter/http"
 	customerpg "familyshop-hub/internal/customer/adapter/postgres"
 	customersales "familyshop-hub/internal/customer/adapter/sales"
@@ -292,6 +293,8 @@ func (b builders) customer(tx pgx.Tx) customerapp.Repos {
 	return customerapp.Repos{
 		Customers:   customerpg.NewCustomers(tx),
 		Receivables: customerpg.NewReceivables(tx),
+		Collections: customerpg.NewCollections(tx),
+		Cash:        customercash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
 		Stores:      customersetup.New(setupapp.NewStoreInfo(setup, b.types), setupapp.NewStoreReader(setup)),
 		Purchases:   customersales.New(salesapp.NewCustomerHistory(salespg.NewOrders(tx))),
 		Audit:       audit.NewWriter(tx, b.clock),

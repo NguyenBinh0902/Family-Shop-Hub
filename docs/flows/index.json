@@ -198,6 +198,23 @@
       "commit": "4aa33b7"
     },
     {
+      "slug": "uc-24-thu-no",
+      "name": "Thu nợ",
+      "summary": "Thu tiền khách trả nợ tại cửa hàng: khóa các khoản nợ mở, phân bổ cũ nhất trước, ghi biên nhận và phiếu thu DEBT_COLLECTION trong một transaction. Gửi lại cùng id trả biên nhận đã có.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/debt-collections",
+        "operationId": "collectDebt"
+      },
+      "useCases": [
+        "UC-24"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 20,
+      "updatedAt": "2026-12-26"
+    },
+    {
       "slug": "uc-27-doanh-thu-hom-nay",
       "name": "Doanh thu hôm nay (trang chủ cửa hàng)",
       "summary": "Doanh thu và số đơn hôm nay của cửa hàng theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày. Nhân viên chỉ thấy số liệu đơn của mình.",

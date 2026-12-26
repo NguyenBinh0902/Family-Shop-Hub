@@ -1181,6 +1181,48 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/DebtSummary" }
         default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/debt-collections:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: collectDebt
+      tags: [customer]
+      summary: >-
+        Thu nợ (UC-24): phân bổ vào các khoản nợ mở của khách tại cửa hàng, cũ nhất trước, và ghi phiếu thu
+        DEBT_COLLECTION (BR-31). Vượt tổng nợ còn lại tại cửa hàng → 422 BR-22. Gửi lại cùng id với cùng nội dung
+        trả biên nhận đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DebtCollectionInput" }
+      responses:
+        "200":
+          description: Biên nhận đã có với id này và cùng nội dung
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DebtCollection" }
+        "201":
+          description: Biên nhận mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DebtCollection" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/debt-collections/{collectionId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: collectionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getDebtCollection
+      tags: [customer]
+      summary: Một biên nhận thu nợ với đủ dữ liệu để in lại (M5 plan Q3).
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DebtCollection" }
+        default: { $ref: "#/components/responses/Error" }
 components:
   headers:
     SessionCookie:
@@ -1583,6 +1625,48 @@ components:
       properties:
         customerCount: { type: integer }
         total: { $ref: "#/components/schemas/Money" }
+    CollectionMethod:
+      type: string
+      enum: [CASH, BANK_TRANSFER, EWALLET]
+    DebtCollectionInput:
+      type: object
+      required: [id, customerId, amount, method]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh (BR-17). }
+        customerId: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/Money" }
+        method: { $ref: "#/components/schemas/CollectionMethod" }
+        accountId: { type: string, format: uuid, description: Tài khoản/ví nhận tiền; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4). }
+        note: { type: string, description: Tối đa 500 ký tự. }
+    DebtAllocation:
+      type: object
+      required: [orderId, orderNumber, amount]
+      properties:
+        orderId: { type: string, format: uuid }
+        orderNumber: { type: string }
+        amount: { $ref: "#/components/schemas/Money" }
+    DebtCollection:
+      type: object
+      description: Biên nhận thu nợ, đủ để in (M5 plan Q3).
+      required: [id, customer, amount, method, note, debtAfter, collectorName, createdBy, createdAt, store, allocations]
+      properties:
+        id: { type: string, format: uuid }
+        customer: { $ref: "#/components/schemas/OrderCustomer" }
+        amount: { $ref: "#/components/schemas/Money" }
+        method: { $ref: "#/components/schemas/CollectionMethod" }
+        accountId: { type: string, format: uuid }
+        accountName: { type: string }
+        accountLast4: { type: string }
+        note: { type: string }
+        debtAfter: { $ref: "#/components/schemas/Money", description: Khách còn nợ tại cửa hàng sau lần thu này. }
+        collectorName: { type: string }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        store: { $ref: "#/components/schemas/OrderStore" }
+        allocations:
+          type: array
+          description: Khoản nợ được trả, cũ nhất trước.
+          items: { $ref: "#/components/schemas/DebtAllocation" }
     Money:
       type: integer
       format: int64

@@ -43,6 +43,27 @@ func (e AttributeDefinitionType) Valid() bool {
 	}
 }
 
+// Defines values for CollectionMethod.
+const (
+	CollectionMethodBANKTRANSFER CollectionMethod = "BANK_TRANSFER"
+	CollectionMethodCASH         CollectionMethod = "CASH"
+	CollectionMethodEWALLET      CollectionMethod = "EWALLET"
+)
+
+// Valid indicates whether the value is a known member of the CollectionMethod enum.
+func (e CollectionMethod) Valid() bool {
+	switch e {
+	case CollectionMethodBANKTRANSFER:
+		return true
+	case CollectionMethodCASH:
+		return true
+	case CollectionMethodEWALLET:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DiscountType.
 const (
 	DiscountTypeAMOUNT  DiscountType = "AMOUNT"
@@ -456,6 +477,9 @@ type CloseStore struct {
 	ConfirmName string `json:"confirmName"`
 }
 
+// CollectionMethod defines model for CollectionMethod.
+type CollectionMethod string
+
 // CreateStore defines model for CreateStore.
 type CreateStore struct {
 	Address          *string            `json:"address,omitempty"`
@@ -579,6 +603,67 @@ type CustomerStoreSummary struct {
 	//
 	// Example: 25000
 	TotalBought Money `json:"totalBought"`
+}
+
+// DebtAllocation defines model for DebtAllocation.
+type DebtAllocation struct {
+	// Amount Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Amount      Money              `json:"amount"`
+	OrderId     openapi_types.UUID `json:"orderId"`
+	OrderNumber string             `json:"orderNumber"`
+}
+
+// DebtCollection Biên nhận thu nợ, đủ để in (M5 plan Q3).
+type DebtCollection struct {
+	AccountId    *openapi_types.UUID `json:"accountId,omitempty"`
+	AccountLast4 *string             `json:"accountLast4,omitempty"`
+	AccountName  *string             `json:"accountName,omitempty"`
+
+	// Allocations Khoản nợ được trả, cũ nhất trước.
+	Allocations []DebtAllocation `json:"allocations"`
+
+	// Amount Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Amount        Money              `json:"amount"`
+	CollectorName string             `json:"collectorName"`
+	CreatedAt     time.Time          `json:"createdAt"`
+	CreatedBy     openapi_types.UUID `json:"createdBy"`
+
+	// Customer Tên và SĐT khách lúc bán (snapshot), in trên hóa đơn (M5 Q14).
+	Customer OrderCustomer `json:"customer"`
+
+	// DebtAfter Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	DebtAfter Money              `json:"debtAfter"`
+	Id        openapi_types.UUID `json:"id"`
+	Method    CollectionMethod   `json:"method"`
+	Note      string             `json:"note"`
+
+	// Store Phần đầu hóa đơn.
+	Store OrderStore `json:"store"`
+}
+
+// DebtCollectionInput defines model for DebtCollectionInput.
+type DebtCollectionInput struct {
+	// AccountId Tài khoản/ví nhận tiền; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4).
+	AccountId *openapi_types.UUID `json:"accountId,omitempty"`
+
+	// Amount Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Amount     Money              `json:"amount"`
+	CustomerId openapi_types.UUID `json:"customerId"`
+
+	// Id UUID v7 do client sinh (BR-17).
+	Id     openapi_types.UUID `json:"id"`
+	Method CollectionMethod   `json:"method"`
+
+	// Note Tối đa 500 ký tự.
+	Note *string `json:"note,omitempty"`
 }
 
 // DebtSummary defines model for DebtSummary.
@@ -1606,6 +1691,9 @@ type CreateCustomerJSONRequestBody = CustomerInput
 // UpdateCustomerJSONRequestBody defines body for UpdateCustomer for application/json ContentType.
 type UpdateCustomerJSONRequestBody = CustomerInput
 
+// CollectDebtJSONRequestBody defines body for CollectDebt for application/json ContentType.
+type CollectDebtJSONRequestBody = DebtCollectionInput
+
 // CreateOrderJSONRequestBody defines body for CreateOrder for application/json ContentType.
 type CreateOrderJSONRequestBody = OrderInput
 
@@ -1761,6 +1849,12 @@ type ServerInterface interface {
 	// ListCustomerOrders Đơn của khách tại cửa hàng này, mới nhất trước (UC-23). Nhân viên thấy hết nhưng chỉ mở được đơn mình tạo (M5 plan Q8).
 	// (GET /stores/{storeId}/customers/{customerId}/orders)
 	ListCustomerOrders(c *gin.Context, storeId openapi_types.UUID, customerId openapi_types.UUID, params ListCustomerOrdersParams)
+	// CollectDebt Thu nợ (UC-24): phân bổ vào các khoản nợ mở của khách tại cửa hàng, cũ nhất trước, và ghi phiếu thu DEBT_COLLECTION (BR-31). Vượt tổng nợ còn lại tại cửa hàng → 422 BR-22. Gửi lại cùng id với cùng nội dung trả biên nhận đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN.
+	// (POST /stores/{storeId}/debt-collections)
+	CollectDebt(c *gin.Context, storeId openapi_types.UUID)
+	// GetDebtCollection Một biên nhận thu nợ với đủ dữ liệu để in lại (M5 plan Q3).
+	// (GET /stores/{storeId}/debt-collections/{collectionId})
+	GetDebtCollection(c *gin.Context, storeId openapi_types.UUID, collectionId openapi_types.UUID)
 	// ListOrders Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2)
 	// (GET /stores/{storeId}/orders)
 	ListOrders(c *gin.Context, storeId openapi_types.UUID, params ListOrdersParams)
@@ -3076,6 +3170,65 @@ func (siw *ServerInterfaceWrapper) ListCustomerOrders(c *gin.Context) {
 	siw.Handler.ListCustomerOrders(c, storeId, customerId, params)
 }
 
+// CollectDebt operation middleware
+func (siw *ServerInterfaceWrapper) CollectDebt(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CollectDebt(c, storeId)
+}
+
+// GetDebtCollection operation middleware
+func (siw *ServerInterfaceWrapper) GetDebtCollection(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "collectionId" -------------
+	var collectionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "collectionId", c.Param("collectionId"), &collectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter collectionId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetDebtCollection(c, storeId, collectionId)
+}
+
 // ListOrders operation middleware
 func (siw *ServerInterfaceWrapper) ListOrders(c *gin.Context) {
 
@@ -4102,6 +4255,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/stores/:storeId/customers/:customerId/orders", wrapper.ListCustomerOrders)
 	router.GET(options.BaseURL+"/households/:householdId/customers/:customerId/summary", wrapper.GetCustomerHouseholdSummary)
 	router.GET(options.BaseURL+"/stores/:storeId/receivables/summary", wrapper.GetDebtSummary)
+	router.POST(options.BaseURL+"/stores/:storeId/debt-collections", wrapper.CollectDebt)
+	router.GET(options.BaseURL+"/stores/:storeId/debt-collections/:collectionId", wrapper.GetDebtCollection)
 }
 
 type ErrorApplicationProblemPlusJSONResponse Problem
@@ -5884,6 +6039,100 @@ func (response ListCustomerOrdersdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type CollectDebtRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Body    *CollectDebtJSONRequestBody
+}
+
+type CollectDebtResponseObject interface {
+	VisitCollectDebtResponse(w http.ResponseWriter) error
+}
+
+type CollectDebt200JSONResponse DebtCollection
+
+func (response CollectDebt200JSONResponse) VisitCollectDebtResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CollectDebt201JSONResponse DebtCollection
+
+func (response CollectDebt201JSONResponse) VisitCollectDebtResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CollectDebtdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CollectDebtdefaultApplicationProblemPlusJSONResponse) VisitCollectDebtResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDebtCollectionRequestObject struct {
+	StoreId      openapi_types.UUID `json:"storeId"`
+	CollectionId openapi_types.UUID `json:"collectionId"`
+}
+
+type GetDebtCollectionResponseObject interface {
+	VisitGetDebtCollectionResponse(w http.ResponseWriter) error
+}
+
+type GetDebtCollection200JSONResponse DebtCollection
+
+func (response GetDebtCollection200JSONResponse) VisitGetDebtCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDebtCollectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDebtCollectiondefaultApplicationProblemPlusJSONResponse) VisitGetDebtCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrdersRequestObject struct {
 	StoreId openapi_types.UUID `json:"storeId"`
 	Params  ListOrdersParams
@@ -7168,6 +7417,12 @@ type StrictServerInterface interface {
 	// ListCustomerOrders Đơn của khách tại cửa hàng này, mới nhất trước (UC-23). Nhân viên thấy hết nhưng chỉ mở được đơn mình tạo (M5 plan Q8).
 	// (GET /stores/{storeId}/customers/{customerId}/orders)
 	ListCustomerOrders(ctx context.Context, request ListCustomerOrdersRequestObject) (ListCustomerOrdersResponseObject, error)
+	// CollectDebt Thu nợ (UC-24): phân bổ vào các khoản nợ mở của khách tại cửa hàng, cũ nhất trước, và ghi phiếu thu DEBT_COLLECTION (BR-31). Vượt tổng nợ còn lại tại cửa hàng → 422 BR-22. Gửi lại cùng id với cùng nội dung trả biên nhận đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN.
+	// (POST /stores/{storeId}/debt-collections)
+	CollectDebt(ctx context.Context, request CollectDebtRequestObject) (CollectDebtResponseObject, error)
+	// GetDebtCollection Một biên nhận thu nợ với đủ dữ liệu để in lại (M5 plan Q3).
+	// (GET /stores/{storeId}/debt-collections/{collectionId})
+	GetDebtCollection(ctx context.Context, request GetDebtCollectionRequestObject) (GetDebtCollectionResponseObject, error)
 	// ListOrders Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2)
 	// (GET /stores/{storeId}/orders)
 	ListOrders(ctx context.Context, request ListOrdersRequestObject) (ListOrdersResponseObject, error)
@@ -8849,6 +9104,77 @@ func (sh *strictHandler) ListCustomerOrders(ctx *gin.Context, storeId openapi_ty
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(ListCustomerOrdersResponseObject); ok {
 		if err := validResponse.VisitListCustomerOrdersResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CollectDebt operation middleware
+func (sh *strictHandler) CollectDebt(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request CollectDebtRequestObject
+
+	request.StoreId = storeId
+
+	var body CollectDebtJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CollectDebt(ctx, request.(CollectDebtRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CollectDebt")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CollectDebtResponseObject); ok {
+		if err := validResponse.VisitCollectDebtResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDebtCollection operation middleware
+func (sh *strictHandler) GetDebtCollection(ctx *gin.Context, storeId openapi_types.UUID, collectionId openapi_types.UUID) {
+	var request GetDebtCollectionRequestObject
+
+	request.StoreId = storeId
+	request.CollectionId = collectionId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetDebtCollection(ctx, request.(GetDebtCollectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDebtCollection")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetDebtCollectionResponseObject); ok {
+		if err := validResponse.VisitGetDebtCollectionResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

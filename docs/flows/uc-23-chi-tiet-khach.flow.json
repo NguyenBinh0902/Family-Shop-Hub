@@ -84,7 +84,7 @@
       "label": "postgres.Customers",
       "symbol": "internal/customer/adapter/postgres.Customers.Get",
       "file": "internal/customer/adapter/postgres/postgres.go",
-      "line": 96,
+      "line": 99,
       "signature": "func (r Customers) Get(ctx context.Context, householdID, id uuid.UUID) (domain.Customer, error)",
       "description": "Khách của hộ, không có → CUSTOMER_NOT_FOUND.",
       "status": "implemented"
@@ -113,7 +113,7 @@
       "label": "postgres.Receivables",
       "symbol": "internal/customer/adapter/postgres.Receivables.Open",
       "file": "internal/customer/adapter/postgres/postgres.go",
-      "line": 200,
+      "line": 203,
       "signature": "func (r Receivables) Open(ctx context.Context, householdID, storeID, customerID uuid.UUID) ([]domain.Receivable, error)",
       "description": "Các khoản nợ OPEN của khách tại cửa hàng, cũ nhất trước.",
       "rules": [
