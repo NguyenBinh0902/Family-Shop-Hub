@@ -464,7 +464,7 @@ type Assignment struct {
 
 // AttributeDefinition defines model for AttributeDefinition.
 type AttributeDefinition struct {
-	// Deprecated Trường cũ
+	// Deprecated Trường cũ, không còn bắt buộc; ẩn khỏi form tạo mới.
 	Deprecated bool `json:"deprecated"`
 
 	// Key Khóa trong `attributes` của sản phẩm.
@@ -517,7 +517,7 @@ type BusinessEntity struct {
 
 // CancelOrderInput defines model for CancelOrderInput.
 type CancelOrderInput struct {
-	// Reason Lý do hủy
+	// Reason Lý do hủy, 1–500 ký tự.
 	Reason string `json:"reason"`
 }
 
@@ -531,13 +531,13 @@ type Capability struct {
 
 // CashAdjustmentInput defines model for CashAdjustmentInput.
 type CashAdjustmentInput struct {
-	// Amount Số chênh lệch
+	// Amount Số chênh lệch, khác 0, âm được.
 	Amount int64 `json:"amount"`
 
 	// Id UUID v7 do client sinh (BR-17).
 	Id openapi_types.UUID `json:"id"`
 
-	// Reason Bắt buộc
+	// Reason Bắt buộc, tối đa 500 ký tự.
 	Reason string `json:"reason"`
 }
 
@@ -587,7 +587,7 @@ type CashEntry struct {
 	Id            openapi_types.UUID `json:"id"`
 	Method        CollectionMethod   `json:"method"`
 
-	// Note Ghi chú
+	// Note Ghi chú, hoặc lý do với phiếu điều chỉnh.
 	Note       string              `json:"note"`
 	OccurredOn openapi_types.Date  `json:"occurredOn"`
 	RefId      *openapi_types.UUID `json:"refId,omitempty"`
@@ -633,7 +633,7 @@ type CashEntryInput struct {
 	// Note Tối đa 500 ký tự.
 	Note *string `json:"note,omitempty"`
 
-	// OccurredOn Ngày nghiệp vụ
+	// OccurredOn Ngày nghiệp vụ, không ở tương lai.
 	OccurredOn openapi_types.Date `json:"occurredOn"`
 }
 
@@ -1013,7 +1013,7 @@ type Order struct {
 	Payments []OrderPayment `json:"payments"`
 	Reversal *OrderReversal `json:"reversal,omitempty"`
 
-	// SellerName Tên người bán
+	// SellerName Tên người bán, còn cả khi thành viên đã bị thu hồi (UC-04).
 	SellerName string      `json:"sellerName"`
 	Status     OrderStatus `json:"status"`
 
@@ -1332,7 +1332,7 @@ type ProductInput struct {
 	Attributes *ProductAttributes  `json:"attributes,omitempty"`
 	CategoryId *openapi_types.UUID `json:"categoryId,omitempty"`
 
-	// IsSellable false cho nguyên liệu
+	// IsSellable false cho nguyên liệu, không hiện ở POS.
 	IsSellable bool `json:"isSellable"`
 
 	// MinStock Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
@@ -1593,7 +1593,7 @@ type StockItem struct {
 	// CategoryId Không có = Chưa phân nhóm.
 	CategoryId *openapi_types.UUID `json:"categoryId,omitempty"`
 
-	// Low Sắp hết (đang bán
+	// Low Sắp hết (đang bán, có minStock, tồn ≤ minStock).
 	Low bool `json:"low"`
 
 	// MinStock Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
@@ -1787,7 +1787,7 @@ type ListProductsParams struct {
 	Sellable      *bool          `form:"sellable,omitempty" json:"sellable,omitempty"`
 	StockTracking *StockTracking `form:"stockTracking,omitempty" json:"stockTracking,omitempty"`
 
-	// Q Tìm theo tên hoặc SKU
+	// Q Tìm theo tên hoặc SKU, không phân biệt hoa thường và dấu.
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 }
 

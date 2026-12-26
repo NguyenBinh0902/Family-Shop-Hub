@@ -659,7 +659,7 @@ paths:
         - { name: uncategorised, in: query, description: true chỉ lấy sản phẩm chưa phân nhóm., schema: { type: boolean } }
         - { name: sellable, in: query, description: true chỉ lấy sản phẩm bán trực tiếp (hiện ở POS)., schema: { type: boolean } }
         - { name: stockTracking, in: query, schema: { $ref: "#/components/schemas/StockTracking" } }
-        - { name: q, in: query, description: Tìm theo tên hoặc SKU, không phân biệt hoa thường và dấu., schema: { type: string } }
+        - { name: q, in: query, description: "Tìm theo tên hoặc SKU, không phân biệt hoa thường và dấu.", schema: { type: string } }
       responses:
         "200":
           description: Kết quả
@@ -1748,15 +1748,15 @@ components:
         amount: { $ref: "#/components/schemas/Money" }
         method: { $ref: "#/components/schemas/CollectionMethod" }
         accountId: { type: string, format: uuid, description: Tài khoản/ví; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4). }
-        occurredOn: { type: string, format: date, description: Ngày nghiệp vụ, không ở tương lai. }
+        occurredOn: { type: string, format: date, description: "Ngày nghiệp vụ, không ở tương lai." }
         note: { type: string, description: Tối đa 500 ký tự. }
     CashAdjustmentInput:
       type: object
       required: [id, amount, reason]
       properties:
         id: { type: string, format: uuid, description: UUID v7 do client sinh (BR-17). }
-        amount: { type: integer, format: int64, description: Số chênh lệch, khác 0, âm được. }
-        reason: { type: string, description: Bắt buộc, tối đa 500 ký tự. }
+        amount: { type: integer, format: int64, description: "Số chênh lệch, khác 0, âm được." }
+        reason: { type: string, description: "Bắt buộc, tối đa 500 ký tự." }
     CashEntry:
       type: object
       required: [id, direction, category, amount, method, occurredOn, note, source, createdBy, createdByName, createdAt]
@@ -1770,7 +1770,7 @@ components:
         accountName: { type: string }
         accountLast4: { type: string }
         occurredOn: { type: string, format: date }
-        note: { type: string, description: Ghi chú, hoặc lý do với phiếu điều chỉnh. }
+        note: { type: string, description: "Ghi chú, hoặc lý do với phiếu điều chỉnh." }
         source: { $ref: "#/components/schemas/CashSource" }
         refType: { type: string, description: "Chứng từ gốc của phiếu hệ thống: purchase_receipt hoặc debt_collection." }
         refId: { type: string, format: uuid }
@@ -1795,8 +1795,8 @@ components:
       properties:
         from: { type: string, format: date }
         to: { type: string, format: date }
-        income: { $ref: "#/components/schemas/Money", description: Tổng thu của khoảng, đã tính điều chỉnh. }
-        expense: { $ref: "#/components/schemas/Money", description: Tổng chi của khoảng, đã tính điều chỉnh. }
+        income: { $ref: "#/components/schemas/Money", description: "Tổng thu của khoảng, đã tính điều chỉnh." }
+        expense: { $ref: "#/components/schemas/Money", description: "Tổng chi của khoảng, đã tính điều chỉnh." }
         items:
           type: array
           items: { $ref: "#/components/schemas/CashEntry" }
@@ -1866,7 +1866,7 @@ components:
           type: array
           description: Lựa chọn cho select và multiselect.
           items: { type: string }
-        deprecated: { type: boolean, description: Trường cũ, không còn bắt buộc; ẩn khỏi form tạo mới. }
+        deprecated: { type: boolean, description: "Trường cũ, không còn bắt buộc; ẩn khỏi form tạo mới." }
     StockTracking:
       type: string
       enum: [NONE, QUANTITY, SERIAL]
@@ -1889,7 +1889,7 @@ components:
         sku: { type: string }
         unit: { type: string, example: ml }
         sellPrice: { $ref: "#/components/schemas/Money" }
-        isSellable: { type: boolean, description: false cho nguyên liệu, không hiện ở POS. }
+        isSellable: { type: boolean, description: "false cho nguyên liệu, không hiện ở POS." }
         minStock: { $ref: "#/components/schemas/Quantity" }
         attributes: { $ref: "#/components/schemas/ProductAttributes" }
     Product:
@@ -1967,7 +1967,7 @@ components:
         productName: { type: string }
         unit: { type: string }
         quantity: { $ref: "#/components/schemas/Quantity" }
-        unitCost: { $ref: "#/components/schemas/Money", description: Thành tiền chia số lượng, làm tròn tới đồng; chỉ để hiển thị. }
+        unitCost: { $ref: "#/components/schemas/Money", description: "Thành tiền chia số lượng, làm tròn tới đồng; chỉ để hiển thị." }
         lineTotal: { $ref: "#/components/schemas/Money" }
     PurchaseReceiptSummary:
       type: object
@@ -2062,7 +2062,7 @@ components:
         minStock: { $ref: "#/components/schemas/Quantity", description: Ngưỡng Sắp hết; không có = không cảnh báo. }
         onHand: { $ref: "#/components/schemas/Quantity", description: 0 khi chưa nhập lần nào. }
         avgCost: { $ref: "#/components/schemas/Money", description: Giá vốn bình quân; chỉ có với quyền cost.view và khi đã có giá vốn. }
-        low: { type: boolean, description: Sắp hết (đang bán, có minStock, tồn ≤ minStock). }
+        low: { type: boolean, description: "Sắp hết (đang bán, có minStock, tồn ≤ minStock)." }
     StockSummary:
       type: object
       required: [lowStockCount]
@@ -2147,7 +2147,7 @@ components:
         method: { $ref: "#/components/schemas/SalePaymentMethod" }
         accountId: { type: string, format: uuid, description: Tài khoản/ví nhận tiền; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (Q4). }
         amount: { $ref: "#/components/schemas/Money" }
-        tendered: { $ref: "#/components/schemas/Money", description: Tiền khách đưa, chỉ với tiền mặt, ≥ amount. }
+        tendered: { $ref: "#/components/schemas/Money", description: "Tiền khách đưa, chỉ với tiền mặt, ≥ amount." }
     OrderInput:
       type: object
       required: [id, lines, payments]
@@ -2224,7 +2224,7 @@ components:
         total: { $ref: "#/components/schemas/Money" }
         note: { type: string }
         createdBy: { type: string, format: uuid }
-        sellerName: { type: string, description: Tên người bán, còn cả khi thành viên đã bị thu hồi (UC-04). }
+        sellerName: { type: string, description: "Tên người bán, còn cả khi thành viên đã bị thu hồi (UC-04)." }
         createdAt: { type: string, format: date-time }
         completedAt: { type: string, format: date-time }
         customer: { $ref: "#/components/schemas/OrderCustomer" }
@@ -2240,7 +2240,7 @@ components:
       type: object
       required: [reason]
       properties:
-        reason: { type: string, description: Lý do hủy, 1–500 ký tự. }
+        reason: { type: string, description: "Lý do hủy, 1–500 ký tự." }
     OrderSummary:
       type: object
       required: [id, number, businessDate, status, total, createdBy, sellerName, createdAt]

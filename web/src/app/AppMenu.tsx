@@ -24,6 +24,9 @@ export function AppMenu({ me, householdId, store, onLogout }: Props) {
   if (store?.capabilities.includes('core.customer') && can(store.role, 'customer.view')) {
     links.push({ to: `/stores/${store.id}/customers`, label: 'Khách hàng' })
   }
+  if (store?.capabilities.includes('core.cashbook') && can(store.role, 'cash.entry')) {
+    links.push({ to: `/stores/${store.id}/cashbook`, label: 'Sổ thu chi' })
+  }
   if (owner) {
     if (store) links.push({ to: `/stores/${store.id}/settings`, label: 'Cài đặt cửa hàng' })
     links.push(

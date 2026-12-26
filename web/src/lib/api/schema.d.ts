@@ -1529,7 +1529,7 @@ export interface components {
             accountId?: string;
             /**
              * Format: date
-             * @description Ngày nghiệp vụ
+             * @description Ngày nghiệp vụ, không ở tương lai.
              */
             occurredOn: string;
             /** @description Tối đa 500 ký tự. */
@@ -1543,10 +1543,10 @@ export interface components {
             id: string;
             /**
              * Format: int64
-             * @description Số chênh lệch
+             * @description Số chênh lệch, khác 0, âm được.
              */
             amount: number;
-            /** @description Bắt buộc */
+            /** @description Bắt buộc, tối đa 500 ký tự. */
             reason: string;
         };
         CashEntry: {
@@ -1566,7 +1566,7 @@ export interface components {
             accountLast4?: string;
             /** Format: date */
             occurredOn: string;
-            /** @description Ghi chú */
+            /** @description Ghi chú, hoặc lý do với phiếu điều chỉnh. */
             note: string;
             source: components["schemas"]["CashSource"];
             /** @description Chứng từ gốc của phiếu hệ thống: purchase_receipt hoặc debt_collection. */
@@ -1598,9 +1598,9 @@ export interface components {
             from: string;
             /** Format: date */
             to: string;
-            /** @description Tổng thu của khoảng */
+            /** @description Tổng thu của khoảng, đã tính điều chỉnh. */
             income: components["schemas"]["Money"];
-            /** @description Tổng chi của khoảng */
+            /** @description Tổng chi của khoảng, đã tính điều chỉnh. */
             expense: components["schemas"]["Money"];
             items: components["schemas"]["CashEntry"][];
             /**
@@ -1665,7 +1665,7 @@ export interface components {
             required: boolean;
             /** @description Lựa chọn cho select và multiselect. */
             options: string[];
-            /** @description Trường cũ */
+            /** @description Trường cũ, không còn bắt buộc; ẩn khỏi form tạo mới. */
             deprecated: boolean;
         };
         /**
@@ -1689,7 +1689,7 @@ export interface components {
             /** @example ml */
             unit: string;
             sellPrice: components["schemas"]["Money"];
-            /** @description false cho nguyên liệu */
+            /** @description false cho nguyên liệu, không hiện ở POS. */
             isSellable: boolean;
             minStock?: components["schemas"]["Quantity"];
             attributes?: components["schemas"]["ProductAttributes"];
@@ -1772,7 +1772,7 @@ export interface components {
             productName: string;
             unit: string;
             quantity: components["schemas"]["Quantity"];
-            /** @description Thành tiền chia số lượng */
+            /** @description Thành tiền chia số lượng, làm tròn tới đồng; chỉ để hiển thị. */
             unitCost: components["schemas"]["Money"];
             lineTotal: components["schemas"]["Money"];
         };
@@ -1867,7 +1867,7 @@ export interface components {
             onHand: components["schemas"]["Quantity"];
             /** @description Giá vốn bình quân; chỉ có với quyền cost.view và khi đã có giá vốn. */
             avgCost?: components["schemas"]["Money"];
-            /** @description Sắp hết (đang bán */
+            /** @description Sắp hết (đang bán, có minStock, tồn ≤ minStock). */
             low: boolean;
         };
         StockSummary: {
@@ -1939,7 +1939,7 @@ export interface components {
              */
             accountId?: string;
             amount: components["schemas"]["Money"];
-            /** @description Tiền khách đưa */
+            /** @description Tiền khách đưa, chỉ với tiền mặt, ≥ amount. */
             tendered?: components["schemas"]["Money"];
         };
         OrderInput: {
@@ -2016,7 +2016,7 @@ export interface components {
             note: string;
             /** Format: uuid */
             createdBy: string;
-            /** @description Tên người bán */
+            /** @description Tên người bán, còn cả khi thành viên đã bị thu hồi (UC-04). */
             sellerName: string;
             /** Format: date-time */
             createdAt: string;
@@ -2029,7 +2029,7 @@ export interface components {
             reversal?: components["schemas"]["OrderReversal"];
         };
         CancelOrderInput: {
-            /** @description Lý do hủy */
+            /** @description Lý do hủy, 1–500 ký tự. */
             reason: string;
         };
         OrderSummary: {
@@ -3134,7 +3134,7 @@ export interface operations {
                 /** @description true chỉ lấy sản phẩm bán trực tiếp (hiện ở POS). */
                 sellable?: boolean;
                 stockTracking?: components["schemas"]["StockTracking"];
-                /** @description Tìm theo tên hoặc SKU */
+                /** @description Tìm theo tên hoặc SKU, không phân biệt hoa thường và dấu. */
                 q?: string;
             };
             header?: never;
