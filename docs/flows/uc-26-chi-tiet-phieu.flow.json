@@ -1,0 +1,228 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-26-chi-tiet-phieu",
+    "name": "Chi tiết phiếu thu chi",
+    "summary": "Một phiếu kèm các phiếu điều chỉnh và tổng sau điều chỉnh; phiếu hệ thống có ref_type, ref_id để mở chứng từ gốc.",
+    "entrypoint": {
+      "method": "GET",
+      "path": "/api/v1/stores/{storeId}/cash-entries/{entryId}",
+      "operationId": "getCashEntry"
+    },
+    "useCases": [
+      "UC-26"
+    ],
+    "contexts": [
+      "cashbook",
+      "setup",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-26"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Quản lý / Chủ hộ",
+      "description": "Màn Sổ thu chi.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.get",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "cashbook",
+      "label": "GetCashEntry",
+      "symbol": "internal/cashbook/adapter/http.(*Handler).GetCashEntry",
+      "file": "internal/cashbook/adapter/http/handler.go",
+      "line": 134,
+      "signature": "func (h *Handler) GetCashEntry(ctx context.Context, req httpapi.GetCashEntryRequestObject) (httpapi.GetCashEntryResponseObject, error)",
+      "description": "200 CashEntryDetail.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.entry",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "Entry",
+      "symbol": "internal/cashbook/app.(*Service).Entry",
+      "file": "internal/cashbook/app/entries.go",
+      "line": 138,
+      "signature": "func (s *Service) Entry(ctx context.Context, scope tenant.Scope, id uuid.UUID) (EntryDetail, error)",
+      "description": "Quyền cash.entry; phiếu của cửa hàng và các điều chỉnh của nó.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "StoreInfo",
+      "symbol": "internal/cashbook/app.StoreInfo",
+      "file": "internal/cashbook/app/ports.go",
+      "line": 98,
+      "description": "Cửa hàng (capability core.cashbook, BR-05) và tài khoản nhận tiền của chủ thể.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.entries",
+      "kind": "port",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "EntryRepository",
+      "symbol": "internal/cashbook/app.EntryRepository",
+      "file": "internal/cashbook/app/ports.go",
+      "line": 43,
+      "description": "Lưu và đọc phiếu thu chi.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.cash",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "cashbook",
+      "label": "cash_entries",
+      "symbol": "table:cash_entries",
+      "file": "db/migrations/0008_cashbook.sql",
+      "line": 6,
+      "description": "Phiếu thu chi; role ứng dụng không UPDATE/DELETE (BR-23).",
+      "rules": [
+        "BR-23"
+      ],
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "GET /api/v1/stores/{storeId}/cash-entries/{entryId}",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.get",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.get",
+      "to": "uc.entry",
+      "label": "Entry(scope, id)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.entry",
+      "to": "port.stores",
+      "label": "Store: core.cashbook",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.entry",
+      "to": "port.entries",
+      "label": "Get(id), Adjustments(id)",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "port.entries",
+      "to": "tbl.cash",
+      "label": "GetCashEntry, ListAdjustments",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.entry",
+      "to": "h.get",
+      "label": "EntryDetail",
+      "order": 7,
+      "path": "happy"
+    },
+    {
+      "id": "e8",
+      "from": "h.get",
+      "to": "user",
+      "label": "200 CashEntryDetail",
+      "order": 8,
+      "path": "happy"
+    },
+    {
+      "id": "e9",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 1,
+      "path": "error",
+      "condition": "vai trò không có cash.entry (Nhân viên)"
+    },
+    {
+      "id": "e10",
+      "from": "uc.entry",
+      "to": "user",
+      "label": "404 CASH_ENTRY_NOT_FOUND",
+      "order": 3,
+      "path": "error",
+      "condition": "không có phiếu này ở cửa hàng"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction đọc (InReadTx)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "vai trò không có cash.entry (Nhân viên)",
+      "node": "h.tenant"
+    },
+    {
+      "id": "err.notFound",
+      "code": "CASH_ENTRY_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy phiếu",
+      "condition": "không có phiếu này ở cửa hàng",
+      "node": "uc.entry",
+      "symbol": "internal/cashbook/domain.ErrEntryNotFound",
+      "file": "internal/cashbook/domain/errors.go",
+      "line": 9
+    }
+  ]
+}

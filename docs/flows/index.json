@@ -72,7 +72,7 @@
     {
       "slug": "uc-16-ban-tai-quay",
       "name": "Bán tại quầy",
-      "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có.",
+      "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có. Có khách thì lưu snapshot tên, SĐT; có khoản DEBT thì mở khoản nợ cho khách tại cửa hàng (M5).",
       "entrypoint": {
         "method": "POST",
         "path": "/api/v1/stores/{storeId}/orders",
@@ -83,8 +83,8 @@
       ],
       "status": "implemented",
       "planned": 0,
-      "implemented": 28,
-      "updatedAt": "2026-12-19",
+      "implemented": 32,
+      "updatedAt": "2026-12-26",
       "commit": "b996702"
     },
     {
@@ -127,7 +127,7 @@
     {
       "slug": "uc-20-huy-don",
       "name": "Hủy đơn",
-      "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction.",
+      "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction. Đơn nợ chưa thu thì khoản nợ thành VOIDED; đã thu một phần thì từ chối (M5).",
       "entrypoint": {
         "method": "POST",
         "path": "/api/v1/stores/{storeId}/orders/{orderId}/cancel",
@@ -138,8 +138,8 @@
       ],
       "status": "implemented",
       "planned": 0,
-      "implemented": 18,
-      "updatedAt": "2026-12-19",
+      "implemented": 22,
+      "updatedAt": "2026-12-26",
       "commit": "f45e0d5"
     },
     {
@@ -160,6 +160,127 @@
       "implemented": 10,
       "updatedAt": "2026-12-19",
       "commit": "b996702"
+    },
+    {
+      "slug": "uc-22-tim-tao-khach",
+      "name": "Thêm khách (tìm theo số điện thoại)",
+      "summary": "Thêm khách của hộ từ một cửa hàng. Số điện thoại đã có trong hộ thì trả khách cũ (200, existing) thay vì tạo trùng.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/customers",
+        "operationId": "createCustomer"
+      },
+      "useCases": [
+        "UC-22"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 8,
+      "updatedAt": "2026-12-20",
+      "commit": "4aa33b7"
+    },
+    {
+      "slug": "uc-23-chi-tiet-khach",
+      "name": "Chi tiết khách tại cửa hàng",
+      "summary": "Thông tin khách, tổng đã mua (không tính đơn hủy), nợ còn lại và các khoản nợ đang mở tại cửa hàng đang xem; không có gì của cửa hàng khác.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/customers/{customerId}",
+        "operationId": "getCustomer"
+      },
+      "useCases": [
+        "UC-23"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 8,
+      "updatedAt": "2026-12-20",
+      "commit": "4aa33b7"
+    },
+    {
+      "slug": "uc-24-thu-no",
+      "name": "Thu nợ",
+      "summary": "Thu tiền khách trả nợ tại cửa hàng: khóa các khoản nợ mở, phân bổ cũ nhất trước, ghi biên nhận và phiếu thu DEBT_COLLECTION trong một transaction. Gửi lại cùng id trả biên nhận đã có.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/debt-collections",
+        "operationId": "collectDebt"
+      },
+      "useCases": [
+        "UC-24"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 20,
+      "updatedAt": "2026-12-26"
+    },
+    {
+      "slug": "uc-26-chi-tiet-phieu",
+      "name": "Chi tiết phiếu thu chi",
+      "summary": "Một phiếu kèm các phiếu điều chỉnh và tổng sau điều chỉnh; phiếu hệ thống có ref_type, ref_id để mở chứng từ gốc.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/cash-entries/{entryId}",
+        "operationId": "getCashEntry"
+      },
+      "useCases": [
+        "UC-26"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 7,
+      "updatedAt": "2026-12-26"
+    },
+    {
+      "slug": "uc-26-dieu-chinh",
+      "name": "Điều chỉnh phiếu thu chi",
+      "summary": "Sửa một phiếu tay bằng phiếu điều chỉnh mang số chênh lệch (có thể âm) và lý do; phiếu gốc không đổi, tổng không âm, ghi nhật ký.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/cash-entries/{entryId}/adjustments",
+        "operationId": "adjustCashEntry"
+      },
+      "useCases": [
+        "UC-26"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 11,
+      "updatedAt": "2026-12-26"
+    },
+    {
+      "slug": "uc-26-ghi-phieu",
+      "name": "Ghi phiếu thu chi",
+      "summary": "Quản lý ghi một khoản thu hoặc chi ngoài bán hàng (lương, mặt bằng, điện nước, khác). Phiếu bất biến; gửi lại cùng id trả phiếu đã có.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/cash-entries",
+        "operationId": "createCashEntry"
+      },
+      "useCases": [
+        "UC-26"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 11,
+      "updatedAt": "2026-12-26"
+    },
+    {
+      "slug": "uc-26-so-thu-chi",
+      "name": "Sổ thu chi",
+      "summary": "Danh sách phiếu thu chi của một khoảng ngày (mặc định đầu tháng tới hôm nay), lọc danh mục, mới nhất trước, có tổng thu và tổng chi đã tính điều chỉnh.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/cash-entries",
+        "operationId": "listCashEntries"
+      },
+      "useCases": [
+        "UC-26"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 8,
+      "updatedAt": "2026-12-26"
     },
     {
       "slug": "uc-27-doanh-thu-hom-nay",

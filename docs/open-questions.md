@@ -56,3 +56,6 @@ Các mục dưới đây đã được viết vào tài liệu và **được á
 | Topping trừ nguyên liệu | Tùy chọn có thể mang danh sách nguyên liệu riêng | UC-10 |
 | Số đơn hiển thị | `yyMMdd-NNN`, đếm lại mỗi ngày theo từng cửa hàng | domain/sales.md |
 | Giảm giá | Chỉ ở cấp đơn (số tiền hoặc %), không giảm theo dòng | UC-16 |
+| Tìm khách | Đầu số hoặc tên không dấu, cả hộ, 20 kết quả; kết quả chỉ kèm nợ tại cửa hàng đang xem (M5 plan Q7) | UC-22 |
+| Hủy đơn đã thu nợ một phần | Từ chối `DEBT_COLLECTED`; chưa thu thì khoản nợ `VOIDED` (M5 plan Q9) | UC-20 |
+| Điều chỉnh phiếu thu chi | Chỉ phiếu tay gốc, nhiều lần, tổng không âm (chủ repo chốt 20/12/2026) | UC-26 |

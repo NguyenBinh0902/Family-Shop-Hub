@@ -15,6 +15,13 @@ var (
 		Message: "Tổng các khoản thanh toán phải bằng tiền đơn."}
 	ErrDebtNeedsCustomer = &kernel.Error{Code: "BR-19", Kind: kernel.ErrorKindInvalid,
 		Message: "Bán nợ phải chọn khách hàng."}
+	// ErrCustomerNotFound: the order names no customer of the household.
+	ErrCustomerNotFound = &kernel.Error{Code: "CUSTOMER_NOT_FOUND", Kind: kernel.ErrorKindInvalid,
+		Message: "Không tìm thấy khách hàng. Hãy chọn lại khách."}
+	// ErrDebtCollected: part of the order's debt was collected, so the order
+	// can no longer be cancelled (UC-20, M5 plan Q9).
+	ErrDebtCollected = &kernel.Error{Code: "DEBT_COLLECTED", Kind: kernel.ErrorKindConflict,
+		Message: "Khách đã trả một phần nợ của đơn này nên không hủy được đơn."}
 	ErrOrderNotCompleted = &kernel.Error{Code: "ORDER_NOT_COMPLETED", Kind: kernel.ErrorKindConflict,
 		Message: "Chỉ hủy được đơn đã hoàn tất."}
 	ErrOrderNotFound = &kernel.Error{Code: "ORDER_NOT_FOUND", Kind: kernel.ErrorKindNotFound,

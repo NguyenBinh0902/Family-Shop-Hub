@@ -14,7 +14,8 @@
 | business_date | date | Ngày `Asia/Ho_Chi_Minh` của `completed_at` (BR-25) |
 | status | `OPEN` \| `COMPLETED` \| `CANCELLED` | |
 | table_id | UUID, nullable | Chỉ khi có `fnb.table` |
-| customer_id | UUID, nullable | |
+| customer_id | UUID, nullable | Khách của hộ (M5) |
+| customer_name, customer_phone | string, nullable | Snapshot tên và số điện thoại khách lúc bán, như tên sản phẩm trên dòng (BR-10); sửa khách sau không đổi hóa đơn cũ |
 | subtotal | Money | Tổng dòng |
 | discount_type | `NONE` \| `AMOUNT` \| `PERCENT` | Giảm giá cấp đơn |
 | discount_value | int64 | Số tiền hoặc phần trăm (0–100) |

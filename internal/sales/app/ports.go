@@ -23,11 +23,12 @@ var (
 
 // Repos are the repositories of one transaction (ADR-0004).
 type Repos struct {
-	Orders   OrderRepository
-	Stores   StoreInfo
-	Products ProductInfo
-	Stock    Stock
-	Audit    AuditLogger
+	Orders    OrderRepository
+	Stores    StoreInfo
+	Products  ProductInfo
+	Stock     Stock
+	Customers Customers
+	Audit     AuditLogger
 }
 
 // TxRunner opens transactions. *db.TxRunner[Repos] implements it.
@@ -114,6 +115,21 @@ type Stock interface {
 	Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)
 }
 
+// Customers is implemented by the customer context, which owns customers
+// and their debts. It runs on the order's transaction, so the debt and the
+// order commit together (ADR-0004).
+type Customers interface {
+	// Customer returns a customer of the household, or ErrNotFound.
+	Customer(ctx context.Context, householdID, id uuid.UUID) (domain.Customer, error)
+	// RecordSale records that the order's customer bought it and opens its
+	// debt when debt > 0 (M5 plan Q1).
+	RecordSale(ctx context.Context, o domain.OrderState, debt kernel.Money) error
+	// VoidSale voids the debt of a cancelled order, if it has one. Once
+	// part of it was collected it returns domain.ErrDebtCollected and
+	// changes nothing (M5 plan Q9).
+	VoidSale(ctx context.Context, householdID, storeID, orderID uuid.UUID) error
+}
+
 // RestoreLine is a cancelled order line going back to counted stock.
 type RestoreLine struct {
 	ProductID uuid.UUID
@@ -161,6 +177,19 @@ type OrderRepository interface {
 	Cancel(ctx context.Context, cancelled domain.Order, r domain.Reversal) error
 	// List returns orders without lines or payments, newest first.
 	List(ctx context.Context, householdID, storeID uuid.UUID, f OrderFilter) ([]OrderView, error)
+	// ListByCustomer returns a customer's orders at the store without
+	// lines or payments, newest first (UC-23).
+	ListByCustomer(ctx context.Context, householdID, storeID, customerID uuid.UUID, before *uuid.UUID, limit int) ([]OrderView, error)
+	// Purchases sums a customer's completed orders per store; storeID
+	// limits it to one store (UC-23).
+	Purchases(ctx context.Context, householdID, customerID uuid.UUID, storeID *uuid.UUID) (map[uuid.UUID]Purchase, error)
+}
+
+// Purchase is what a customer bought at one store: completed orders only,
+// a cancelled one counts for nothing (UC-23).
+type Purchase struct {
+	OrderCount int
+	Total      kernel.Money
 }
 
 // OrderFilter selects a page of one business day's orders (Q16).

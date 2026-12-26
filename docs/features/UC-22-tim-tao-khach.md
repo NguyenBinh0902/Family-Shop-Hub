@@ -18,6 +18,12 @@
 - **Given** hai hộ khác nhau **Then** khách của hộ này không bao giờ hiện ở hộ kia.
 - Kết quả tìm kiếm cho nhân viên chỉ gồm tên và số điện thoại, không kèm lịch sử ở cửa hàng khác.
 
+## Quyết định M5 (plan Q2, Q7)
+- Tìm trong cả hộ: `q` khớp đầu số điện thoại (bỏ khoảng trắng, dấu chấm, gạch; `+84` → `0`) hoặc tên không dấu chứa `q`. Tối đa 20 kết quả, xếp theo tên. `owing=true` chỉ lấy khách đang nợ tại cửa hàng này.
+- Mỗi kết quả gồm tên, số điện thoại và nợ còn lại **tại cửa hàng này**; không có gì của cửa hàng khác (BR-21).
+- Tên 1–120 ký tự, ghi chú ≤ 500. Tạo mới 201; số đã có → 200 `existing=true` với khách cũ, không đổi tên hay ghi chú (BR-20).
+- Mọi vai trò có `customer.view` sửa được tên, số điện thoại, ghi chú. Số mới trùng khách khác trong hộ → 409 `PHONE_TAKEN`.
+
 ## API gợi ý
 `GET /api/v1/stores/{storeId}/customers?q=` · `POST /api/v1/stores/{storeId}/customers` · `PATCH .../customers/{id}`
 

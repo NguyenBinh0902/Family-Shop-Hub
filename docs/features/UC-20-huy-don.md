@@ -21,6 +21,7 @@
 ## Chi tiết đã chốt (M4)
 - Lý do 1–500 ký tự. Đơn bị khóa (`FOR UPDATE`) trong lúc hủy: hai lần hủy cùng lúc thì lần sau nhận 409 `ORDER_NOT_COMPLETED`, như hủy lần hai.
 - Cửa hàng tạm ngưng hoặc đã đóng → từ chối (BR-05). Hủy được đơn của bất kỳ ngày nào; phiếu đảo ghi vào ngày hủy (BR-29).
+- **Đơn ghi nợ (M5 plan Q9):** khoản nợ chưa thu đồng nào → Receivable `VOIDED` trong cùng transaction hủy; đã thu một phần → 409 `DEBT_COLLECTED`, không đổi gì.
 - Nhật ký `sales_order.cancelled` kèm lý do (BR-26).
 - DB chỉ cho role ứng dụng đổi ba cột `status`, `cancelled_at`, `reversal_id` của đơn, và trigger chỉ cho chuyển `COMPLETED → CANCELLED`; dòng đơn, thanh toán, phiếu đảo không UPDATE/DELETE được (BR-15).
 

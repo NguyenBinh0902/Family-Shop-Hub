@@ -5,8 +5,13 @@ import type { Role } from '@/lib/api/client'
  * (docs/roles-permissions.md). The server still checks every request.
  */
 export type Permission =
+  | 'cash.entry'
   | 'catalog.manage'
   | 'cost.view'
+  | 'customer.history.household'
+  | 'customer.history.store'
+  | 'customer.view'
+  | 'debt.collect'
   | 'sale.create'
   | 'sale.cancel'
   | 'stock.receive'
@@ -14,8 +19,13 @@ export type Permission =
   | 'stock.view'
 
 const minimum: Record<Permission, Role> = {
+  'cash.entry': 'MANAGER',
   'catalog.manage': 'MANAGER',
   'cost.view': 'MANAGER',
+  'customer.history.household': 'OWNER',
+  'customer.history.store': 'STAFF',
+  'customer.view': 'STAFF',
+  'debt.collect': 'STAFF',
   'sale.create': 'STAFF',
   'sale.cancel': 'MANAGER',
   'stock.receive': 'STAFF',

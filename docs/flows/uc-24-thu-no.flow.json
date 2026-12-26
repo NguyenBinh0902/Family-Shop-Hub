@@ -1,0 +1,702 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-24-thu-no",
+    "name": "Thu nợ",
+    "summary": "Thu tiền khách trả nợ tại cửa hàng: khóa các khoản nợ mở, phân bổ cũ nhất trước, ghi biên nhận và phiếu thu DEBT_COLLECTION trong một transaction. Gửi lại cùng id trả biên nhận đã có.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/debt-collections",
+      "operationId": "collectDebt"
+    },
+    "useCases": [
+      "UC-24"
+    ],
+    "contexts": [
+      "customer",
+      "cashbook",
+      "setup",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-26"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Màn chi tiết khách, nút Thu nợ.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.collect",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "customer",
+      "label": "CollectDebt",
+      "symbol": "internal/customer/adapter/http.(*Handler).CollectDebt",
+      "file": "internal/customer/adapter/http/collections.go",
+      "line": 59,
+      "signature": "func (h *Handler) CollectDebt(ctx context.Context, req httpapi.CollectDebtRequestObject) (httpapi.CollectDebtResponseObject, error)",
+      "description": "201 biên nhận mới, 200 khi gửi lại cùng id và cùng nội dung.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.collect",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "customer",
+      "label": "CollectDebt",
+      "symbol": "internal/customer/app.(*Service).CollectDebt",
+      "file": "internal/customer/app/collections.go",
+      "line": 21,
+      "signature": "func (s *Service) CollectDebt(ctx context.Context, scope tenant.Scope, id uuid.UUID, in domain.CollectionInput) (view CollectionView, created bool, err error)",
+      "description": "Kiểm quyền debt.collect và id UUID v7, rồi mở transaction; gặp ErrDuplicate thì đọc lại biên nhận đã ghi.",
+      "rules": [
+        "BR-17"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.draft",
+      "kind": "domain-service",
+      "layer": "domain",
+      "context": "customer",
+      "label": "NewCollectionDraft",
+      "symbol": "internal/customer/domain.NewCollectionDraft",
+      "file": "internal/customer/domain/collection.go",
+      "line": 55,
+      "signature": "func NewCollectionDraft(id uuid.UUID, in CollectionInput) (CollectionDraft, error)",
+      "description": "Kiểm form: khách, số tiền > 0, hình thức, tài khoản chỉ với CK/ví; tính dấu nội dung.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.collectTx",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "customer",
+      "label": "collect",
+      "symbol": "internal/customer/app.(*Service).collect",
+      "file": "internal/customer/app/collections.go",
+      "line": 91,
+      "signature": "func (s *Service) collect(ctx context.Context, r Repos, scope tenant.Scope, draft domain.CollectionDraft) (CollectionView, error)",
+      "description": "Phần ghi trong transaction: cửa hàng, khách, tài khoản, khóa nợ, phân bổ, ghi biên nhận và phiếu thu.",
+      "rules": [
+        "BR-05",
+        "Q4"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.collect",
+      "kind": "domain-service",
+      "layer": "domain",
+      "context": "customer",
+      "label": "CollectionDraft.Collect",
+      "symbol": "internal/customer/domain.CollectionDraft.Collect",
+      "file": "internal/customer/domain/collection.go",
+      "line": 133,
+      "signature": "func (d CollectionDraft) Collect(open []Receivable, householdID, storeID, userID uuid.UUID, now time.Time) (Collection, error)",
+      "description": "Vượt tổng nợ còn lại tại cửa hàng → BR-22 kèm số còn nợ; phân bổ cũ nhất trước, khoản về 0 → PAID.",
+      "rules": [
+        "BR-22"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "customer",
+      "label": "StoreInfo",
+      "symbol": "internal/customer/app.StoreInfo",
+      "file": "internal/customer/app/ports.go",
+      "line": 149,
+      "description": "Cửa hàng (capability core.customer, BR-05) và tài khoản nhận tiền của chủ thể.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.customers",
+      "kind": "port",
+      "layer": "application",
+      "context": "customer",
+      "label": "CustomerRepository",
+      "symbol": "internal/customer/app.CustomerRepository",
+      "file": "internal/customer/app/ports.go",
+      "line": 44,
+      "description": "Khách của hộ.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.receivables",
+      "kind": "port",
+      "layer": "application",
+      "context": "customer",
+      "label": "ReceivableRepository",
+      "symbol": "internal/customer/app.ReceivableRepository",
+      "file": "internal/customer/app/ports.go",
+      "line": 80,
+      "description": "Khoản nợ mở của khách tại cửa hàng, khóa FOR UPDATE.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.receivables",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "postgres.Receivables",
+      "symbol": "internal/customer/adapter/postgres.Receivables.OpenForUpdate",
+      "file": "internal/customer/adapter/postgres/postgres.go",
+      "line": 214,
+      "signature": "func (r Receivables) OpenForUpdate(ctx context.Context, householdID, storeID, customerID uuid.UUID) ([]domain.Receivable, error)",
+      "description": "ListOpenReceivablesForUpdate theo created_at, id.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.collections",
+      "kind": "port",
+      "layer": "application",
+      "context": "customer",
+      "label": "CollectionRepository",
+      "symbol": "internal/customer/app.CollectionRepository",
+      "file": "internal/customer/app/ports.go",
+      "line": 106,
+      "description": "Lưu và đọc biên nhận thu nợ.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.collections",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "postgres.Collections",
+      "symbol": "internal/customer/adapter/postgres.Collections.Insert",
+      "file": "internal/customer/adapter/postgres/postgres.go",
+      "line": 261,
+      "signature": "func (r Collections) Insert(ctx context.Context, c domain.Collection) error",
+      "description": "InsertCollection rồi InsertAllocations (unnest).",
+      "status": "implemented"
+    },
+    {
+      "id": "port.cash",
+      "kind": "port",
+      "layer": "application",
+      "context": "customer",
+      "label": "Cashbook",
+      "symbol": "internal/customer/app.Cashbook",
+      "file": "internal/customer/app/ports.go",
+      "line": 181,
+      "description": "Ghi phiếu thu của biên nhận, trên transaction của biên nhận (ADR-0004).",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.cash",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "cashbook.Recorder",
+      "symbol": "internal/customer/adapter/cashbook.Recorder.RecordCollection",
+      "file": "internal/customer/adapter/cashbook/cashbook.go",
+      "line": 31,
+      "signature": "func (r Recorder) RecordCollection(ctx context.Context, e app.CashEntry) error",
+      "description": "CashEntry INCOME / DEBT_COLLECTION, ref_type debt_collection: tiền vào quỹ, không phải doanh thu (BR-31).",
+      "rules": [
+        "BR-31"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "x.recorder",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "Recorder.RecordSystemEntry",
+      "symbol": "internal/cashbook/app.Recorder.RecordSystemEntry",
+      "file": "internal/cashbook/app/recorder.go",
+      "line": 28,
+      "signature": "func (r Recorder) RecordSystemEntry(ctx context.Context, in domain.SystemEntryInput) error",
+      "description": "Phiếu hệ thống của chứng từ ở context khác.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.receivables",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "receivables",
+      "symbol": "table:receivables",
+      "file": "db/migrations/0010_customers_debt.sql",
+      "line": 38,
+      "description": "Chỉ giảm; OPEN → PAID khi về 0 (Q13).",
+      "rules": [
+        "Q13"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.collections",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "debt_collections",
+      "symbol": "table:debt_collections",
+      "file": "db/migrations/0010_customers_debt.sql",
+      "line": 84,
+      "description": "Biên nhận; không UPDATE/DELETE.",
+      "rules": [
+        "BR-23"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.allocations",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "debt_collection_allocations",
+      "symbol": "table:debt_collection_allocations",
+      "file": "db/migrations/0010_customers_debt.sql",
+      "line": 106,
+      "description": "Phần tiền trả cho từng khoản nợ.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.cash",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "cashbook",
+      "label": "cash_entries",
+      "symbol": "table:cash_entries",
+      "file": "db/migrations/0008_cashbook.sql",
+      "line": 6,
+      "description": "Phiếu thu chi.",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST /api/v1/stores/{storeId}/debt-collections",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.collect",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.collect",
+      "to": "uc.collect",
+      "label": "CollectDebt(scope, id, input)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.collect",
+      "to": "dom.draft",
+      "label": "NewCollectionDraft(id, input)",
+      "order": 4,
+      "path": "happy"
+    },
+    {
+      "id": "e5",
+      "from": "uc.collect",
+      "to": "port.collections",
+      "label": "Get(id): biên nhận đã có chưa?",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.collect",
+      "to": "uc.collectTx",
+      "label": "collect(r, scope, draft)",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.collectTx",
+      "to": "port.stores",
+      "label": "Store: core.customer, ghi được không",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.collectTx",
+      "to": "port.customers",
+      "label": "Get(customerId)",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "uc.collectTx",
+      "to": "port.stores",
+      "label": "PaymentAccounts",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "uc.collectTx",
+      "to": "port.receivables",
+      "label": "OpenForUpdate(khách, cửa hàng)",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "port.receivables",
+      "to": "repo.receivables",
+      "label": "OpenForUpdate",
+      "order": 11,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e12",
+      "from": "repo.receivables",
+      "to": "tbl.receivables",
+      "label": "SELECT … FOR UPDATE",
+      "order": 12,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e13",
+      "from": "uc.collectTx",
+      "to": "port.collections",
+      "label": "Get(id) lại sau khóa: request trùng đã commit?",
+      "order": 13,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e14",
+      "from": "uc.collectTx",
+      "to": "dom.collect",
+      "label": "Collect(nợ mở, …)",
+      "order": 14,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e15",
+      "from": "uc.collectTx",
+      "to": "port.receivables",
+      "label": "Update(từng khoản được trả)",
+      "order": 15,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e16",
+      "from": "port.receivables",
+      "to": "tbl.receivables",
+      "label": "UpdateReceivable",
+      "order": 16,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e17",
+      "from": "uc.collectTx",
+      "to": "port.collections",
+      "label": "Insert(biên nhận)",
+      "order": 17,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e18",
+      "from": "port.collections",
+      "to": "repo.collections",
+      "label": "Insert",
+      "order": 18,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e19",
+      "from": "repo.collections",
+      "to": "tbl.collections",
+      "label": "InsertCollection",
+      "order": 19,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e20",
+      "from": "repo.collections",
+      "to": "tbl.allocations",
+      "label": "InsertAllocations (unnest)",
+      "order": 20,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e21",
+      "from": "uc.collectTx",
+      "to": "port.cash",
+      "label": "RecordCollection",
+      "order": 21,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e22",
+      "from": "port.cash",
+      "to": "ad.cash",
+      "label": "RecordCollection",
+      "order": 22,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e23",
+      "from": "ad.cash",
+      "to": "x.recorder",
+      "label": "RecordSystemEntry(DEBT_COLLECTION)",
+      "order": 23,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e24",
+      "from": "x.recorder",
+      "to": "tbl.cash",
+      "label": "InsertCashEntry",
+      "order": 24,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e25",
+      "from": "uc.collect",
+      "to": "h.collect",
+      "label": "CollectionView, created",
+      "order": 25,
+      "path": "happy"
+    },
+    {
+      "id": "e26",
+      "from": "h.collect",
+      "to": "user",
+      "label": "201 DebtCollection (200 khi gửi lại)",
+      "order": 26,
+      "path": "happy"
+    },
+    {
+      "id": "e27",
+      "from": "repo.collections",
+      "to": "uc.collect",
+      "label": "ErrDuplicate: request khác cùng id đã commit",
+      "order": 19,
+      "path": "alt",
+      "condition": "trùng khóa chính debt_collections",
+      "group": "tx"
+    },
+    {
+      "id": "e28",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 2,
+      "path": "error",
+      "condition": "người dùng không thuộc cửa hàng"
+    },
+    {
+      "id": "e29",
+      "from": "uc.collect",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 3,
+      "path": "error",
+      "condition": "id không phải UUID v7"
+    },
+    {
+      "id": "e30",
+      "from": "dom.draft",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 4,
+      "path": "error",
+      "condition": "số tiền ≤ 0, hình thức sai, tài khoản với tiền mặt"
+    },
+    {
+      "id": "e31",
+      "from": "uc.collect",
+      "to": "user",
+      "label": "409 DOCUMENT_ID_TAKEN",
+      "order": 5,
+      "path": "error",
+      "condition": "id đã dùng cho biên nhận khác nội dung hoặc cửa hàng khác"
+    },
+    {
+      "id": "e32",
+      "from": "uc.collectTx",
+      "to": "user",
+      "label": "409 BR-05",
+      "order": 7,
+      "path": "error",
+      "condition": "cửa hàng tạm ngưng hoặc đã đóng"
+    },
+    {
+      "id": "e33",
+      "from": "uc.collectTx",
+      "to": "user",
+      "label": "404 CUSTOMER_NOT_FOUND",
+      "order": 8,
+      "path": "error",
+      "condition": "khách không thuộc hộ"
+    },
+    {
+      "id": "e34",
+      "from": "uc.collectTx",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 9,
+      "path": "error",
+      "condition": "thiếu tài khoản khi chủ thể có, sai loại hoặc ngưng dùng"
+    },
+    {
+      "id": "e35",
+      "from": "dom.collect",
+      "to": "user",
+      "label": "422 BR-22",
+      "order": 14,
+      "path": "error",
+      "condition": "số tiền vượt tổng nợ còn lại tại cửa hàng (kể cả không nợ gì)"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "người dùng không thuộc cửa hàng",
+      "node": "h.tenant"
+    },
+    {
+      "id": "err.badID",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Mã biên nhận không hợp lệ",
+      "condition": "id không phải UUID v7",
+      "node": "uc.collect"
+    },
+    {
+      "id": "err.form",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Dữ liệu không hợp lệ",
+      "condition": "số tiền ≤ 0, hình thức sai, tài khoản với tiền mặt",
+      "node": "dom.draft"
+    },
+    {
+      "id": "err.taken",
+      "code": "DOCUMENT_ID_TAKEN",
+      "status": 409,
+      "title": "Mã biên nhận đã được dùng",
+      "condition": "id đã dùng cho biên nhận khác",
+      "node": "uc.collect",
+      "symbol": "internal/customer/domain.ErrDocumentIDTaken",
+      "file": "internal/customer/domain/errors.go",
+      "line": 27
+    },
+    {
+      "id": "err.suspended",
+      "code": "BR-05",
+      "status": 409,
+      "title": "Cửa hàng không ghi được",
+      "condition": "cửa hàng tạm ngưng hoặc đã đóng",
+      "node": "uc.collectTx"
+    },
+    {
+      "id": "err.customer",
+      "code": "CUSTOMER_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy khách",
+      "condition": "khách không thuộc hộ",
+      "node": "uc.collectTx",
+      "symbol": "internal/customer/domain.ErrCustomerNotFound",
+      "file": "internal/customer/domain/errors.go",
+      "line": 10
+    },
+    {
+      "id": "err.over",
+      "code": "BR-22",
+      "status": 422,
+      "title": "Thu vượt số nợ",
+      "condition": "số tiền vượt tổng nợ còn lại tại cửa hàng",
+      "node": "dom.collect",
+      "symbol": "internal/customer/domain.ErrOverCollection",
+      "file": "internal/customer/domain/errors.go",
+      "line": 17
+    }
+  ],
+  "rules": [
+    {
+      "id": "BR-22",
+      "text": "Không thu vượt tổng nợ còn lại tại cửa hàng; phân bổ cũ nhất trước.",
+      "symbol": "internal/customer/domain.CollectionDraft.Collect",
+      "file": "internal/customer/domain/collection.go",
+      "line": 133
+    },
+    {
+      "id": "BR-31",
+      "text": "Tiền thu nợ là phiếu thu DEBT_COLLECTION, không tính doanh thu.",
+      "symbol": "internal/customer/adapter/cashbook.Recorder.RecordCollection",
+      "file": "internal/customer/adapter/cashbook/cashbook.go",
+      "line": 31
+    },
+    {
+      "id": "BR-17",
+      "text": "Gửi lại cùng id trả biên nhận đã có; cùng id khác nội dung → DOCUMENT_ID_TAKEN.",
+      "symbol": "internal/customer/app.(*Service).CollectDebt",
+      "file": "internal/customer/app/collections.go",
+      "line": 21
+    }
+  ]
+}

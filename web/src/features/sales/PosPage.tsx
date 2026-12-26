@@ -26,6 +26,7 @@ import {
   type CartLine,
 } from './cart'
 import { CheckoutSheet } from './CheckoutSheet'
+import { orderReceipt } from './receipt'
 import { ReceiptActions } from './ReceiptActions'
 
 /**
@@ -260,6 +261,7 @@ export function PosPage() {
 
       <CheckoutSheet
         key={round}
+        storeId={storeId}
         open={paying}
         onOpenChange={setPaying}
         lines={lines}
@@ -410,10 +412,14 @@ function QuantityInput(props: { line: CartLine; onChange: (quantity: string) => 
   )
 }
 
-/** After a sale (M4 layout decision): number, total and change, In · Chia sẻ · Đơn mới. */
+/**
+ * After a sale (M4 layout decision): number, total, change and the debt
+ * put on the customer (M5), In · Chia sẻ · Đơn mới.
+ */
 function SoldView(props: { order: Order; storeId: string; onNext: () => void }) {
   const o = props.order
   const change = o.payments.reduce((sum, p) => sum + p.change, 0)
+  const debt = o.payments.reduce((sum, p) => sum + (p.method === 'DEBT' ? p.amount : 0), 0)
   return (
     <section className="mx-auto flex w-full max-w-md flex-col items-center gap-4 p-6 text-center">
       <CircleCheck className="size-16 text-green-600" aria-hidden />
@@ -424,7 +430,12 @@ function SoldView(props: { order: Order; storeId: string; onNext: () => void }) 
           Tiền thối {formatMoney(change)}
         </p>
       )}
-      <ReceiptActions order={o} />
+      {debt > 0 && o.customer && (
+        <p className="w-full rounded-xl border p-3 text-lg">
+          Ghi nợ <b>{formatMoney(debt)}</b> cho {o.customer.name}
+        </p>
+      )}
+      <ReceiptActions receipt={orderReceipt(o)} />
       <Button className="h-12 w-full text-base" autoFocus onClick={props.onNext}>
         Đơn mới
       </Button>

@@ -104,6 +104,10 @@ func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft
 	if st.ReadOnly != nil {
 		return OrderView{}, st.ReadOnly
 	}
+	customer, err := orderCustomer(ctx, r, scope, draft)
+	if err != nil {
+		return OrderView{}, err
+	}
 	products, err := r.Products.Products(ctx, scope.HouseholdID, scope.StoreID, draft.ProductIDs())
 	if err != nil {
 		return OrderView{}, err
@@ -151,6 +155,7 @@ func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft
 	}
 	order, err := priced.Complete(domain.Completion{
 		HouseholdID: scope.HouseholdID, StoreID: scope.StoreID, By: scope.UserID, At: now, Seq: seq, Costs: costs,
+		Customer: customer,
 	})
 	if err != nil {
 		return OrderView{}, err
@@ -164,12 +169,35 @@ func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft
 	if err := r.Products.MarkHaveTransactions(ctx, scope.HouseholdID, scope.StoreID, draft.ProductIDs()); err != nil {
 		return OrderView{}, err
 	}
+	if customer != nil {
+		if err := r.Customers.RecordSale(ctx, order.State(), order.State().Debt()); err != nil {
+			return OrderView{}, err
+		}
+	}
 	view, err := r.Orders.Get(ctx, scope.HouseholdID, scope.StoreID, draft.ID())
 	if err != nil {
 		return OrderView{}, err
 	}
 	view.Store = st
 	return view, nil
+}
+
+// orderCustomer returns the draft's customer as the order keeps them, nil
+// without one. It runs before pricing, so a stale customer shows before a
+// moved price.
+func orderCustomer(ctx context.Context, r Repos, scope tenant.Scope, draft domain.OrderDraft) (*domain.Customer, error) {
+	id := draft.CustomerID()
+	if id == nil {
+		return nil, nil
+	}
+	c, err := r.Customers.Customer(ctx, scope.HouseholdID, *id)
+	if errors.Is(err, ErrNotFound) {
+		return nil, domain.ErrCustomerNotFound.WithFields(kernel.FieldError{Field: "customerId", Message: "Khách không còn trong danh sách"})
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
 }
 
 // checkAccounts checks where transfers and e-wallet payments went (Q4): an

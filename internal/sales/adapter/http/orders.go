@@ -11,7 +11,7 @@ import (
 )
 
 func toOrderInput(b httpapi.OrderInput) (domain.OrderInput, error) {
-	in := domain.OrderInput{Note: text(b.Note)}
+	in := domain.OrderInput{CustomerID: b.CustomerId, Note: text(b.Note)}
 	if b.Discount != nil {
 		t, err := parseEnum(discountCode, b.Discount.Type, "discount.type")
 		if err != nil {
@@ -60,6 +60,12 @@ func toOrder(v app.OrderView) httpapi.Order {
 			pay.AccountName, pay.AccountLast4 = optional(v.Accounts[i].Name), optional(v.Accounts[i].Last4)
 		}
 		out.Payments = append(out.Payments, pay)
+	}
+	if c := v.Customer; c != nil {
+		out.Customer = &httpapi.OrderCustomer{Id: c.ID, Name: c.Name}
+		if c.Phone != nil {
+			out.Customer.Phone = optional(c.Phone.String())
+		}
 	}
 	if v.Reversal != nil && v.CancelledAt != nil {
 		out.Reversal = &httpapi.OrderReversal{Reason: v.Reversal.Reason, Total: int64(v.Reversal.Total),
@@ -141,13 +147,38 @@ func (h *Handler) ListOrders(ctx context.Context, req httpapi.ListOrdersRequestO
 	if err != nil {
 		return nil, err
 	}
-	out := httpapi.ListOrders200JSONResponse{Items: make([]httpapi.OrderSummary, 0, len(page.Items)), NextCursor: page.NextCursor}
+	return httpapi.ListOrders200JSONResponse(orderPage(page)), nil
+}
+
+func orderPage(page app.Page[app.OrderView]) httpapi.OrderPage {
+	out := httpapi.OrderPage{Items: make([]httpapi.OrderSummary, 0, len(page.Items)), NextCursor: page.NextCursor}
 	for _, v := range page.Items {
-		out.Items = append(out.Items, httpapi.OrderSummary{
+		item := httpapi.OrderSummary{
 			Id: v.ID, Number: v.Number, BusinessDate: date(v.BusinessDate), Status: statusCode[v.Status], Total: int64(v.Total),
 			CreatedBy: v.CreatedBy, SellerName: v.SellerName, CreatedAt: v.CreatedAt, CompletedAt: v.CompletedAt,
 			CancelledAt: v.CancelledAt,
-		})
+		}
+		if v.Customer != nil {
+			item.CustomerName = &v.Customer.Name
+		}
+		out.Items = append(out.Items, item)
 	}
-	return out, nil
+	return out
+}
+
+// ListCustomerOrders serves a customer's orders at the store (UC-23).
+func (h *Handler) ListCustomerOrders(ctx context.Context, req httpapi.ListCustomerOrdersRequestObject) (httpapi.ListCustomerOrdersResponseObject, error) {
+	sc, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := 0
+	if req.Params.Limit != nil {
+		limit = *req.Params.Limit
+	}
+	page, err := h.svc.CustomerOrders(ctx, sc, req.CustomerId, req.Params.Cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	return httpapi.ListCustomerOrders200JSONResponse(orderPage(page)), nil
 }

@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"slices"
@@ -399,8 +400,8 @@ func TestNewOrderDraft_Validation(t *testing.T) {
 	}
 }
 
-// TestNewOrderDraft_BR19_Debt: a debt needs a customer, which M4 cannot
-// attach yet; form problems come first.
+// TestNewOrderDraft_BR19_Debt: a debt needs a customer; form problems come
+// first.
 func TestNewOrderDraft_BR19_Debt(t *testing.T) {
 	in := domain.OrderInput{Lines: []domain.LineInput{line(bread, "1", 15000)},
 		Payments: []domain.PaymentInput{cash(5000, 5000), {Method: domain.PaymentDebt, Amount: 10000}}}
@@ -506,5 +507,83 @@ func TestOrderDraft_Accessors(t *testing.T) {
 		if m.NeedsAccount() != want {
 			t.Errorf("%d.NeedsAccount() = %v", m, !want)
 		}
+	}
+}
+
+// TestOrder_BR19_Q1_SplitDebt: 100.000 paid 20.000 in cash, 10.000 by
+// transfer and 70.000 on credit, in two DEBT payments of 50.000 and 20.000:
+// the order owes 70.000 and keeps the customer as they were when sold (M5
+// plan Q1, Q14).
+func TestOrder_BR19_Q1_SplitDebt(t *testing.T) {
+	lan := domain.Customer{ID: kernel.NewID(), Name: "Chị Lan", Phone: ptr(kernel.Phone("0912345678"))}
+	in := domain.OrderInput{CustomerID: &lan.ID, Lines: []domain.LineInput{line(tea, "2", 35000), line(bread, "2", 15000)},
+		Payments: []domain.PaymentInput{cash(20000, 20000), {Method: domain.PaymentBankTransfer, Amount: 10000},
+			{Method: domain.PaymentDebt, Amount: 50000},
+			{Method: domain.PaymentDebt, Amount: 20000}}}
+	d := draft(t, in)
+	if d.CustomerID() == nil || *d.CustomerID() != lan.ID {
+		t.Fatalf("customer = %v", d.CustomerID())
+	}
+	p, err := d.Price(catalog, domain.NoDiscountLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	costs := map[int]domain.LineCost{2: {UnitCost: 9000}}
+	c := domain.Completion{HouseholdID: household, StoreID: store, By: seller, At: soldAt, Seq: 1, Costs: costs, Customer: &lan}
+	o, err := p.Complete(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := o.State(); s.Customer != &lan || s.Debt() != 70000 {
+		t.Errorf("customer = %+v, debt = %d", s.Customer, s.Debt())
+	}
+
+	// Complete refuses a customer other than the draft's, or none.
+	other := domain.Customer{ID: kernel.NewID(), Name: "Anh Minh"}
+	for _, cu := range []*domain.Customer{nil, &other} {
+		c.Customer = cu
+		if _, err := p.Complete(c); err == nil {
+			t.Errorf("customer %v: completed", cu)
+		}
+	}
+	// And a customer on a draft that has none.
+	in.CustomerID, in.Payments = nil, []domain.PaymentInput{cash(100000, 100000)}
+	c.Customer = &lan
+	p, err = draft(t, in).Price(catalog, domain.NoDiscountLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Complete(c); err == nil {
+		t.Error("customer on a draft without one: completed")
+	}
+	c.Customer = nil
+	if o, err := p.Complete(c); err != nil || o.State().Debt() != 0 || o.State().Customer != nil {
+		t.Errorf("cash sale: debt %d, customer %v, err %v", o.State().Debt(), o.State().Customer, err)
+	}
+}
+
+// TestOrderDraft_BR17_CustomerInHash: the customer is part of the order, so
+// a resend for another customer is another order; an order without one
+// hashes as it did in M4, so its resends still match.
+func TestOrderDraft_BR17_CustomerInHash(t *testing.T) {
+	id := kernel.NewID()
+	in := domain.OrderInput{Lines: []domain.LineInput{line(bread, "1", 15000)}, Payments: []domain.PaymentInput{cash(15000, 20000)}}
+	plain, err := domain.NewOrderDraft(id, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The M4 fingerprint of this form: Note, Discount, Lines, Payments.
+	m4 := fmt.Sprintf(`{"Note":"","Discount":{"Type":0,"Value":0},"Lines":[{"LineNo":1,"ProductID":"%s","Quantity":1000,"UnitPrice":15000}],`+
+		`"Payments":[{"PaymentNo":1,"Method":1,"AccountID":null,"Amount":15000,"Tendered":20000}]}`, bread)
+	if want := sha256.Sum256([]byte(m4)); !bytes.Equal(plain.Hash(), want[:]) {
+		t.Error("an order without a customer no longer hashes as in M4")
+	}
+	a, b := kernel.NewID(), kernel.NewID()
+	in.CustomerID = &a
+	withA, _ := domain.NewOrderDraft(id, in)
+	in.CustomerID = &b
+	withB, _ := domain.NewOrderDraft(id, in)
+	if bytes.Equal(withA.Hash(), plain.Hash()) || bytes.Equal(withA.Hash(), withB.Hash()) {
+		t.Error("the customer is not in the hash")
 	}
 }

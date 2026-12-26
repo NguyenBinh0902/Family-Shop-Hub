@@ -1,4 +1,4 @@
-import { Plus, X } from 'lucide-react'
+import { Plus, UserRound, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { Field } from '@/components/form/Field'
@@ -7,6 +7,7 @@ import { SelectField } from '@/components/form/SelectField'
 import { fieldError, formError } from '@/components/form/serverErrors'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { CustomerPicker, type PickedCustomer } from '@/features/customers/CustomerPicker'
 import { ApiError } from '@/lib/api/client'
 import { formatMoney } from '@/lib/format/format'
 import { parseMoneyInput } from '@/lib/quantity'
@@ -26,9 +27,12 @@ const discountLabel: Record<DiscountType, string> = {
 /**
  * Payment, full screen (M4 layout decision). One payment takes the whole
  * total; "Thêm hình thức" splits it, e.g. transfer plus cash (TAX-02).
- * Closing the sheet keeps the cart as it was.
+ * The customer row on top names who buys (M5 Q6); "Ghi nợ" puts all or
+ * part of the total on their account and asks for one when none is chosen
+ * (BR-19, Q1). Closing the sheet keeps the cart as it was.
  */
 export function CheckoutSheet(props: {
+  storeId: string
   open: boolean
   onOpenChange: (open: boolean) => void
   lines: CartLine[]
@@ -44,6 +48,10 @@ export function CheckoutSheet(props: {
     { method: 'CASH', accountId: '', amount: '', tendered: '' },
   ])
   const [note, setNote] = useState('')
+  const [customer, setCustomer] = useState<PickedCustomer>()
+  // Picking opens from the customer row, or from "Ghi nợ" on a payment
+  // row, which then becomes the debt once someone is chosen.
+  const [picking, setPicking] = useState<{ debtRow?: number }>()
   const [localError, setLocalError] = useState<Partial<Record<string, string>>>({})
   const error = (field: string) => localError[field] ?? fieldError(props.error, field)
 
@@ -61,6 +69,10 @@ export function CheckoutSheet(props: {
   }
 
   function setMethod(i: number, method: SalePaymentMethod) {
+    if (method === 'DEBT' && !customer) {
+      setPicking({ debtRow: i })
+      return
+    }
     // Q4: with one account of that kind it is the one; with several, the seller picks.
     const own = accountsFor(method)
     update(i, { method, accountId: own.length === 1 ? own[0].id : '', tendered: '' })
@@ -84,12 +96,15 @@ export function CheckoutSheet(props: {
       }
       payments.push(p)
     })
+    if (rows.some((r) => r.method === 'DEBT') && !customer)
+      problems.customerId = 'Chọn khách để ghi nợ'
     if (rows.length > 1 && paid !== total)
       problems.payments = `Các khoản cộng lại phải bằng ${formatMoney(total)}`
     if (discountType !== 'NONE' && discountValue <= 0) problems['discount.value'] = 'Nhập mức giảm'
     setLocalError(problems)
     if (Object.keys(problems).length > 0) return
     const body: Omit<OrderInput, 'id' | 'lines'> = { payments }
+    if (customer) body.customerId = customer.id
     if (discountType !== 'NONE') body.discount = { type: discountType, value: discountValue }
     if (note.trim()) body.note = note
     props.onSubmit(body)
@@ -115,6 +130,52 @@ export function CheckoutSheet(props: {
           <SheetTitle className="text-lg">Thanh toán</SheetTitle>
         </SheetHeader>
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4">
+          <div className="flex flex-col gap-1">
+            {customer ? (
+              <div className="flex min-h-12 items-center gap-2 rounded-xl border px-3">
+                <UserRound className="size-5 shrink-0" aria-hidden />
+                <button
+                  type="button"
+                  className="flex min-h-11 min-w-0 flex-1 flex-col justify-center text-left"
+                  aria-label={`Khách hàng: ${customer.name}. Đổi khách`}
+                  onClick={() => {
+                    setPicking({})
+                  }}
+                >
+                  <span className="truncate font-medium">{customer.name}</span>
+                  <span className="text-muted-foreground text-xs">
+                    {customer.phone ?? 'Không có SĐT'}
+                    {(customer.debt ?? 0) > 0 && ` · đang nợ ${formatMoney(customer.debt ?? 0)}`}
+                  </span>
+                </button>
+                <Button
+                  variant="ghost"
+                  className="size-11"
+                  aria-label="Bỏ chọn khách"
+                  onClick={() => {
+                    setCustomer(undefined)
+                  }}
+                >
+                  <X aria-hidden />
+                </Button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="text-muted-foreground flex min-h-12 items-center gap-2 rounded-xl border border-dashed px-3 text-left"
+                onClick={() => {
+                  setPicking({})
+                }}
+              >
+                <UserRound className="size-5" aria-hidden />
+                Khách hàng: <span className="text-primary font-medium">+ Chọn khách</span>
+              </button>
+            )}
+            {error('customerId') && (
+              <p className="text-destructive text-sm">{error('customerId')}</p>
+            )}
+          </div>
+
           <dl className="flex flex-col gap-1">
             <div className="flex justify-between">
               <dt>Tạm tính ({props.lines.length} món)</dt>
@@ -183,7 +244,7 @@ export function CheckoutSheet(props: {
                 <div key={i} className="flex flex-col gap-2 rounded-xl border p-3">
                   <div className="flex items-center gap-1">
                     <div
-                      className="grid flex-1 grid-cols-3 gap-1"
+                      className="grid flex-1 grid-cols-4 gap-1"
                       role="radiogroup"
                       aria-label="Hình thức"
                     >
@@ -193,7 +254,7 @@ export function CheckoutSheet(props: {
                           type="button"
                           role="radio"
                           aria-checked={r.method === m}
-                          className={`h-11 rounded-lg border text-xs ${r.method === m ? 'border-primary ring-primary ring-2' : ''}`}
+                          className={`h-11 rounded-lg border px-0.5 text-xs leading-tight ${r.method === m ? 'border-primary ring-primary ring-2' : ''}`}
                           onClick={() => {
                             setMethod(i, m)
                           }}
@@ -215,6 +276,14 @@ export function CheckoutSheet(props: {
                       </Button>
                     )}
                   </div>
+                  {error(`payments[${String(i)}].method`) && (
+                    <p className="text-destructive text-sm">
+                      {error(`payments[${String(i)}].method`)}
+                    </p>
+                  )}
+                  {r.method === 'DEBT' && customer && (
+                    <p className="text-muted-foreground text-sm">Ghi vào nợ của {customer.name}</p>
+                  )}
                   {rows.length > 1 && (
                     <Field
                       label="Số tiền"
@@ -356,6 +425,20 @@ export function CheckoutSheet(props: {
             {props.pending ? 'Đang gửi…' : `Hoàn tất ${formatMoney(total)}`}
           </Button>
         </div>
+        {/* Inside the content: clicks in the picker are not "outside" this sheet. */}
+        <CustomerPicker
+          storeId={props.storeId}
+          open={picking !== undefined}
+          onOpenChange={(open) => {
+            if (!open) setPicking(undefined)
+          }}
+          onPick={(c) => {
+            setCustomer(c)
+            const row = picking?.debtRow
+            if (row !== undefined) update(row, { method: 'DEBT', accountId: '', tendered: '' })
+            setLocalError({ ...localError, customerId: undefined })
+          }}
+        />
       </SheetContent>
     </Sheet>
   )

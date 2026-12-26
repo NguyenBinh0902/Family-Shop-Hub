@@ -1,0 +1,419 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-26-dieu-chinh",
+    "name": "Điều chỉnh phiếu thu chi",
+    "summary": "Sửa một phiếu tay bằng phiếu điều chỉnh mang số chênh lệch (có thể âm) và lý do; phiếu gốc không đổi, tổng không âm, ghi nhật ký.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/cash-entries/{entryId}/adjustments",
+      "operationId": "adjustCashEntry"
+    },
+    "useCases": [
+      "UC-26"
+    ],
+    "contexts": [
+      "cashbook",
+      "setup",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-26"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Quản lý / Chủ hộ",
+      "description": "Màn Sổ thu chi.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.adjust",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "cashbook",
+      "label": "AdjustCashEntry",
+      "symbol": "internal/cashbook/adapter/http.(*Handler).AdjustCashEntry",
+      "file": "internal/cashbook/adapter/http/handler.go",
+      "line": 117,
+      "signature": "func (h *Handler) AdjustCashEntry(ctx context.Context, req httpapi.AdjustCashEntryRequestObject) (httpapi.AdjustCashEntryResponseObject, error)",
+      "description": "201 kèm phiếu gốc và mọi điều chỉnh, 200 khi gửi lại.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.adjust",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "AdjustEntry",
+      "symbol": "internal/cashbook/app.(*Service).AdjustEntry",
+      "file": "internal/cashbook/app/entries.go",
+      "line": 159,
+      "signature": "func (s *Service) AdjustEntry(ctx context.Context, scope tenant.Scope, entryID, id uuid.UUID, in domain.AdjustmentInput) (d EntryDetail, created bool, err error)",
+      "description": "Khóa phiếu gốc, kiểm lại id sau khóa, tạo điều chỉnh, ghi nhật ký cash_entry.adjusted.",
+      "rules": [
+        "BR-26",
+        "Q4"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.adjust",
+      "kind": "domain-service",
+      "layer": "domain",
+      "context": "cashbook",
+      "label": "Adjust",
+      "symbol": "internal/cashbook/domain.Adjust",
+      "file": "internal/cashbook/domain/manual.go",
+      "line": 84,
+      "signature": "func Adjust(id uuid.UUID, original Entry, earlier []Entry, in AdjustmentInput, by Author) (Entry, error)",
+      "description": "Chỉ phiếu MANUAL gốc; lý do bắt buộc; gốc + Σ điều chỉnh ≥ 0; cùng hướng, danh mục, hình thức, tài khoản; ngày hôm nay.",
+      "rules": [
+        "BR-23",
+        "Q4"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.resend",
+      "kind": "domain-service",
+      "layer": "domain",
+      "context": "cashbook",
+      "label": "CheckAdjustmentResend",
+      "symbol": "internal/cashbook/domain.CheckAdjustmentResend",
+      "file": "internal/cashbook/domain/manual.go",
+      "line": 136,
+      "signature": "func CheckAdjustmentResend(stored, original Entry, in AdjustmentInput) error",
+      "description": "Cùng id: cùng điều chỉnh của cùng phiếu thì trả lại, khác thì DOCUMENT_ID_TAKEN.",
+      "rules": [
+        "BR-17"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "StoreInfo",
+      "symbol": "internal/cashbook/app.StoreInfo",
+      "file": "internal/cashbook/app/ports.go",
+      "line": 98,
+      "description": "Cửa hàng (capability core.cashbook, BR-05) và tài khoản nhận tiền của chủ thể.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.entries",
+      "kind": "port",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "EntryRepository",
+      "symbol": "internal/cashbook/app.EntryRepository",
+      "file": "internal/cashbook/app/ports.go",
+      "line": 43,
+      "description": "Lưu và đọc phiếu thu chi.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.cash",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "cashbook",
+      "label": "cash_entries",
+      "symbol": "table:cash_entries",
+      "file": "db/migrations/0008_cashbook.sql",
+      "line": 6,
+      "description": "Phiếu thu chi; role ứng dụng không UPDATE/DELETE (BR-23).",
+      "rules": [
+        "BR-23"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.audit",
+      "kind": "port",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "AuditLogger",
+      "symbol": "internal/cashbook/app.AuditLogger",
+      "file": "internal/cashbook/app/ports.go",
+      "line": 105,
+      "description": "Nhật ký thao tác nhạy cảm (BR-26).",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.audit",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "platform",
+      "label": "audit_logs",
+      "symbol": "table:audit_logs",
+      "file": "db/migrations/0003_audit.sql",
+      "line": 4,
+      "description": "Nhật ký.",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST …/cash-entries/{entryId}/adjustments {id, amount, reason}",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.adjust",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.adjust",
+      "to": "uc.adjust",
+      "label": "AdjustEntry(scope, entryId, id, input)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.adjust",
+      "to": "port.entries",
+      "label": "Get(id): điều chỉnh đã có chưa?",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.adjust",
+      "to": "dom.resend",
+      "label": "CheckAdjustmentResend",
+      "order": 5,
+      "path": "alt",
+      "condition": "điều chỉnh với id này đã có",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.adjust",
+      "to": "port.stores",
+      "label": "Store: core.cashbook, ghi được không",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.adjust",
+      "to": "port.entries",
+      "label": "Lock(entryId) FOR UPDATE",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "port.entries",
+      "to": "tbl.cash",
+      "label": "LockCashEntry",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "uc.adjust",
+      "to": "port.entries",
+      "label": "Get(id) lại sau khóa; Adjustments(entryId)",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "uc.adjust",
+      "to": "dom.adjust",
+      "label": "Adjust(gốc, các điều chỉnh trước, input)",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "uc.adjust",
+      "to": "port.entries",
+      "label": "Insert(điều chỉnh)",
+      "order": 11,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e12",
+      "from": "port.entries",
+      "to": "tbl.cash",
+      "label": "InsertCashEntry",
+      "order": 12,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e13",
+      "from": "uc.adjust",
+      "to": "port.audit",
+      "label": "Record(cash_entry.adjusted, lý do)",
+      "order": 13,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e14",
+      "from": "port.audit",
+      "to": "tbl.audit",
+      "label": "INSERT",
+      "order": 14,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e15",
+      "from": "uc.adjust",
+      "to": "h.adjust",
+      "label": "EntryDetail, created",
+      "order": 15,
+      "path": "happy"
+    },
+    {
+      "id": "e16",
+      "from": "h.adjust",
+      "to": "user",
+      "label": "201 CashEntryDetail (200 khi gửi lại)",
+      "order": 16,
+      "path": "happy"
+    },
+    {
+      "id": "e17",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 1,
+      "path": "error",
+      "condition": "vai trò không có cash.entry (Nhân viên)"
+    },
+    {
+      "id": "e18",
+      "from": "dom.resend",
+      "to": "user",
+      "label": "409 DOCUMENT_ID_TAKEN",
+      "order": 5,
+      "path": "error",
+      "condition": "id đã dùng cho phiếu khác"
+    },
+    {
+      "id": "e19",
+      "from": "uc.adjust",
+      "to": "user",
+      "label": "404 CASH_ENTRY_NOT_FOUND",
+      "order": 3,
+      "path": "error",
+      "condition": "không có phiếu này ở cửa hàng"
+    },
+    {
+      "id": "e20",
+      "from": "dom.adjust",
+      "to": "user",
+      "label": "409 CASH_ENTRY_NOT_ADJUSTABLE",
+      "order": 10,
+      "path": "error",
+      "condition": "phiếu hệ thống hoặc phiếu điều chỉnh"
+    },
+    {
+      "id": "e21",
+      "from": "dom.adjust",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 10,
+      "path": "error",
+      "condition": "số tiền 0, lý do trống, sau điều chỉnh âm"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "vai trò không có cash.entry (Nhân viên)",
+      "node": "h.tenant"
+    },
+    {
+      "id": "err.taken",
+      "code": "DOCUMENT_ID_TAKEN",
+      "status": 409,
+      "title": "Mã phiếu đã được dùng",
+      "condition": "id đã dùng cho phiếu khác",
+      "node": "dom.resend",
+      "symbol": "internal/cashbook/domain.ErrDocumentIDTaken",
+      "file": "internal/cashbook/domain/errors.go",
+      "line": 17
+    },
+    {
+      "id": "err.notFound",
+      "code": "CASH_ENTRY_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy phiếu",
+      "condition": "không có phiếu này ở cửa hàng",
+      "node": "uc.adjust",
+      "symbol": "internal/cashbook/domain.ErrEntryNotFound",
+      "file": "internal/cashbook/domain/errors.go",
+      "line": 9
+    },
+    {
+      "id": "err.notAdjustable",
+      "code": "CASH_ENTRY_NOT_ADJUSTABLE",
+      "status": 409,
+      "title": "Không điều chỉnh được",
+      "condition": "phiếu hệ thống hoặc phiếu điều chỉnh",
+      "node": "dom.adjust",
+      "symbol": "internal/cashbook/domain.ErrNotAdjustable",
+      "file": "internal/cashbook/domain/errors.go",
+      "line": 13
+    },
+    {
+      "id": "err.form",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Dữ liệu không hợp lệ",
+      "condition": "số tiền 0, lý do trống, sau điều chỉnh âm",
+      "node": "dom.adjust"
+    }
+  ]
+}

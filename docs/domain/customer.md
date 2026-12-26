@@ -26,9 +26,15 @@ Khách hàng dùng chung trong hộ; công nợ và lịch sử theo cửa hàng
 - Hủy đơn bán nợ chưa thu đồng nào → Receivable `VOIDED`.
 - Không xóa khách đã có giao dịch; sửa tên, ghi chú, số điện thoại được (số mới vẫn phải duy nhất).
 
+## Bất biến trong DB (M5 plan Q13)
+
+- `debt_collections` và phân bổ không UPDATE/DELETE được.
+- Của `receivables` role ứng dụng chỉ đổi được `remaining_amount`, `status`, `closed_at`; trigger chỉ cho nợ giảm và chỉ khi còn `OPEN`. `PAID` thì còn 0, `VOIDED` thì còn nguyên.
+- Khách hàng không xóa được.
+
 ## Cung cấp cho context khác
 
-- Sales: `FindOrCreateByPhone`, `CreateReceivable`, `VoidReceivable`, `HasCollections(orderID)`.
+- Sales (chạy trên transaction của đơn, ADR-0004): kiểm khách thuộc hộ và đánh dấu đã có giao dịch; `Receivables.Open(order, customer, amount)` khi đơn có nợ; `Receivables.Void(order)` khi hủy, trả lỗi nếu đã thu một phần (thay cho `HasCollections`). Tìm/tạo khách đi qua API khách hàng, không qua Sales.
 
 ## Use case
 

@@ -38,6 +38,11 @@ func (s *Service) CancelOrder(ctx context.Context, scope tenant.Scope, id uuid.U
 		if err != nil {
 			return err
 		}
+		if order.State().Customer != nil {
+			if err := r.Customers.VoidSale(ctx, scope.HouseholdID, scope.StoreID, id); err != nil {
+				return err
+			}
+		}
 		if err := restoreStock(ctx, r, scope, order, reversal); err != nil {
 			return err
 		}

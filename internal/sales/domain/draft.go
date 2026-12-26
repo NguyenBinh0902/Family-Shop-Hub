@@ -22,7 +22,7 @@ const (
 // invalid.
 type PaymentMethod int
 
-// Payment methods. DEBT needs a customer (M5) and DEPOSIT a deposit (M6).
+// Payment methods. DEBT needs a customer (BR-19) and DEPOSIT a deposit (M6).
 const (
 	PaymentUnknown PaymentMethod = iota
 	PaymentCash
@@ -75,10 +75,12 @@ type DiscountInput struct {
 
 // OrderInput is an order as the till sends it.
 type OrderInput struct {
-	Note     string
-	Discount DiscountInput
-	Lines    []LineInput
-	Payments []PaymentInput
+	// CustomerID is who bought; it is required with a DEBT payment (BR-19).
+	CustomerID *uuid.UUID
+	Note       string
+	Discount   DiscountInput
+	Lines      []LineInput
+	Payments   []PaymentInput
 }
 
 // DraftLine is a checked line, not yet priced.
@@ -110,6 +112,7 @@ func (p Payment) Change() kernel.Money {
 // products and prices is checked by Price against the catalog.
 type OrderDraft struct {
 	id       uuid.UUID
+	customer *uuid.UUID
 	note     string
 	discount DiscountInput
 	lines    []DraftLine
@@ -121,7 +124,7 @@ type OrderDraft struct {
 // M4 plan Q9 and Q10). id is the client's UUID v7 (BR-17).
 func NewOrderDraft(id uuid.UUID, in OrderInput) (OrderDraft, error) {
 	var f fieldErrors
-	d := OrderDraft{id: id, note: f.text("note", in.Note, 0, 500), discount: in.Discount}
+	d := OrderDraft{id: id, customer: in.CustomerID, note: f.text("note", in.Note, 0, 500), discount: in.Discount}
 
 	switch in.Discount.Type {
 	case DiscountNone:
@@ -189,8 +192,10 @@ func NewOrderDraft(id uuid.UUID, in OrderInput) (OrderDraft, error) {
 			}
 		case PaymentBankTransfer, PaymentEWallet:
 		case PaymentDebt:
-			// M4 has no customer to attach, so a debt is always refused.
-			debt = append(debt, kernel.FieldError{Field: field + "method", Message: "Bán nợ cần chọn khách hàng"})
+			// Any number of DEBT payments add up to the order's debt (M5 Q1).
+			if in.CustomerID == nil {
+				debt = append(debt, kernel.FieldError{Field: field + "method", Message: "Bán nợ cần chọn khách hàng"})
+			}
 		case PaymentDeposit:
 			f.add(field+"method", "Chưa trừ tiền cọc được ở đây")
 		default:
@@ -224,14 +229,16 @@ func NewOrderDraft(id uuid.UUID, in OrderInput) (OrderDraft, error) {
 
 // computeHash fingerprints the checked content, so a resend with the same
 // id is recognised whatever the JSON spacing or "2" versus "2.000" (Q7).
-// Struct fields marshal in declaration order, which keeps it stable.
+// Struct fields marshal in declaration order, which keeps it stable. An
+// order without a customer leaves the field out, so it hashes as in M4.
 func (d OrderDraft) computeHash() [sha256.Size]byte {
 	b, err := json.Marshal(struct {
+		Customer *uuid.UUID `json:",omitempty"`
 		Note     string
 		Discount DiscountInput
 		Lines    []DraftLine
 		Payments []Payment
-	}{d.note, d.discount, d.lines, d.payments})
+	}{d.customer, d.note, d.discount, d.lines, d.payments})
 	if err != nil {
 		panic(fmt.Sprintf("sales: hash order: %v", err)) // plain values always marshal
 	}
@@ -255,3 +262,6 @@ func (d OrderDraft) ProductIDs() []uuid.UUID {
 
 // Payments returns the checked payments.
 func (d OrderDraft) Payments() []Payment { return d.payments }
+
+// CustomerID returns who bought, or nil.
+func (d OrderDraft) CustomerID() *uuid.UUID { return d.customer }

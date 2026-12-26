@@ -40,8 +40,51 @@ func (q *Queries) CancelOrder(ctx context.Context, arg CancelOrderParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const customerPurchases = `-- name: CustomerPurchases :many
+SELECT o.store_id, count(*)::int AS order_count, sum(o.total)::bigint AS total
+FROM sales_orders o
+WHERE o.household_id = $1 AND o.customer_id = $2 AND o.status = 'COMPLETED'
+  AND ($3::uuid IS NULL OR o.store_id = $3)
+GROUP BY o.store_id
+`
+
+type CustomerPurchasesParams struct {
+	HouseholdID uuid.UUID
+	CustomerID  *uuid.UUID
+	StoreID     *uuid.UUID
+}
+
+type CustomerPurchasesRow struct {
+	StoreID    uuid.UUID
+	OrderCount int32
+	Total      int64
+}
+
+// What a customer bought, per store: completed orders only, a cancelled
+// one counts for nothing (UC-23). store_id is optional: none means every
+// store of the household.
+func (q *Queries) CustomerPurchases(ctx context.Context, arg CustomerPurchasesParams) ([]CustomerPurchasesRow, error) {
+	rows, err := q.db.Query(ctx, customerPurchases, arg.HouseholdID, arg.CustomerID, arg.StoreID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CustomerPurchasesRow
+	for rows.Next() {
+		var i CustomerPurchasesRow
+		if err := rows.Scan(&i.StoreID, &i.OrderCount, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getOrder = `-- name: GetOrder :one
-SELECT o.id, o.household_id, o.store_id, o.number, o.business_date, o.status, o.customer_id, o.subtotal, o.discount_type, o.discount_value, o.discount_amount, o.total, o.note, o.request_hash, o.version, o.created_by, o.created_at, o.completed_by, o.completed_at, o.cancelled_at, o.reversal_id, o.einvoice_ref, u.display_name AS seller_name, r.reason AS cancel_reason, r.total AS reversal_total,
+SELECT o.id, o.household_id, o.store_id, o.number, o.business_date, o.status, o.customer_id, o.subtotal, o.discount_type, o.discount_value, o.discount_amount, o.total, o.note, o.request_hash, o.version, o.created_by, o.created_at, o.completed_by, o.completed_at, o.cancelled_at, o.reversal_id, o.einvoice_ref, o.customer_name, o.customer_phone, u.display_name AS seller_name, r.reason AS cancel_reason, r.total AS reversal_total,
     cu.display_name AS cancelled_by_name
 FROM sales_orders o
 JOIN users u ON u.id = o.created_by
@@ -79,6 +122,8 @@ type GetOrderRow struct {
 	CancelledAt     *time.Time
 	ReversalID      *uuid.UUID
 	EinvoiceRef     *string
+	CustomerName    *string
+	CustomerPhone   *string
 	SellerName      string
 	CancelReason    *string
 	ReversalTotal   *int64
@@ -113,6 +158,8 @@ func (q *Queries) GetOrder(ctx context.Context, arg GetOrderParams) (GetOrderRow
 		&i.CancelledAt,
 		&i.ReversalID,
 		&i.EinvoiceRef,
+		&i.CustomerName,
+		&i.CustomerPhone,
 		&i.SellerName,
 		&i.CancelReason,
 		&i.ReversalTotal,
@@ -122,7 +169,7 @@ func (q *Queries) GetOrder(ctx context.Context, arg GetOrderParams) (GetOrderRow
 }
 
 const getOrderForUpdate = `-- name: GetOrderForUpdate :one
-SELECT id, household_id, store_id, number, business_date, status, customer_id, subtotal, discount_type, discount_value, discount_amount, total, note, request_hash, version, created_by, created_at, completed_by, completed_at, cancelled_at, reversal_id, einvoice_ref FROM sales_orders
+SELECT id, household_id, store_id, number, business_date, status, customer_id, subtotal, discount_type, discount_value, discount_amount, total, note, request_hash, version, created_by, created_at, completed_by, completed_at, cancelled_at, reversal_id, einvoice_ref, customer_name, customer_phone FROM sales_orders
 WHERE household_id = $1 AND store_id = $2 AND id = $3
 FOR UPDATE
 `
@@ -160,15 +207,19 @@ func (q *Queries) GetOrderForUpdate(ctx context.Context, arg GetOrderForUpdatePa
 		&i.CancelledAt,
 		&i.ReversalID,
 		&i.EinvoiceRef,
+		&i.CustomerName,
+		&i.CustomerPhone,
 	)
 	return i, err
 }
 
 const insertOrder = `-- name: InsertOrder :exec
-INSERT INTO sales_orders (id, household_id, store_id, number, business_date, status, subtotal, discount_type,
-    discount_value, discount_amount, total, note, request_hash, created_by, created_at, completed_by, completed_at)
-VALUES ($1, $2, $3, $4, $5, 'COMPLETED', $6, $7,
-    $8, $9, $10, $11, $12, $13, $14, $13, $14)
+INSERT INTO sales_orders (id, household_id, store_id, number, business_date, status, customer_id, customer_name,
+    customer_phone, subtotal, discount_type, discount_value, discount_amount, total, note, request_hash, created_by,
+    created_at, completed_by, completed_at)
+VALUES ($1, $2, $3, $4, $5, 'COMPLETED', $6,
+    $7, $8, $9, $10, $11, $12,
+    $13, $14, $15, $16, $17, $16, $17)
 `
 
 type InsertOrderParams struct {
@@ -177,6 +228,9 @@ type InsertOrderParams struct {
 	StoreID        uuid.UUID
 	Number         string
 	BusinessDate   time.Time
+	CustomerID     *uuid.UUID
+	CustomerName   *string
+	CustomerPhone  *string
 	Subtotal       int64
 	DiscountType   string
 	DiscountValue  int64
@@ -195,6 +249,9 @@ func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) error 
 		arg.StoreID,
 		arg.Number,
 		arg.BusinessDate,
+		arg.CustomerID,
+		arg.CustomerName,
+		arg.CustomerPhone,
 		arg.Subtotal,
 		arg.DiscountType,
 		arg.DiscountValue,
@@ -285,6 +342,105 @@ func (q *Queries) InsertPayments(ctx context.Context, arg InsertPaymentsParams) 
 	return err
 }
 
+const listCustomerOrders = `-- name: ListCustomerOrders :many
+SELECT o.id, o.household_id, o.store_id, o.number, o.business_date, o.status, o.customer_id, o.subtotal, o.discount_type, o.discount_value, o.discount_amount, o.total, o.note, o.request_hash, o.version, o.created_by, o.created_at, o.completed_by, o.completed_at, o.cancelled_at, o.reversal_id, o.einvoice_ref, o.customer_name, o.customer_phone, u.display_name AS seller_name
+FROM sales_orders o JOIN users u ON u.id = o.created_by
+WHERE o.household_id = $1 AND o.store_id = $2 AND o.customer_id = $3
+  AND ($4::uuid IS NULL OR o.id < $4)
+ORDER BY o.id DESC
+LIMIT $5
+`
+
+type ListCustomerOrdersParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	CustomerID  *uuid.UUID
+	Before      *uuid.UUID
+	RowLimit    int32
+}
+
+type ListCustomerOrdersRow struct {
+	ID             uuid.UUID
+	HouseholdID    uuid.UUID
+	StoreID        uuid.UUID
+	Number         string
+	BusinessDate   time.Time
+	Status         string
+	CustomerID     *uuid.UUID
+	Subtotal       int64
+	DiscountType   string
+	DiscountValue  int64
+	DiscountAmount int64
+	Total          int64
+	Note           string
+	RequestHash    []byte
+	Version        int32
+	CreatedBy      uuid.UUID
+	CreatedAt      time.Time
+	CompletedBy    *uuid.UUID
+	CompletedAt    *time.Time
+	CancelledAt    *time.Time
+	ReversalID     *uuid.UUID
+	EinvoiceRef    *string
+	CustomerName   *string
+	CustomerPhone  *string
+	SellerName     string
+}
+
+// A customer's orders at one store, newest first by keyset (UC-23). Staff
+// see them all here but open only their own (M5 plan Q8).
+func (q *Queries) ListCustomerOrders(ctx context.Context, arg ListCustomerOrdersParams) ([]ListCustomerOrdersRow, error) {
+	rows, err := q.db.Query(ctx, listCustomerOrders,
+		arg.HouseholdID,
+		arg.StoreID,
+		arg.CustomerID,
+		arg.Before,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCustomerOrdersRow
+	for rows.Next() {
+		var i ListCustomerOrdersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.HouseholdID,
+			&i.StoreID,
+			&i.Number,
+			&i.BusinessDate,
+			&i.Status,
+			&i.CustomerID,
+			&i.Subtotal,
+			&i.DiscountType,
+			&i.DiscountValue,
+			&i.DiscountAmount,
+			&i.Total,
+			&i.Note,
+			&i.RequestHash,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.CompletedBy,
+			&i.CompletedAt,
+			&i.CancelledAt,
+			&i.ReversalID,
+			&i.EinvoiceRef,
+			&i.CustomerName,
+			&i.CustomerPhone,
+			&i.SellerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrderLines = `-- name: ListOrderLines :many
 SELECT household_id, store_id, order_id, line_no, product_id, product_name, unit, options, quantity, unit_price, line_total, unit_cost, cost_missing, serial_unit_id, serial FROM sales_order_lines
 WHERE household_id = $1 AND store_id = $2 AND order_id = $3
@@ -334,7 +490,7 @@ func (q *Queries) ListOrderLines(ctx context.Context, arg ListOrderLinesParams) 
 }
 
 const listOrders = `-- name: ListOrders :many
-SELECT o.id, o.household_id, o.store_id, o.number, o.business_date, o.status, o.customer_id, o.subtotal, o.discount_type, o.discount_value, o.discount_amount, o.total, o.note, o.request_hash, o.version, o.created_by, o.created_at, o.completed_by, o.completed_at, o.cancelled_at, o.reversal_id, o.einvoice_ref, u.display_name AS seller_name
+SELECT o.id, o.household_id, o.store_id, o.number, o.business_date, o.status, o.customer_id, o.subtotal, o.discount_type, o.discount_value, o.discount_amount, o.total, o.note, o.request_hash, o.version, o.created_by, o.created_at, o.completed_by, o.completed_at, o.cancelled_at, o.reversal_id, o.einvoice_ref, o.customer_name, o.customer_phone, u.display_name AS seller_name
 FROM sales_orders o JOIN users u ON u.id = o.created_by
 WHERE o.household_id = $1 AND o.store_id = $2 AND o.business_date = $3
   AND ($4::uuid IS NULL OR o.created_by = $4)
@@ -377,6 +533,8 @@ type ListOrdersRow struct {
 	CancelledAt    *time.Time
 	ReversalID     *uuid.UUID
 	EinvoiceRef    *string
+	CustomerName   *string
+	CustomerPhone  *string
 	SellerName     string
 }
 
@@ -423,6 +581,8 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]ListO
 			&i.CancelledAt,
 			&i.ReversalID,
 			&i.EinvoiceRef,
+			&i.CustomerName,
+			&i.CustomerPhone,
 			&i.SellerName,
 		); err != nil {
 			return nil, err

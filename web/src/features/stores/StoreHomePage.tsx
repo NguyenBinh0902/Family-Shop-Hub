@@ -1,4 +1,4 @@
-import { TriangleAlert } from 'lucide-react'
+import { BookOpen, TriangleAlert } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 
 import { StoreDot } from '@/components/StoreDot'
@@ -9,11 +9,15 @@ import { StoreTypeIcon } from '@/components/StoreTypeIcon'
 import { can } from '@/lib/permissions'
 import { statusLabel } from '@/lib/stores'
 import { useStockSummary } from '@/features/inventory/api'
+import { DebtCard } from '@/features/customers/DebtCard'
 import { TodayCard } from '@/features/sales/TodayCard'
 
 import { useStore } from './api'
 
-/** A store's home page: today's sales (Q6) and the low-stock card. */
+/**
+ * A store's home page: today's sales (Q6), who owes and the cash book
+ * (M5 Q5), and the low-stock card.
+ */
 export function StoreHomePage() {
   const { storeId = '' } = useParams()
   const store = useStore(storeId)
@@ -43,6 +47,9 @@ export function StoreHomePage() {
       {s.capabilities.includes('core.pos') && can(s.role, 'sale.create') && (
         <TodayCard storeId={s.id} />
       )}
+      {s.capabilities.includes('core.customer') && can(s.role, 'customer.history.store') && (
+        <DebtCard storeId={s.id} />
+      )}
       {(summary.data?.lowStockCount ?? 0) > 0 && (
         // UC-15: the way in to restocking.
         <Link
@@ -53,6 +60,14 @@ export function StoreHomePage() {
           <span className="flex-1">{summary.data?.lowStockCount} sản phẩm sắp hết</span>
           <span aria-hidden>›</span>
         </Link>
+      )}
+      {s.capabilities.includes('core.cashbook') && can(s.role, 'cash.entry') && (
+        // M5 Q5: managers and owners.
+        <Button asChild variant="outline" className="h-11 justify-start text-base">
+          <Link to={`/stores/${s.id}/cashbook`}>
+            <BookOpen aria-hidden /> Sổ thu chi
+          </Link>
+        </Button>
       )}
       {s.role === 'OWNER' && (
         <Button asChild variant="outline" className="h-11 justify-start text-base">

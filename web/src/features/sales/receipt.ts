@@ -18,8 +18,16 @@ export type ReceiptRow =
 
 export type Paper = '58mm' | '80mm'
 
+/** What In and Chia sẻ need: the rows, and the name of the shared image. */
+export type Receipt = { rows: ReceiptRow[]; fileName: string; title: string }
+
 /** Thin spaces from Intl would print as boxes on some printers. */
-const money = (n: number) => formatMoney(n).replace(/\s/g, ' ')
+export const receiptMoney = (n: number) => formatMoney(n).replace(/\s/g, ' ')
+const money = receiptMoney
+
+export function orderReceipt(o: Order): Receipt {
+  return { rows: receiptRows(o), fileName: `hoa-don-${o.number}.png`, title: `Hóa đơn ${o.number}` }
+}
 
 /**
  * The receipt of an order, from its snapshot only (BR-10): reprinting an
@@ -37,6 +45,11 @@ export function receiptRows(o: Order): ReceiptRow[] {
     right: formatDateTime(o.completedAt ?? o.createdAt),
   })
   rows.push({ kind: 'text', text: `Người bán: ${o.sellerName}` })
+  // M5 Q14: the customer as at the sale.
+  if (o.customer) {
+    const phone = o.customer.phone ? ` · ${o.customer.phone}` : ''
+    rows.push({ kind: 'text', text: `Khách: ${o.customer.name}${phone}` })
+  }
   if (o.reversal) {
     rows.push({ kind: 'stamp', text: 'ĐÃ HỦY' })
     rows.push({
@@ -191,18 +204,18 @@ export function drawReceipt(rows: ReceiptRow[]): HTMLCanvasElement {
  * Shares the receipt image (UC-21 step 4): the system share sheet where the
  * browser can share files, otherwise a PNG download.
  */
-export async function shareReceipt(o: Order): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const canvas = drawReceipt(receiptRows(o))
+export async function shareReceipt(r: Receipt): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const canvas = drawReceipt(r.rows)
   const blob = await new Promise<Blob | null>((resolve) => {
     canvas.toBlob(resolve, 'image/png')
   })
   if (!blob) throw new Error('canvas: no image')
-  const name = `hoa-don-${o.number}.png`
+  const name = r.fileName
   const file = new File([blob], name, { type: 'image/png' })
   // Older browsers have no canShare at all, whatever the types say.
   if ('canShare' in navigator && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: `Hóa đơn ${o.number}` })
+      await navigator.share({ files: [file], title: r.title })
       return 'shared'
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled'

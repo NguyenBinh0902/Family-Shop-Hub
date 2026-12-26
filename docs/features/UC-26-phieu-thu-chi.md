@@ -20,5 +20,10 @@
 - **Given** gọi API sửa hoặc xóa phiếu **Then** không tồn tại endpoint đó.
 - **Given** Nhân viên **When** ghi phiếu chi **Then** 403.
 
+## Quyết định M5 (plan Q4, Q11, Q12)
+- Phiếu tay chỉ dùng danh mục `SALARY`, `RENT`, `UTILITIES`, `OTHER_EXPENSE` (chi), `OTHER_INCOME` (thu); danh mục hệ thống → lỗi trường. Số tiền > 0, ngày ≤ hôm nay giờ Việt Nam, không giới hạn lùi. Mã phiếu UUID v7 do client sinh, gửi lại an toàn. Luật chọn tài khoản/ví như UC-16; cửa hàng tạm ngưng → `BR-05`.
+- Điều chỉnh: chỉ phiếu `MANUAL` gốc, bao nhiêu lần cũng được; phiếu gốc + Σ điều chỉnh ≥ 0 (về 0 coi như hủy phiếu). Phiếu điều chỉnh có cùng hướng, danh mục, hình thức, tài khoản với phiếu gốc, ngày = hôm nay, ghi chú = lý do (bắt buộc), nhật ký `cash_entry.adjusted` (BR-26). Điều chỉnh phiếu hệ thống hoặc phiếu điều chỉnh → 409 `CASH_ENTRY_NOT_ADJUSTABLE`.
+- Sổ: lọc `from`/`to` (mặc định đầu tháng tới hôm nay) và danh mục, mới nhất trước, có phân trang; kèm tổng thu, tổng chi của khoảng đã tính điều chỉnh. Phiếu hệ thống có liên kết tới phiếu nhập hoặc biên nhận thu nợ.
+
 ## API gợi ý
 `GET/POST /api/v1/stores/{storeId}/cash-entries` · `POST .../cash-entries/{id}/adjustments`

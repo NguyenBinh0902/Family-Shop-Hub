@@ -14,5 +14,11 @@
 - **Given** cùng khách **When** nhân viên quán trà sữa xem **Then** chỉ thấy nợ 50.000 và đơn của quán.
 - Đơn đã hủy hiển thị trạng thái "Đã hủy" và không tính vào tổng đã mua.
 
+## Quyết định M5 (plan Q8)
+- "Tại cửa hàng này": tổng đã mua = Σ `total` đơn `COMPLETED` (không tính đơn đã hủy), số đơn, nợ còn lại, các khoản nợ đang mở (cũ nhất trước), danh sách đơn mới nhất trước có phân trang.
+- Nhân viên thấy mọi đơn của khách ở cửa hàng mình nhưng chỉ mở chi tiết được đơn mình tạo (M4 plan Q2).
+- "Toàn hộ" (`customer.history.household`, chỉ Chủ hộ): tổng đã mua và nợ còn lại theo từng cửa hàng, kể cả cửa hàng đã đóng.
+- Trang chủ cửa hàng có thẻ "Khách đang nợ": số khách và tổng nợ còn lại tại cửa hàng (`GET .../receivables/summary`, plan Q15).
+
 ## API gợi ý
 `GET /api/v1/stores/{storeId}/customers/{id}` · `GET /api/v1/stores/{storeId}/customers/{id}/orders` · `GET /api/v1/households/{householdId}/customers/{id}/summary`

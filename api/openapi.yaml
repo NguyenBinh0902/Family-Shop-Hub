@@ -24,6 +24,10 @@ tags:
     description: Nhà cung cấp, nhập hàng, kiểm kê, tồn kho
   - name: sales
     description: Bán hàng, hủy đơn, hóa đơn
+  - name: customer
+    description: Khách hàng, công nợ, thu nợ
+  - name: cashbook
+    description: Phiếu thu chi, sổ thu chi
   - name: reporting
     description: Số liệu tổng hợp, tính từ dữ liệu gốc (BR-24).
 paths:
@@ -655,7 +659,7 @@ paths:
         - { name: uncategorised, in: query, description: true chỉ lấy sản phẩm chưa phân nhóm., schema: { type: boolean } }
         - { name: sellable, in: query, description: true chỉ lấy sản phẩm bán trực tiếp (hiện ở POS)., schema: { type: boolean } }
         - { name: stockTracking, in: query, schema: { $ref: "#/components/schemas/StockTracking" } }
-        - { name: q, in: query, description: Tìm theo tên hoặc SKU, không phân biệt hoa thường và dấu., schema: { type: string } }
+        - { name: q, in: query, description: "Tìm theo tên hoặc SKU, không phân biệt hoa thường và dấu.", schema: { type: string } }
       responses:
         "200":
           description: Kết quả
@@ -967,7 +971,8 @@ paths:
       summary: >-
         Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409
         DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409
-        BR-13; tổng thanh toán lệch → 422 BR-18.
+        BR-13; tổng thanh toán lệch → 422 BR-18. Ghi nợ không chọn khách → 422 BR-19; khách không có trong hộ → 422
+        CUSTOMER_NOT_FOUND. Đơn có khoản DEBT mở một khoản nợ cho khách (M5 Q1).
       requestBody:
         required: true
         content:
@@ -1041,6 +1046,7 @@ paths:
       tags: [sales]
       summary: >-
         Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED.
+        Đơn nợ chưa thu đồng nào: khoản nợ thành VOIDED; đã thu một phần → 409 DEBT_COLLECTED, không đổi gì (M5 Q9).
       requestBody:
         required: true
         content:
@@ -1052,6 +1058,257 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/customers:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listCustomers
+      tags: [customer]
+      summary: >-
+        Tìm khách trong cả hộ (UC-22, Q7): q khớp đầu số điện thoại hoặc tên không dấu; không có q thì mọi khách.
+        Theo tên. Mỗi khách kèm nợ còn lại tại cửa hàng này, không có gì của cửa hàng khác (BR-21).
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: owing, in: query, description: Chỉ khách đang nợ tại cửa hàng này., schema: { type: boolean, default: false } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerPage" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createCustomer
+      tags: [customer]
+      summary: Thêm khách của hộ (UC-22). Số điện thoại đã có trong hộ → 200 với khách đó và existing = true (BR-20).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerInput" }
+      responses:
+        "200":
+          description: Số điện thoại đã là của khách này
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerCreated" }
+        "201":
+          description: Khách mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerCreated" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/customers/{customerId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: customerId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getCustomer
+      tags: [customer]
+      summary: Khách, tổng đã mua và nợ tại cửa hàng này, các khoản nợ đang mở cũ nhất trước (UC-23, BR-21).
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerDetail" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateCustomer
+      tags: [customer]
+      summary: Sửa tên, số điện thoại, ghi chú (Q2). Số của khách khác trong hộ → 409 PHONE_TAKEN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerInput" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/customers/{customerId}/orders:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: customerId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listCustomerOrders
+      tags: [sales]
+      summary: >-
+        Đơn của khách tại cửa hàng này, mới nhất trước (UC-23). Nhân viên thấy hết nhưng chỉ mở được đơn mình tạo
+        (M5 plan Q8).
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderPage" }
+        default: { $ref: "#/components/responses/Error" }
+  /households/{householdId}/customers/{customerId}/summary:
+    parameters:
+      - { name: householdId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: customerId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getCustomerHouseholdSummary
+      tags: [customer]
+      summary: Tổng đã mua và nợ của khách theo từng cửa hàng của hộ, kể cả cửa hàng đã đóng (UC-23). Chỉ Chủ hộ.
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerHouseholdSummary" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/receivables/summary:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getDebtSummary
+      tags: [customer]
+      summary: Số khách đang nợ và tổng nợ còn lại tại cửa hàng, cho thẻ ở trang chủ (M5 plan Q15).
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DebtSummary" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/debt-collections:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: collectDebt
+      tags: [customer]
+      summary: >-
+        Thu nợ (UC-24): phân bổ vào các khoản nợ mở của khách tại cửa hàng, cũ nhất trước, và ghi phiếu thu
+        DEBT_COLLECTION (BR-31). Vượt tổng nợ còn lại tại cửa hàng → 422 BR-22. Gửi lại cùng id với cùng nội dung
+        trả biên nhận đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DebtCollectionInput" }
+      responses:
+        "200":
+          description: Biên nhận đã có với id này và cùng nội dung
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DebtCollection" }
+        "201":
+          description: Biên nhận mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DebtCollection" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/debt-collections/{collectionId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: collectionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getDebtCollection
+      tags: [customer]
+      summary: Một biên nhận thu nợ với đủ dữ liệu để in lại (M5 plan Q3).
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DebtCollection" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/cash-entries:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listCashEntries
+      tags: [cashbook]
+      summary: >-
+        Sổ thu chi (UC-26): phiếu của khoảng ngày, mới nhất trước, kèm tổng thu và tổng chi của khoảng (đã tính
+        điều chỉnh). Mặc định từ đầu tháng tới hôm nay theo giờ Việt Nam (M5 plan Q12).
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: category, in: query, schema: { $ref: "#/components/schemas/CashCategory" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashBook" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createCashEntry
+      tags: [cashbook]
+      summary: >-
+        Ghi phiếu thu chi tay (UC-26). Chỉ danh mục tay; ngày không ở tương lai. Phiếu bất biến, không có API sửa
+        hay xóa (BR-23). Gửi lại cùng id với cùng nội dung trả phiếu đã có (200).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CashEntryInput" }
+      responses:
+        "200":
+          description: Phiếu đã có với id này và cùng nội dung
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashEntry" }
+        "201":
+          description: Phiếu mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashEntry" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/cash-entries/{entryId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getCashEntry
+      tags: [cashbook]
+      summary: Một phiếu kèm các phiếu điều chỉnh và tổng sau điều chỉnh.
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashEntryDetail" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/cash-entries/{entryId}/adjustments:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: adjustCashEntry
+      tags: [cashbook]
+      summary: >-
+        Điều chỉnh phiếu tay gốc bằng số chênh lệch (âm được) và lý do (BR-23, M5 plan Q4): phiếu gốc + Σ điều
+        chỉnh ≥ 0. Phiếu hệ thống hoặc phiếu điều chỉnh → 409 CASH_ENTRY_NOT_ADJUSTABLE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CashAdjustmentInput" }
+      responses:
+        "200":
+          description: Điều chỉnh đã có với id này và cùng nội dung
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashEntryDetail" }
+        "201":
+          description: Phiếu gốc kèm điều chỉnh mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashEntryDetail" }
         default: { $ref: "#/components/responses/Error" }
 components:
   headers:
@@ -1364,6 +1621,215 @@ components:
       description: Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
       pattern: '^-?[0-9]+(\.[0-9]{1,3})?$'
       example: "0.5"
+    CustomerInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 120 }
+        phone: { type: string, description: Bỏ trống nếu khách không cho số. }
+        note: { type: string, maxLength: 500 }
+    Customer:
+      type: object
+      required: [id, name, note, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
+    CustomerCreated:
+      type: object
+      required: [customer, existing]
+      properties:
+        customer: { $ref: "#/components/schemas/Customer" }
+        existing: { type: boolean, description: Số điện thoại đã là của khách này; không tạo mới (BR-20). }
+    CustomerHit:
+      type: object
+      required: [id, name, debt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
+        debt: { $ref: "#/components/schemas/Money", description: Nợ còn lại tại cửa hàng đang xem. }
+    CustomerPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CustomerHit" }
+        nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
+    Receivable:
+      type: object
+      required: [id, orderId, orderNumber, original, remaining, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        orderId: { type: string, format: uuid }
+        orderNumber: { type: string }
+        original: { $ref: "#/components/schemas/Money" }
+        remaining: { $ref: "#/components/schemas/Money" }
+        createdAt: { type: string, format: date-time }
+    CustomerStoreSummary:
+      type: object
+      required: [orderCount, totalBought, debt]
+      properties:
+        orderCount: { type: integer, description: Đơn hoàn tất; đơn đã hủy không tính. }
+        totalBought: { $ref: "#/components/schemas/Money" }
+        debt: { $ref: "#/components/schemas/Money" }
+    CustomerDetail:
+      type: object
+      required: [customer, store, openDebts]
+      properties:
+        customer: { $ref: "#/components/schemas/Customer" }
+        store: { $ref: "#/components/schemas/CustomerStoreSummary" }
+        openDebts:
+          type: array
+          description: Cũ nhất trước, thứ tự thu nợ trả (BR-22).
+          items: { $ref: "#/components/schemas/Receivable" }
+    CustomerStoreLine:
+      type: object
+      required: [storeId, storeName, closed, orderCount, totalBought, debt]
+      properties:
+        storeId: { type: string, format: uuid }
+        storeName: { type: string }
+        closed: { type: boolean }
+        orderCount: { type: integer }
+        totalBought: { $ref: "#/components/schemas/Money" }
+        debt: { $ref: "#/components/schemas/Money" }
+    CustomerHouseholdSummary:
+      type: object
+      required: [totalBought, debt, stores]
+      properties:
+        totalBought: { $ref: "#/components/schemas/Money" }
+        debt: { $ref: "#/components/schemas/Money" }
+        stores:
+          type: array
+          description: Các cửa hàng khách đã mua hoặc còn nợ, theo tên.
+          items: { $ref: "#/components/schemas/CustomerStoreLine" }
+    DebtSummary:
+      type: object
+      required: [customerCount, total]
+      properties:
+        customerCount: { type: integer }
+        total: { $ref: "#/components/schemas/Money" }
+    CollectionMethod:
+      type: string
+      enum: [CASH, BANK_TRANSFER, EWALLET]
+    DebtCollectionInput:
+      type: object
+      required: [id, customerId, amount, method]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh (BR-17). }
+        customerId: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/Money" }
+        method: { $ref: "#/components/schemas/CollectionMethod" }
+        accountId: { type: string, format: uuid, description: Tài khoản/ví nhận tiền; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4). }
+        note: { type: string, description: Tối đa 500 ký tự. }
+    CashDirection:
+      type: string
+      enum: [INCOME, EXPENSE]
+    CashCategory:
+      type: string
+      description: >-
+        Danh mục tay - chi SALARY, RENT, UTILITIES, OTHER_EXPENSE; thu OTHER_INCOME. Danh mục hệ thống -
+        PURCHASE_PAYMENT, DEBT_COLLECTION, DEPOSIT_RECEIVED, DEPOSIT_REFUND.
+      enum: [SALARY, RENT, UTILITIES, OTHER_EXPENSE, OTHER_INCOME, PURCHASE_PAYMENT, DEBT_COLLECTION, DEPOSIT_RECEIVED,
+        DEPOSIT_REFUND]
+    CashSource:
+      type: string
+      enum: [MANUAL, SYSTEM]
+    CashEntryInput:
+      type: object
+      required: [id, direction, category, amount, method, occurredOn]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh (BR-17). }
+        direction: { $ref: "#/components/schemas/CashDirection" }
+        category: { $ref: "#/components/schemas/CashCategory" }
+        amount: { $ref: "#/components/schemas/Money" }
+        method: { $ref: "#/components/schemas/CollectionMethod" }
+        accountId: { type: string, format: uuid, description: Tài khoản/ví; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4). }
+        occurredOn: { type: string, format: date, description: "Ngày nghiệp vụ, không ở tương lai." }
+        note: { type: string, description: Tối đa 500 ký tự. }
+    CashAdjustmentInput:
+      type: object
+      required: [id, amount, reason]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh (BR-17). }
+        amount: { type: integer, format: int64, description: "Số chênh lệch, khác 0, âm được." }
+        reason: { type: string, description: "Bắt buộc, tối đa 500 ký tự." }
+    CashEntry:
+      type: object
+      required: [id, direction, category, amount, method, occurredOn, note, source, createdBy, createdByName, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        direction: { $ref: "#/components/schemas/CashDirection" }
+        category: { $ref: "#/components/schemas/CashCategory" }
+        amount: { type: integer, format: int64, description: Âm được ở phiếu điều chỉnh. }
+        method: { $ref: "#/components/schemas/CollectionMethod" }
+        accountId: { type: string, format: uuid }
+        accountName: { type: string }
+        accountLast4: { type: string }
+        occurredOn: { type: string, format: date }
+        note: { type: string, description: "Ghi chú, hoặc lý do với phiếu điều chỉnh." }
+        source: { $ref: "#/components/schemas/CashSource" }
+        refType: { type: string, description: "Chứng từ gốc của phiếu hệ thống: purchase_receipt hoặc debt_collection." }
+        refId: { type: string, format: uuid }
+        adjustsEntryId: { type: string, format: uuid, description: Phiếu gốc mà phiếu này điều chỉnh. }
+        createdBy: { type: string, format: uuid }
+        createdByName: { type: string }
+        createdAt: { type: string, format: date-time }
+    CashEntryDetail:
+      type: object
+      required: [entry, adjustments, total, adjustable]
+      properties:
+        entry: { $ref: "#/components/schemas/CashEntry" }
+        adjustments:
+          type: array
+          description: Các phiếu điều chỉnh, cũ nhất trước.
+          items: { $ref: "#/components/schemas/CashEntry" }
+        total: { $ref: "#/components/schemas/Money", description: Phiếu gốc cộng các điều chỉnh. }
+        adjustable: { type: boolean, description: Chỉ phiếu tay gốc. }
+    CashBook:
+      type: object
+      required: [from, to, income, expense, items]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        income: { $ref: "#/components/schemas/Money", description: "Tổng thu của khoảng, đã tính điều chỉnh." }
+        expense: { $ref: "#/components/schemas/Money", description: "Tổng chi của khoảng, đã tính điều chỉnh." }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CashEntry" }
+        nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
+    DebtAllocation:
+      type: object
+      required: [orderId, orderNumber, amount]
+      properties:
+        orderId: { type: string, format: uuid }
+        orderNumber: { type: string }
+        amount: { $ref: "#/components/schemas/Money" }
+    DebtCollection:
+      type: object
+      description: Biên nhận thu nợ, đủ để in (M5 plan Q3).
+      required: [id, customer, amount, method, note, debtAfter, collectorName, createdBy, createdAt, store, allocations]
+      properties:
+        id: { type: string, format: uuid }
+        customer: { $ref: "#/components/schemas/OrderCustomer" }
+        amount: { $ref: "#/components/schemas/Money" }
+        method: { $ref: "#/components/schemas/CollectionMethod" }
+        accountId: { type: string, format: uuid }
+        accountName: { type: string }
+        accountLast4: { type: string }
+        note: { type: string }
+        debtAfter: { $ref: "#/components/schemas/Money", description: Khách còn nợ tại cửa hàng sau lần thu này. }
+        collectorName: { type: string }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        store: { $ref: "#/components/schemas/OrderStore" }
+        allocations:
+          type: array
+          description: Khoản nợ được trả, cũ nhất trước.
+          items: { $ref: "#/components/schemas/DebtAllocation" }
     Money:
       type: integer
       format: int64
@@ -1400,7 +1866,7 @@ components:
           type: array
           description: Lựa chọn cho select và multiselect.
           items: { type: string }
-        deprecated: { type: boolean, description: Trường cũ, không còn bắt buộc; ẩn khỏi form tạo mới. }
+        deprecated: { type: boolean, description: "Trường cũ, không còn bắt buộc; ẩn khỏi form tạo mới." }
     StockTracking:
       type: string
       enum: [NONE, QUANTITY, SERIAL]
@@ -1423,7 +1889,7 @@ components:
         sku: { type: string }
         unit: { type: string, example: ml }
         sellPrice: { $ref: "#/components/schemas/Money" }
-        isSellable: { type: boolean, description: false cho nguyên liệu, không hiện ở POS. }
+        isSellable: { type: boolean, description: "false cho nguyên liệu, không hiện ở POS." }
         minStock: { $ref: "#/components/schemas/Quantity" }
         attributes: { $ref: "#/components/schemas/ProductAttributes" }
     Product:
@@ -1501,7 +1967,7 @@ components:
         productName: { type: string }
         unit: { type: string }
         quantity: { $ref: "#/components/schemas/Quantity" }
-        unitCost: { $ref: "#/components/schemas/Money", description: Thành tiền chia số lượng, làm tròn tới đồng; chỉ để hiển thị. }
+        unitCost: { $ref: "#/components/schemas/Money", description: "Thành tiền chia số lượng, làm tròn tới đồng; chỉ để hiển thị." }
         lineTotal: { $ref: "#/components/schemas/Money" }
     PurchaseReceiptSummary:
       type: object
@@ -1596,7 +2062,7 @@ components:
         minStock: { $ref: "#/components/schemas/Quantity", description: Ngưỡng Sắp hết; không có = không cảnh báo. }
         onHand: { $ref: "#/components/schemas/Quantity", description: 0 khi chưa nhập lần nào. }
         avgCost: { $ref: "#/components/schemas/Money", description: Giá vốn bình quân; chỉ có với quyền cost.view và khi đã có giá vốn. }
-        low: { type: boolean, description: Sắp hết (đang bán, có minStock, tồn ≤ minStock). }
+        low: { type: boolean, description: "Sắp hết (đang bán, có minStock, tồn ≤ minStock)." }
     StockSummary:
       type: object
       required: [lowStockCount]
@@ -1653,7 +2119,7 @@ components:
           example: Bắt buộc
     SalePaymentMethod:
       type: string
-      description: DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+      description: DEBT (ghi nợ) cần khách hàng (BR-19); DEPOSIT cần phiếu cọc (M6), hiện bị từ chối.
       enum: [CASH, BANK_TRANSFER, EWALLET, DEBT, DEPOSIT]
     DiscountType:
       type: string
@@ -1681,12 +2147,13 @@ components:
         method: { $ref: "#/components/schemas/SalePaymentMethod" }
         accountId: { type: string, format: uuid, description: Tài khoản/ví nhận tiền; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (Q4). }
         amount: { $ref: "#/components/schemas/Money" }
-        tendered: { $ref: "#/components/schemas/Money", description: Tiền khách đưa, chỉ với tiền mặt, ≥ amount. }
+        tendered: { $ref: "#/components/schemas/Money", description: "Tiền khách đưa, chỉ với tiền mặt, ≥ amount." }
     OrderInput:
       type: object
       required: [id, lines, payments]
       properties:
         id: { type: string, format: uuid, description: UUID v7 do client sinh (BR-17). }
+        customerId: { type: string, format: uuid, description: Khách mua; bắt buộc khi có khoản DEBT (BR-19). }
         note: { type: string }
         discount: { $ref: "#/components/schemas/OrderDiscount" }
         lines:
@@ -1734,6 +2201,14 @@ components:
         total: { $ref: "#/components/schemas/Money" }
         cancelledAt: { type: string, format: date-time }
         cancelledByName: { type: string }
+    OrderCustomer:
+      type: object
+      description: Tên và SĐT khách lúc bán (snapshot), in trên hóa đơn (M5 Q14).
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
     Order:
       type: object
       required: [id, number, businessDate, status, subtotal, discount, discountAmount, total, note, createdBy, sellerName,
@@ -1749,9 +2224,10 @@ components:
         total: { $ref: "#/components/schemas/Money" }
         note: { type: string }
         createdBy: { type: string, format: uuid }
-        sellerName: { type: string, description: Tên người bán, còn cả khi thành viên đã bị thu hồi (UC-04). }
+        sellerName: { type: string, description: "Tên người bán, còn cả khi thành viên đã bị thu hồi (UC-04)." }
         createdAt: { type: string, format: date-time }
         completedAt: { type: string, format: date-time }
+        customer: { $ref: "#/components/schemas/OrderCustomer" }
         store: { $ref: "#/components/schemas/OrderStore" }
         lines:
           type: array
@@ -1764,7 +2240,7 @@ components:
       type: object
       required: [reason]
       properties:
-        reason: { type: string, description: Lý do hủy, 1–500 ký tự. }
+        reason: { type: string, description: "Lý do hủy, 1–500 ký tự." }
     OrderSummary:
       type: object
       required: [id, number, businessDate, status, total, createdBy, sellerName, createdAt]
@@ -1776,6 +2252,7 @@ components:
         total: { $ref: "#/components/schemas/Money" }
         createdBy: { type: string, format: uuid }
         sellerName: { type: string }
+        customerName: { type: string }
         createdAt: { type: string, format: date-time }
         completedAt: { type: string, format: date-time }
         cancelledAt: { type: string, format: date-time }

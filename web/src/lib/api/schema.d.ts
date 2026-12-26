@@ -867,7 +867,7 @@ export interface paths {
         /** Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2) */
         get: operations["listOrders"];
         put?: never;
-        /** Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18. */
+        /** Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18. Ghi nợ không chọn khách → 422 BR-19; khách không có trong hộ → 422 CUSTOMER_NOT_FOUND. Đơn có khoản DEBT mở một khoản nợ cho khách (M5 Q1). */
         post: operations["createOrder"];
         delete?: never;
         options?: never;
@@ -945,8 +945,207 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED. */
+        /** Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED. Đơn nợ chưa thu đồng nào: khoản nợ thành VOIDED; đã thu một phần → 409 DEBT_COLLECTED, không đổi gì (M5 Q9). */
         post: operations["cancelOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Tìm khách trong cả hộ (UC-22, Q7): q khớp đầu số điện thoại hoặc tên không dấu; không có q thì mọi khách. Theo tên. Mỗi khách kèm nợ còn lại tại cửa hàng này, không có gì của cửa hàng khác (BR-21). */
+        get: operations["listCustomers"];
+        put?: never;
+        /** Thêm khách của hộ (UC-22). Số điện thoại đã có trong hộ → 200 với khách đó và existing = true (BR-20). */
+        post: operations["createCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/customers/{customerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        /** Khách, tổng đã mua và nợ tại cửa hàng này, các khoản nợ đang mở cũ nhất trước (UC-23, BR-21). */
+        get: operations["getCustomer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Sửa tên, số điện thoại, ghi chú (Q2). Số của khách khác trong hộ → 409 PHONE_TAKEN. */
+        patch: operations["updateCustomer"];
+        trace?: never;
+    };
+    "/stores/{storeId}/customers/{customerId}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        /** Đơn của khách tại cửa hàng này, mới nhất trước (UC-23). Nhân viên thấy hết nhưng chỉ mở được đơn mình tạo (M5 plan Q8). */
+        get: operations["listCustomerOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/customers/{customerId}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        /** Tổng đã mua và nợ của khách theo từng cửa hàng của hộ, kể cả cửa hàng đã đóng (UC-23). Chỉ Chủ hộ. */
+        get: operations["getCustomerHouseholdSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/receivables/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Số khách đang nợ và tổng nợ còn lại tại cửa hàng, cho thẻ ở trang chủ (M5 plan Q15). */
+        get: operations["getDebtSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/debt-collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Thu nợ (UC-24): phân bổ vào các khoản nợ mở của khách tại cửa hàng, cũ nhất trước, và ghi phiếu thu DEBT_COLLECTION (BR-31). Vượt tổng nợ còn lại tại cửa hàng → 422 BR-22. Gửi lại cùng id với cùng nội dung trả biên nhận đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. */
+        post: operations["collectDebt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/debt-collections/{collectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        /** Một biên nhận thu nợ với đủ dữ liệu để in lại (M5 plan Q3). */
+        get: operations["getDebtCollection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/cash-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Sổ thu chi (UC-26): phiếu của khoảng ngày, mới nhất trước, kèm tổng thu và tổng chi của khoảng (đã tính điều chỉnh). Mặc định từ đầu tháng tới hôm nay theo giờ Việt Nam (M5 plan Q12). */
+        get: operations["listCashEntries"];
+        put?: never;
+        /** Ghi phiếu thu chi tay (UC-26). Chỉ danh mục tay; ngày không ở tương lai. Phiếu bất biến, không có API sửa hay xóa (BR-23). Gửi lại cùng id với cùng nội dung trả phiếu đã có (200). */
+        post: operations["createCashEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/cash-entries/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        /** Một phiếu kèm các phiếu điều chỉnh và tổng sau điều chỉnh. */
+        get: operations["getCashEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/cash-entries/{entryId}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Điều chỉnh phiếu tay gốc bằng số chênh lệch (âm được) và lý do (BR-23, M5 plan Q4): phiếu gốc + Σ điều chỉnh ≥ 0. Phiếu hệ thống hoặc phiếu điều chỉnh → 409 CASH_ENTRY_NOT_ADJUSTABLE. */
+        post: operations["adjustCashEntry"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1206,6 +1405,239 @@ export interface components {
          * @example 0.5
          */
         Quantity: string;
+        CustomerInput: {
+            name: string;
+            /** @description Bỏ trống nếu khách không cho số. */
+            phone?: string;
+            note?: string;
+        };
+        Customer: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone?: string;
+            note: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CustomerCreated: {
+            customer: components["schemas"]["Customer"];
+            /** @description Số điện thoại đã là của khách này; không tạo mới (BR-20). */
+            existing: boolean;
+        };
+        CustomerHit: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone?: string;
+            /** @description Nợ còn lại tại cửa hàng đang xem. */
+            debt: components["schemas"]["Money"];
+        };
+        CustomerPage: {
+            items: components["schemas"]["CustomerHit"][];
+            /**
+             * Format: uuid
+             * @description Không có khi đã hết.
+             */
+            nextCursor?: string;
+        };
+        Receivable: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            orderNumber: string;
+            original: components["schemas"]["Money"];
+            remaining: components["schemas"]["Money"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CustomerStoreSummary: {
+            /** @description Đơn hoàn tất; đơn đã hủy không tính. */
+            orderCount: number;
+            totalBought: components["schemas"]["Money"];
+            debt: components["schemas"]["Money"];
+        };
+        CustomerDetail: {
+            customer: components["schemas"]["Customer"];
+            store: components["schemas"]["CustomerStoreSummary"];
+            /** @description Cũ nhất trước, thứ tự thu nợ trả (BR-22). */
+            openDebts: components["schemas"]["Receivable"][];
+        };
+        CustomerStoreLine: {
+            /** Format: uuid */
+            storeId: string;
+            storeName: string;
+            closed: boolean;
+            orderCount: number;
+            totalBought: components["schemas"]["Money"];
+            debt: components["schemas"]["Money"];
+        };
+        CustomerHouseholdSummary: {
+            totalBought: components["schemas"]["Money"];
+            debt: components["schemas"]["Money"];
+            /** @description Các cửa hàng khách đã mua hoặc còn nợ, theo tên. */
+            stores: components["schemas"]["CustomerStoreLine"][];
+        };
+        DebtSummary: {
+            customerCount: number;
+            total: components["schemas"]["Money"];
+        };
+        /** @enum {string} */
+        CollectionMethod: "CASH" | "BANK_TRANSFER" | "EWALLET";
+        DebtCollectionInput: {
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh (BR-17).
+             */
+            id: string;
+            /** Format: uuid */
+            customerId: string;
+            amount: components["schemas"]["Money"];
+            method: components["schemas"]["CollectionMethod"];
+            /**
+             * Format: uuid
+             * @description Tài khoản/ví nhận tiền; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4).
+             */
+            accountId?: string;
+            /** @description Tối đa 500 ký tự. */
+            note?: string;
+        };
+        /** @enum {string} */
+        CashDirection: "INCOME" | "EXPENSE";
+        /**
+         * @description Danh mục tay - chi SALARY, RENT, UTILITIES, OTHER_EXPENSE; thu OTHER_INCOME. Danh mục hệ thống - PURCHASE_PAYMENT, DEBT_COLLECTION, DEPOSIT_RECEIVED, DEPOSIT_REFUND.
+         * @enum {string}
+         */
+        CashCategory: "SALARY" | "RENT" | "UTILITIES" | "OTHER_EXPENSE" | "OTHER_INCOME" | "PURCHASE_PAYMENT" | "DEBT_COLLECTION" | "DEPOSIT_RECEIVED" | "DEPOSIT_REFUND";
+        /** @enum {string} */
+        CashSource: "MANUAL" | "SYSTEM";
+        CashEntryInput: {
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh (BR-17).
+             */
+            id: string;
+            direction: components["schemas"]["CashDirection"];
+            category: components["schemas"]["CashCategory"];
+            amount: components["schemas"]["Money"];
+            method: components["schemas"]["CollectionMethod"];
+            /**
+             * Format: uuid
+             * @description Tài khoản/ví; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4).
+             */
+            accountId?: string;
+            /**
+             * Format: date
+             * @description Ngày nghiệp vụ, không ở tương lai.
+             */
+            occurredOn: string;
+            /** @description Tối đa 500 ký tự. */
+            note?: string;
+        };
+        CashAdjustmentInput: {
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh (BR-17).
+             */
+            id: string;
+            /**
+             * Format: int64
+             * @description Số chênh lệch, khác 0, âm được.
+             */
+            amount: number;
+            /** @description Bắt buộc, tối đa 500 ký tự. */
+            reason: string;
+        };
+        CashEntry: {
+            /** Format: uuid */
+            id: string;
+            direction: components["schemas"]["CashDirection"];
+            category: components["schemas"]["CashCategory"];
+            /**
+             * Format: int64
+             * @description Âm được ở phiếu điều chỉnh.
+             */
+            amount: number;
+            method: components["schemas"]["CollectionMethod"];
+            /** Format: uuid */
+            accountId?: string;
+            accountName?: string;
+            accountLast4?: string;
+            /** Format: date */
+            occurredOn: string;
+            /** @description Ghi chú, hoặc lý do với phiếu điều chỉnh. */
+            note: string;
+            source: components["schemas"]["CashSource"];
+            /** @description Chứng từ gốc của phiếu hệ thống: purchase_receipt hoặc debt_collection. */
+            refType?: string;
+            /** Format: uuid */
+            refId?: string;
+            /**
+             * Format: uuid
+             * @description Phiếu gốc mà phiếu này điều chỉnh.
+             */
+            adjustsEntryId?: string;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CashEntryDetail: {
+            entry: components["schemas"]["CashEntry"];
+            /** @description Các phiếu điều chỉnh, cũ nhất trước. */
+            adjustments: components["schemas"]["CashEntry"][];
+            /** @description Phiếu gốc cộng các điều chỉnh. */
+            total: components["schemas"]["Money"];
+            /** @description Chỉ phiếu tay gốc. */
+            adjustable: boolean;
+        };
+        CashBook: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description Tổng thu của khoảng, đã tính điều chỉnh. */
+            income: components["schemas"]["Money"];
+            /** @description Tổng chi của khoảng, đã tính điều chỉnh. */
+            expense: components["schemas"]["Money"];
+            items: components["schemas"]["CashEntry"][];
+            /**
+             * Format: uuid
+             * @description Không có khi đã hết.
+             */
+            nextCursor?: string;
+        };
+        DebtAllocation: {
+            /** Format: uuid */
+            orderId: string;
+            orderNumber: string;
+            amount: components["schemas"]["Money"];
+        };
+        /** @description Biên nhận thu nợ, đủ để in (M5 plan Q3). */
+        DebtCollection: {
+            /** Format: uuid */
+            id: string;
+            customer: components["schemas"]["OrderCustomer"];
+            amount: components["schemas"]["Money"];
+            method: components["schemas"]["CollectionMethod"];
+            /** Format: uuid */
+            accountId?: string;
+            accountName?: string;
+            accountLast4?: string;
+            note: string;
+            /** @description Khách còn nợ tại cửa hàng sau lần thu này. */
+            debtAfter: components["schemas"]["Money"];
+            collectorName: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            store: components["schemas"]["OrderStore"];
+            /** @description Khoản nợ được trả, cũ nhất trước. */
+            allocations: components["schemas"]["DebtAllocation"][];
+        };
         /**
          * Format: int64
          * @description Số tiền nguyên, đơn vị đồng.
@@ -1233,7 +1665,7 @@ export interface components {
             required: boolean;
             /** @description Lựa chọn cho select và multiselect. */
             options: string[];
-            /** @description Trường cũ */
+            /** @description Trường cũ, không còn bắt buộc; ẩn khỏi form tạo mới. */
             deprecated: boolean;
         };
         /**
@@ -1257,7 +1689,7 @@ export interface components {
             /** @example ml */
             unit: string;
             sellPrice: components["schemas"]["Money"];
-            /** @description false cho nguyên liệu */
+            /** @description false cho nguyên liệu, không hiện ở POS. */
             isSellable: boolean;
             minStock?: components["schemas"]["Quantity"];
             attributes?: components["schemas"]["ProductAttributes"];
@@ -1340,7 +1772,7 @@ export interface components {
             productName: string;
             unit: string;
             quantity: components["schemas"]["Quantity"];
-            /** @description Thành tiền chia số lượng */
+            /** @description Thành tiền chia số lượng, làm tròn tới đồng; chỉ để hiển thị. */
             unitCost: components["schemas"]["Money"];
             lineTotal: components["schemas"]["Money"];
         };
@@ -1435,7 +1867,7 @@ export interface components {
             onHand: components["schemas"]["Quantity"];
             /** @description Giá vốn bình quân; chỉ có với quyền cost.view và khi đã có giá vốn. */
             avgCost?: components["schemas"]["Money"];
-            /** @description Sắp hết (đang bán */
+            /** @description Sắp hết (đang bán, có minStock, tồn ≤ minStock). */
             low: boolean;
         };
         StockSummary: {
@@ -1476,7 +1908,7 @@ export interface components {
             message: string;
         };
         /**
-         * @description DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+         * @description DEBT (ghi nợ) cần khách hàng (BR-19); DEPOSIT cần phiếu cọc (M6), hiện bị từ chối.
          * @enum {string}
          */
         SalePaymentMethod: "CASH" | "BANK_TRANSFER" | "EWALLET" | "DEBT" | "DEPOSIT";
@@ -1507,7 +1939,7 @@ export interface components {
              */
             accountId?: string;
             amount: components["schemas"]["Money"];
-            /** @description Tiền khách đưa */
+            /** @description Tiền khách đưa, chỉ với tiền mặt, ≥ amount. */
             tendered?: components["schemas"]["Money"];
         };
         OrderInput: {
@@ -1516,6 +1948,11 @@ export interface components {
              * @description UUID v7 do client sinh (BR-17).
              */
             id: string;
+            /**
+             * Format: uuid
+             * @description Khách mua; bắt buộc khi có khoản DEBT (BR-19).
+             */
+            customerId?: string;
             note?: string;
             discount?: components["schemas"]["OrderDiscount"];
             lines: components["schemas"]["OrderLineInput"][];
@@ -1557,6 +1994,13 @@ export interface components {
             cancelledAt: string;
             cancelledByName: string;
         };
+        /** @description Tên và SĐT khách lúc bán (snapshot), in trên hóa đơn (M5 Q14). */
+        OrderCustomer: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone?: string;
+        };
         Order: {
             /** Format: uuid */
             id: string;
@@ -1572,19 +2016,20 @@ export interface components {
             note: string;
             /** Format: uuid */
             createdBy: string;
-            /** @description Tên người bán */
+            /** @description Tên người bán, còn cả khi thành viên đã bị thu hồi (UC-04). */
             sellerName: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             completedAt?: string;
+            customer?: components["schemas"]["OrderCustomer"];
             store: components["schemas"]["OrderStore"];
             lines: components["schemas"]["OrderLine"][];
             payments: components["schemas"]["OrderPayment"][];
             reversal?: components["schemas"]["OrderReversal"];
         };
         CancelOrderInput: {
-            /** @description Lý do hủy */
+            /** @description Lý do hủy, 1–500 ký tự. */
             reason: string;
         };
         OrderSummary: {
@@ -1598,6 +2043,7 @@ export interface components {
             /** Format: uuid */
             createdBy: string;
             sellerName: string;
+            customerName?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2688,7 +3134,7 @@ export interface operations {
                 /** @description true chỉ lấy sản phẩm bán trực tiếp (hiện ở POS). */
                 sellable?: boolean;
                 stockTracking?: components["schemas"]["StockTracking"];
-                /** @description Tìm theo tên hoặc SKU */
+                /** @description Tìm theo tên hoặc SKU, không phân biệt hoa thường và dấu. */
                 q?: string;
             };
             header?: never;
@@ -3339,6 +3785,386 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Order"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listCustomers: {
+        parameters: {
+            query?: {
+                q?: string;
+                /** @description Chỉ khách đang nợ tại cửa hàng này. */
+                owing?: boolean;
+                limit?: number;
+                /** @description nextCursor của trang trước. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerInput"];
+            };
+        };
+        responses: {
+            /** @description Số điện thoại đã là của khách này */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCreated"];
+                };
+            };
+            /** @description Khách mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCreated"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Customer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listCustomerOrders: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description nextCursor của trang trước. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCustomerHouseholdSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerHouseholdSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDebtSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebtSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    collectDebt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DebtCollectionInput"];
+            };
+        };
+        responses: {
+            /** @description Biên nhận đã có với id này và cùng nội dung */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebtCollection"];
+                };
+            };
+            /** @description Biên nhận mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebtCollection"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDebtCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebtCollection"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listCashEntries: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                category?: components["schemas"]["CashCategory"];
+                limit?: number;
+                /** @description nextCursor của trang trước. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashBook"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createCashEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashEntryInput"];
+            };
+        };
+        responses: {
+            /** @description Phiếu đã có với id này và cùng nội dung */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntry"];
+                };
+            };
+            /** @description Phiếu mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntry"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCashEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adjustCashEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashAdjustmentInput"];
+            };
+        };
+        responses: {
+            /** @description Điều chỉnh đã có với id này và cùng nội dung */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryDetail"];
+                };
+            };
+            /** @description Phiếu gốc kèm điều chỉnh mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryDetail"];
                 };
             };
             default: components["responses"]["Error"];

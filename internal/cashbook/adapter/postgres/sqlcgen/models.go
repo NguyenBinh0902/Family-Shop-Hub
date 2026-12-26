@@ -27,4 +27,5 @@ type CashEntry struct {
 	AdjustsEntryID *uuid.UUID
 	CreatedBy      uuid.UUID
 	CreatedAt      time.Time
+	RequestHash    []byte
 }

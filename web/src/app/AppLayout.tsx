@@ -48,7 +48,7 @@ export function AppLayout() {
             <AppMenu
               me={me}
               householdId={householdId}
-              storeId={storeId}
+              store={store}
               onLogout={() => {
                 logout.mutate()
               }}

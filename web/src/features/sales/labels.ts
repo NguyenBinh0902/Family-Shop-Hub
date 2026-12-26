@@ -1,10 +1,11 @@
 import type { OrderStatus, SalePaymentMethod } from './api'
 
-/** The ways to pay at the till in M4 (debt comes with customers in M5). */
+/** The ways to pay at the till; "Ghi nợ" needs a customer (BR-19, M5 Q6). */
 export const payMethods = [
   'CASH',
   'BANK_TRANSFER',
   'EWALLET',
+  'DEBT',
 ] as const satisfies readonly SalePaymentMethod[]
 
 export const payLabel: Record<SalePaymentMethod, string> = {

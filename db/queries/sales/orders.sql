@@ -8,10 +8,12 @@ ON CONFLICT (store_id, business_date) DO UPDATE SET last_no = sales_order_counte
 RETURNING last_no;
 
 -- name: InsertOrder :exec
-INSERT INTO sales_orders (id, household_id, store_id, number, business_date, status, subtotal, discount_type,
-    discount_value, discount_amount, total, note, request_hash, created_by, created_at, completed_by, completed_at)
-VALUES (@id, @household_id, @store_id, @number, @business_date, 'COMPLETED', @subtotal, @discount_type,
-    @discount_value, @discount_amount, @total, @note, @request_hash, @created_by, @created_at, @created_by, @created_at);
+INSERT INTO sales_orders (id, household_id, store_id, number, business_date, status, customer_id, customer_name,
+    customer_phone, subtotal, discount_type, discount_value, discount_amount, total, note, request_hash, created_by,
+    created_at, completed_by, completed_at)
+VALUES (@id, @household_id, @store_id, @number, @business_date, 'COMPLETED', sqlc.narg(customer_id),
+    sqlc.narg(customer_name), sqlc.narg(customer_phone), @subtotal, @discount_type, @discount_value, @discount_amount,
+    @total, @note, @request_hash, @created_by, @created_at, @created_by, @created_at);
 
 -- name: InsertOrderLines :exec
 -- COPY is refused on tables with row-level security: batches use unnest.
@@ -80,3 +82,23 @@ LIMIT @row_limit;
 -- The only change an order ever sees (BR-15); the trigger refuses any other.
 UPDATE sales_orders SET status = 'CANCELLED', cancelled_at = @cancelled_at, reversal_id = @reversal_id
 WHERE household_id = @household_id AND store_id = @store_id AND id = @id;
+
+-- name: ListCustomerOrders :many
+-- A customer's orders at one store, newest first by keyset (UC-23). Staff
+-- see them all here but open only their own (M5 plan Q8).
+SELECT o.*, u.display_name AS seller_name
+FROM sales_orders o JOIN users u ON u.id = o.created_by
+WHERE o.household_id = @household_id AND o.store_id = @store_id AND o.customer_id = @customer_id
+  AND (sqlc.narg(before)::uuid IS NULL OR o.id < sqlc.narg(before))
+ORDER BY o.id DESC
+LIMIT @row_limit;
+
+-- name: CustomerPurchases :many
+-- What a customer bought, per store: completed orders only, a cancelled
+-- one counts for nothing (UC-23). store_id is optional: none means every
+-- store of the household.
+SELECT o.store_id, count(*)::int AS order_count, sum(o.total)::bigint AS total
+FROM sales_orders o
+WHERE o.household_id = @household_id AND o.customer_id = @customer_id AND o.status = 'COMPLETED'
+  AND (sqlc.narg(store_id)::uuid IS NULL OR o.store_id = sqlc.narg(store_id))
+GROUP BY o.store_id;

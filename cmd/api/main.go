@@ -20,12 +20,20 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	cashhttp "familyshop-hub/internal/cashbook/adapter/http"
 	cashpg "familyshop-hub/internal/cashbook/adapter/postgres"
+	cashsetup "familyshop-hub/internal/cashbook/adapter/setup"
 	cashapp "familyshop-hub/internal/cashbook/app"
 	cataloghttp "familyshop-hub/internal/catalog/adapter/http"
 	catalogpg "familyshop-hub/internal/catalog/adapter/postgres"
 	catalogsetup "familyshop-hub/internal/catalog/adapter/setup"
 	catalogapp "familyshop-hub/internal/catalog/app"
+	customercash "familyshop-hub/internal/customer/adapter/cashbook"
+	customerhttp "familyshop-hub/internal/customer/adapter/http"
+	customerpg "familyshop-hub/internal/customer/adapter/postgres"
+	customersales "familyshop-hub/internal/customer/adapter/sales"
+	customersetup "familyshop-hub/internal/customer/adapter/setup"
+	customerapp "familyshop-hub/internal/customer/app"
 	"familyshop-hub/internal/identity/adapter/argon2"
 	identityhttp "familyshop-hub/internal/identity/adapter/http"
 	"familyshop-hub/internal/identity/adapter/otplog"
@@ -52,6 +60,7 @@ import (
 	reportingpg "familyshop-hub/internal/reporting/adapter/postgres"
 	reportingapp "familyshop-hub/internal/reporting/app"
 	salescatalog "familyshop-hub/internal/sales/adapter/catalog"
+	salescustomer "familyshop-hub/internal/sales/adapter/customer"
 	saleshttp "familyshop-hub/internal/sales/adapter/http"
 	salesinventory "familyshop-hub/internal/sales/adapter/inventory"
 	"familyshop-hub/internal/sales/adapter/invoice"
@@ -207,6 +216,12 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 			catalogHandler:   cataloghttp.NewHandler(catalog),
 			inventoryHandler: inventoryhttp.NewHandler(inventory),
 			salesHandler:     saleshttp.NewHandler(sales),
+			customerHandler: customerhttp.NewHandler(customerapp.NewService(customerapp.Deps{
+				Tx: db.NewTxRunner(pool, b.customer), Clock: d.clock,
+			})),
+			cashbookHandler: cashhttp.NewHandler(cashapp.NewService(cashapp.Deps{
+				Tx: db.NewTxRunner(pool, b.cashbook), Clock: d.clock,
+			})),
 			reportingHandler: reportinghttp.NewHandler(reportingapp.NewService(db.NewTxRunner(pool, b.reporting), d.clock)),
 		},
 		identity: identity,
@@ -275,13 +290,39 @@ func (b builders) reporting(tx pgx.Tx) reportingapp.Repos {
 	return reportingapp.Repos{Sales: reportingpg.NewSales(tx)}
 }
 
+// customer reads what a customer bought from sales' orders on the same
+// transaction. It builds only sales' order repository, not b.sales: sales
+// in turn opens debts through customer (ADR-0004).
+func (b builders) customer(tx pgx.Tx) customerapp.Repos {
+	setup := b.setup(tx)
+	return customerapp.Repos{
+		Customers:   customerpg.NewCustomers(tx),
+		Receivables: customerpg.NewReceivables(tx),
+		Collections: customerpg.NewCollections(tx),
+		Cash:        customercash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
+		Stores:      customersetup.New(setupapp.NewStoreInfo(setup, b.types), setupapp.NewStoreReader(setup)),
+		Purchases:   customersales.New(salesapp.NewCustomerHistory(salespg.NewOrders(tx))),
+		Audit:       audit.NewWriter(tx, b.clock),
+	}
+}
+
+func (b builders) cashbook(tx pgx.Tx) cashapp.Repos {
+	return cashapp.Repos{
+		Entries: cashpg.NewEntries(tx),
+		Stores:  cashsetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
+		Audit:   audit.NewWriter(tx, b.clock),
+	}
+}
+
 func (b builders) sales(tx pgx.Tx) salesapp.Repos {
 	return salesapp.Repos{
 		Orders:   salespg.NewOrders(tx),
 		Stores:   salessetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
 		Products: salescatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx))),
 		Stock:    salesinventory.New(inventoryapp.NewStockService(b.inventory(tx), b.clock)),
-		Audit:    audit.NewWriter(tx, b.clock),
+		// Customer's repositories, not b.customer, which reads sales back.
+		Customers: salescustomer.New(customerapp.NewLedger(customerpg.NewCustomers(tx), customerpg.NewReceivables(tx), b.clock)),
+		Audit:     audit.NewWriter(tx, b.clock),
 	}
 }
 
@@ -300,6 +341,8 @@ type server struct {
 	*catalogHandler
 	*inventoryHandler
 	*salesHandler
+	*customerHandler
+	*cashbookHandler
 	*reportingHandler
 }
 
@@ -312,6 +355,8 @@ type (
 	catalogHandler   = cataloghttp.Handler
 	inventoryHandler = inventoryhttp.Handler
 	salesHandler     = saleshttp.Handler
+	customerHandler  = customerhttp.Handler
+	cashbookHandler  = cashhttp.Handler
 	reportingHandler = reportinghttp.Handler
 )
 

@@ -12,7 +12,15 @@ import { can } from '@/lib/permissions'
  */
 export function StoreTabs({ store }: { store: Store }) {
   const base = `/stores/${store.id}`
-  const tabs = [{ to: base, label: 'Trang chủ', icon: House, paths: [] as string[] }]
+  // Customers, debt collections and the cash book open from the home page (M5 Q5).
+  const tabs = [
+    {
+      to: base,
+      label: 'Trang chủ',
+      icon: House,
+      paths: ['customers', 'debt-collections', 'cashbook'],
+    },
+  ]
   if (store.capabilities.includes('core.pos') && can(store.role, 'sale.create')) {
     tabs.push({
       to: `${base}/pos`,

@@ -111,6 +111,16 @@ sql:
         out: internal/sales/adapter/postgres/sqlcgen
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: customer
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/customer
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/customer/adapter/postgres/sqlcgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
   - name: reporting
     engine: postgresql
     schema: db/migrations
