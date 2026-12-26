@@ -145,9 +145,22 @@ func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft
 	}
 
 	var lines []StockLine
+	var units []SerialLine
 	for _, l := range priced.Lines() {
-		if l.Tracking == domain.TrackingQuantity {
+		switch {
+		case l.Tracking == domain.TrackingQuantity:
 			lines = append(lines, StockLine{LineNo: l.LineNo, ProductID: l.ProductID, Quantity: l.Quantity})
+		case l.SerialUnitID != nil:
+			units = append(units, SerialLine{LineNo: l.LineNo, ProductID: l.ProductID, UnitID: *l.SerialUnitID,
+				DepositID: priced.DepositFor(*l.SerialUnitID)})
+		}
+	}
+	// UC-18: the units are locked and checked first, so a phone sold by
+	// someone else refuses the order before any counted stock is taken.
+	serials := map[int]domain.SerialCost{}
+	if len(units) > 0 {
+		if serials, err = r.Stock.TakeSerials(ctx, scope, units); err != nil {
+			return OrderView{}, err
 		}
 	}
 	costs := map[int]domain.LineCost{}
@@ -158,13 +171,23 @@ func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft
 	}
 	order, err := priced.Complete(domain.Completion{
 		HouseholdID: scope.HouseholdID, StoreID: scope.StoreID, By: scope.UserID, At: now, Seq: seq, Costs: costs,
-		Customer: customer,
+		Serials: serials, Customer: customer,
 	})
 	if err != nil {
 		return OrderView{}, err
 	}
 	if err := r.Orders.Insert(ctx, order); err != nil {
 		return OrderView{}, err
+	}
+	if len(units) > 0 {
+		sold := make([]SoldSerial, 0, len(units))
+		for _, l := range order.State().SerialLines() {
+			sold = append(sold, SoldSerial{SerialLine: SerialLine{LineNo: l.LineNo, ProductID: l.ProductID,
+				UnitID: *l.SerialUnitID, DepositID: priced.DepositFor(*l.SerialUnitID)}, WarrantyUntil: l.WarrantyUntil})
+		}
+		if err := r.Stock.SellSerials(ctx, scope, order.State().ID, sold); err != nil {
+			return OrderView{}, err
+		}
 	}
 	if err := r.Stores.MarkHasTransactions(ctx, scope.HouseholdID, scope.StoreID); err != nil {
 		return OrderView{}, err
@@ -258,17 +281,14 @@ func (s *Service) Order(ctx context.Context, scope tenant.Scope, id uuid.UUID) (
 	return view, err
 }
 
-// notYetSerial refuses units and deposits until the use case sells them
-// (M6 steps 4 and 5): the domain accepts them already.
+// notYetSerial refuses deposits until the use case takes them off (M6
+// step 5): the domain accepts them already.
 func notYetSerial(draft domain.OrderDraft) error {
 	var f []kernel.FieldError
 	for i, p := range draft.Payments() {
 		if p.DepositID != nil {
 			f = append(f, kernel.FieldError{Field: fmt.Sprintf("payments[%d].depositId", i), Message: "Chưa trừ tiền cọc được ở đây"})
 		}
-	}
-	if len(draft.SerialUnitIDs()) > 0 {
-		f = append(f, kernel.FieldError{Field: "lines", Message: "Hàng có số serial chưa bán được ở màn này"})
 	}
 	if f != nil {
 		return kernel.NewValidationError(f...)

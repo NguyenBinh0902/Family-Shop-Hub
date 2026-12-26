@@ -67,7 +67,7 @@
       "label": "CheckSerials",
       "symbol": "internal/inventory/app.(*Service).CheckSerials",
       "file": "internal/inventory/app/serials.go",
-      "line": 40,
+      "line": 42,
       "signature": "func (s *Service) CheckSerials(ctx context.Context, scope tenant.Scope, inputs []string) ([]SerialCheck, error)",
       "description": "Quyền stock.receive; 1–200 serial; FREE, INVALID, TAKEN (kèm hereNow), SOLD_BEFORE.",
       "rules": [
@@ -133,7 +133,7 @@
       "label": "postgres.Serials",
       "symbol": "internal/inventory/adapter/postgres.Serials",
       "file": "internal/inventory/adapter/postgres/serials.go",
-      "line": 16,
+      "line": 19,
       "description": "FindSerials.",
       "status": "implemented"
     },
@@ -308,7 +308,7 @@
       "node": "uc.check",
       "symbol": "internal/inventory/app.(*Service).CheckSerials",
       "file": "internal/inventory/app/serials.go",
-      "line": 40
+      "line": 42
     },
     {
       "id": "err.capability",
@@ -328,7 +328,7 @@
       "text": "Serial đang IN_STOCK/RESERVED ở bất kỳ cửa hàng nào của hộ là TAKEN; từng SOLD là SOLD_BEFORE, nhập lại được.",
       "symbol": "internal/inventory/app.(*Service).CheckSerials",
       "file": "internal/inventory/app/serials.go",
-      "line": 40
+      "line": 42
     }
   ]
 }

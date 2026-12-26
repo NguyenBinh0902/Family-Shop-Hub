@@ -136,6 +136,26 @@ type SerialRepository interface {
 	// Find returns every unit of the household with one of the serials, in
 	// stock or not, newest first for each serial.
 	Find(ctx context.Context, householdID uuid.UUID, serials []kernel.Serial) ([]SerialMatch, error)
+	// Lock returns the store's units among ids, by id, locked until the
+	// transaction ends, in id order; ids of other stores are absent.
+	Lock(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]domain.SerialUnit, error)
+	Update(ctx context.Context, u domain.SerialUnit) error
+	// ListProduct returns up to limit units of a product of the store, by
+	// serial; status nil means all.
+	ListProduct(ctx context.Context, householdID, storeID, productID uuid.UUID, status *domain.SerialStatus, limit int) ([]domain.SerialUnit, error)
+	// Counts returns the units in stock and held of every serial product
+	// of the store that has any.
+	Counts(ctx context.Context, householdID, storeID uuid.UUID) (map[uuid.UUID]SerialCount, error)
+	// Stock returns every SERIAL product of the store with its units, by
+	// name, as stock items (M6 plan Q8).
+	Stock(ctx context.Context, householdID, storeID uuid.UUID) ([]StockItem, error)
+}
+
+// SerialCount is the stock of a serial product: its units in stock, held
+// by deposits, and their cost.
+type SerialCount struct {
+	InStock, Reserved int
+	Value             kernel.Money
 }
 
 // ErrSerialTaken reports a serial already in the household's stock
@@ -153,6 +173,9 @@ type StockItem struct {
 	MinStock   *kernel.Quantity // nil: no low-stock warning
 	OnHand     kernel.Quantity
 	AvgCost    *kernel.Money // removed for users without cost.view (Q13)
+	// Serial is the units of a serial product, nil for a quantity one;
+	// OnHand is then its units in stock (M6 plan Q8).
+	Serial *SerialCount
 }
 
 // Low reports whether the product is running low: on sale, with a

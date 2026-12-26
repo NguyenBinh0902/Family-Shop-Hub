@@ -12,7 +12,7 @@ import (
 // PosItem is a product on the till, with its stock when it keeps count.
 type PosItem struct {
 	MenuProduct
-	OnHand *kernel.Quantity // nil unless TrackingQuantity
+	OnHand *kernel.Quantity // counted stock, or units in stock (M6); nil for NONE
 }
 
 // PosCatalog is everything the till loads at once (M4 plan Q17). It has no
@@ -55,7 +55,7 @@ func (s *Service) PosCatalog(ctx context.Context, scope tenant.Scope) (PosCatalo
 		}
 		for _, p := range menu.Products {
 			item := PosItem{MenuProduct: p}
-			if p.Tracking == domain.TrackingQuantity {
+			if p.Tracking == domain.TrackingQuantity || p.Tracking == domain.TrackingSerial {
 				q := levels[p.ID] // never received: 0
 				item.OnHand = &q
 			}

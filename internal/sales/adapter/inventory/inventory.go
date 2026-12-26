@@ -74,3 +74,43 @@ func (s Stock) Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.
 func (s Stock) Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error) {
 	return s.stock.Levels(ctx, scope)
 }
+
+func inventoryLine(l app.SerialLine) inventoryapp.SerialLine {
+	return inventoryapp.SerialLine{LineNo: l.LineNo, ProductID: l.ProductID, UnitID: l.UnitID, DepositID: l.DepositID}
+}
+
+// TakeSerials implements app.Stock. Inventory names the order's own lines
+// in its BR-11 fields, so they pass through.
+func (s Stock) TakeSerials(ctx context.Context, scope tenant.Scope, lines []app.SerialLine) (map[int]domain.SerialCost, error) {
+	in := make([]inventoryapp.SerialLine, len(lines))
+	for i, l := range lines {
+		in[i] = inventoryLine(l)
+	}
+	taken, err := s.stock.TakeSerials(ctx, scope, in)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int]domain.SerialCost, len(taken))
+	for no, t := range taken {
+		out[no] = domain.SerialCost{Serial: t.Serial, UnitCost: t.UnitCost}
+	}
+	return out, nil
+}
+
+// SellSerials implements app.Stock.
+func (s Stock) SellSerials(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, lines []app.SoldSerial) error {
+	in := make([]inventoryapp.SoldSerial, len(lines))
+	for i, l := range lines {
+		in[i] = inventoryapp.SoldSerial{SerialLine: inventoryLine(l.SerialLine), WarrantyUntil: l.WarrantyUntil}
+	}
+	return s.stock.SellSerials(ctx, scope, orderID, in)
+}
+
+// UnsellSerials implements app.Stock.
+func (s Stock) UnsellSerials(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID, lines []app.UnsoldSerial) error {
+	in := make([]inventoryapp.UnsoldSerial, len(lines))
+	for i, l := range lines {
+		in[i] = inventoryapp.UnsoldSerial{UnitID: l.UnitID, UnitCost: l.UnitCost, DepositID: l.DepositID}
+	}
+	return s.stock.UnsellSerials(ctx, scope, orderID, reversalID, in)
+}

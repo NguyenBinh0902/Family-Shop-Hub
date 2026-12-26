@@ -285,7 +285,8 @@ func TestStock_UC15_LowStock(t *testing.T) {
 
 	wantField(t, e.do("GET", storePath(st, "/stock?filter=empty"), boss.token, nil), "filter")
 	bike := e.newStore(boss, "serial.motorbike")
-	e.do("GET", storePath(bike, "/stock"), boss.token, nil).want(http.StatusNotFound, "CAPABILITY_MISSING")
+	// M6: a motorbike shop lists its serial stock, and has no low stock.
+	e.do("GET", storePath(bike, "/stock"), boss.token, nil).want(http.StatusOK, "")
 	summary(boss, bike).want(http.StatusNotFound, "CAPABILITY_MISSING")
 	stranger := e.person("0904444444")
 	summary(stranger, st).want(http.StatusForbidden, "FORBIDDEN")

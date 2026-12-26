@@ -127,8 +127,9 @@ func (s *StockService) Restore(ctx context.Context, scope tenant.Scope, reversal
 }
 
 // Levels returns the stock of every QUANTITY product of the store, 0 for
-// one never received, without locking it: the till shows it (M4 plan Q17).
-// A store without quantity stock has none.
+// one never received, and the units in stock of every serial product that
+// has any, without locking: the till shows it (M4 plan Q17, M6 plan Q3).
+// A store without quantity stock has no quantity levels.
 func (s *StockService) Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error) {
 	items, err := s.r.Stock.List(ctx, scope.HouseholdID, scope.StoreID, false)
 	if err != nil {
@@ -138,7 +139,168 @@ func (s *StockService) Levels(ctx context.Context, scope tenant.Scope) (map[uuid
 	for _, it := range items {
 		out[it.ProductID] = it.OnHand
 	}
+	counts, err := s.r.Serials.Counts(ctx, scope.HouseholdID, scope.StoreID)
+	if err != nil {
+		return nil, err
+	}
+	for id, c := range counts {
+		out[id] = kernel.QuantityOf(int64(c.InStock))
+	}
 	return out, nil
+}
+
+// SerialLine is a unit an order sells: its order line, product, and the
+// deposit the order takes off for it, if any (UC-18, UC-19).
+type SerialLine struct {
+	LineNo    int
+	ProductID uuid.UUID
+	UnitID    uuid.UUID
+	DepositID *uuid.UUID
+}
+
+// TakenSerial is what a unit gives its order line (BR-09, BR-10).
+type TakenSerial struct {
+	Serial   kernel.Serial
+	UnitCost kernel.Money
+}
+
+// TakeSerials locks the units of an order in id order, so two sales of one
+// phone queue, and checks each can be sold: a unit of this store and of the
+// line's product, in stock, or held by the deposit the line takes off. Any
+// other is BR-11 on its line (lines[LineNo-1].serialUnitId) and nothing
+// changes. It returns each line's serial and cost; SellSerials, after the
+// order is written, marks them sold. The caller has checked the store
+// takes sales (BR-05); only a store with serial stock has serial products.
+func (s *StockService) TakeSerials(ctx context.Context, scope tenant.Scope, lines []SerialLine) (map[int]TakenSerial, error) {
+	ids := make([]uuid.UUID, len(lines))
+	for i, l := range lines {
+		ids[i] = l.UnitID
+	}
+	units, err := s.r.Serials.Lock(ctx, scope.HouseholdID, scope.StoreID, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int]TakenSerial, len(lines))
+	var fields []kernel.FieldError
+	for _, l := range lines {
+		field := fmt.Sprintf("lines[%d].serialUnitId", l.LineNo-1)
+		u, ok := units[l.UnitID]
+		switch {
+		case !ok || u.State().ProductID != l.ProductID:
+			fields = append(fields, kernel.FieldError{Field: field, Message: "Không tìm thấy máy này ở cửa hàng"})
+		case u.CanSell(l.DepositID) != nil:
+			fields = append(fields, kernel.FieldError{Field: field, Message: "Máy " + u.State().Serial.String() + " đã bán hoặc đang giữ cọc"})
+		default:
+			out[l.LineNo] = TakenSerial{Serial: u.State().Serial, UnitCost: u.State().UnitCost}
+		}
+	}
+	if fields != nil {
+		return nil, domain.ErrSerialUnavailable.WithFields(fields...)
+	}
+	return out, nil
+}
+
+// SoldSerial is a unit marked sold on its order line.
+type SoldSerial struct {
+	SerialLine
+	WarrantyUntil *kernel.Date // BR-12; nil without warranty
+}
+
+// SellSerials marks the units sold on order orderID, after TakeSerials and
+// the order's insert in the same transaction, with one SALE movement of −1
+// each at the unit's cost (BR-37).
+func (s *StockService) SellSerials(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, sold []SoldSerial) error {
+	ids := make([]uuid.UUID, len(sold))
+	for i, l := range sold {
+		ids[i] = l.UnitID
+	}
+	units, err := s.r.Serials.Lock(ctx, scope.HouseholdID, scope.StoreID, ids)
+	if err != nil {
+		return err
+	}
+	now := s.clock.Now()
+	moves := make([]domain.Movement, 0, len(sold))
+	productIDs := make([]uuid.UUID, 0, len(sold))
+	for _, l := range sold {
+		u, ok := units[l.UnitID]
+		if !ok {
+			return fmt.Errorf("inventory: sell unit %s: not found", l.UnitID)
+		}
+		if err := u.Sell(orderID, l.LineNo, now, l.WarrantyUntil, l.DepositID); err != nil {
+			return err
+		}
+		if err := s.r.Serials.Update(ctx, u); err != nil {
+			return err
+		}
+		us := u.State()
+		moves = append(moves, domain.Movement{
+			ID: kernel.NewID(), ProductID: us.ProductID, Type: domain.MovementSale, QuantityDelta: -kernel.QuantityOf(1),
+			UnitCost: us.UnitCost, RefType: domain.RefSalesOrder, RefID: orderID, OccurredAt: now, CreatedBy: scope.UserID,
+			SerialUnitID: &us.ID,
+		})
+		productIDs = append(productIDs, us.ProductID)
+	}
+	return s.saveSerialMoves(ctx, scope, moves, productIDs)
+}
+
+// UnsoldSerial is a unit of a cancelled order going back.
+type UnsoldSerial struct {
+	UnitID    uuid.UUID
+	UnitCost  kernel.Money // the order line's snapshot
+	DepositID *uuid.UUID   // the deposit the order had taken off for it
+}
+
+// UnsellSerials puts the units of cancelled order orderID back (UC-20): in
+// stock, or held again by the deposit the order took off, with one
+// SALE_REVERSAL movement of +1 each at the line's cost (BR-15, BR-37).
+func (s *StockService) UnsellSerials(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID, lines []UnsoldSerial) error {
+	ids := make([]uuid.UUID, len(lines))
+	for i, l := range lines {
+		ids[i] = l.UnitID
+	}
+	units, err := s.r.Serials.Lock(ctx, scope.HouseholdID, scope.StoreID, ids)
+	if err != nil {
+		return err
+	}
+	now := s.clock.Now()
+	moves := make([]domain.Movement, 0, len(lines))
+	productIDs := make([]uuid.UUID, 0, len(lines))
+	for _, l := range lines {
+		u, ok := units[l.UnitID]
+		if !ok {
+			return fmt.Errorf("inventory: unsell unit %s: not found", l.UnitID)
+		}
+		if err := u.Unsell(orderID, l.DepositID); err != nil {
+			return err
+		}
+		if err := s.r.Serials.Update(ctx, u); err != nil {
+			return err
+		}
+		us := u.State()
+		moves = append(moves, domain.Movement{
+			ID: kernel.NewID(), ProductID: us.ProductID, Type: domain.MovementSaleReversal, QuantityDelta: kernel.QuantityOf(1),
+			UnitCost: l.UnitCost, RefType: domain.RefSalesReversal, RefID: reversalID, OccurredAt: now, CreatedBy: scope.UserID,
+			SerialUnitID: &us.ID,
+		})
+		productIDs = append(productIDs, us.ProductID)
+	}
+	return s.saveSerialMoves(ctx, scope, moves, productIDs)
+}
+
+// saveSerialMoves writes the movements of serial units and marks the store
+// and products as having stock transactions (BR-08, BR-04, BR-06).
+func (s *StockService) saveSerialMoves(ctx context.Context, scope tenant.Scope, moves []domain.Movement, productIDs []uuid.UUID) error {
+	now := s.clock.Now()
+	if err := s.r.Stock.AddMovements(ctx, scope.HouseholdID, scope.StoreID, moves); err != nil {
+		return err
+	}
+	if err := s.r.Stores.MarkCostingLocked(ctx, scope.HouseholdID, scope.StoreID, now); err != nil {
+		return err
+	}
+	if err := s.r.Stores.MarkHasTransactions(ctx, scope.HouseholdID, scope.StoreID); err != nil {
+		return err
+	}
+	return s.r.Products.MarkHaveTransactions(ctx, scope.HouseholdID, scope.StoreID, productIDs)
 }
 
 // ids returns the product of each line, in line order, repeats included.

@@ -20,7 +20,8 @@ func toOrderInput(b httpapi.OrderInput) (domain.OrderInput, error) {
 		in.Discount = domain.DiscountInput{Type: t, Value: b.Discount.Value}
 	}
 	for _, l := range b.Lines {
-		in.Lines = append(in.Lines, domain.LineInput{ProductID: l.ProductId, Quantity: l.Quantity, UnitPrice: l.UnitPrice})
+		in.Lines = append(in.Lines, domain.LineInput{ProductID: l.ProductId, Quantity: l.Quantity, UnitPrice: l.UnitPrice,
+			SerialUnitID: l.SerialUnitId})
 	}
 	for i, p := range b.Payments {
 		m, err := parseEnum(paymentCode, p.Method, fmt.Sprintf("payments[%d].method", i))
@@ -44,10 +45,20 @@ func toOrder(v app.OrderView) httpapi.Order {
 		Lines: make([]httpapi.OrderLine, 0, len(v.Lines)), Payments: make([]httpapi.OrderPayment, 0, len(v.Payments)),
 	}
 	for _, l := range v.Lines {
-		out.Lines = append(out.Lines, httpapi.OrderLine{
+		line := httpapi.OrderLine{
 			LineNo: l.LineNo, ProductId: l.ProductID, ProductName: l.ProductName, Unit: l.Unit,
 			Quantity: l.Quantity.String(), UnitPrice: int64(l.UnitPrice), LineTotal: int64(l.LineTotal),
-		})
+			SerialUnitId: l.SerialUnitID,
+		}
+		if l.Serial != "" {
+			s := l.Serial.String()
+			line.Serial = &s
+		}
+		if l.WarrantyUntil != nil {
+			d := date(*l.WarrantyUntil)
+			line.WarrantyUntil = &d
+		}
+		out.Lines = append(out.Lines, line)
 	}
 	for i, p := range v.Payments {
 		pay := httpapi.OrderPayment{Method: paymentCode[p.Method], AccountId: p.AccountID, Amount: int64(p.Amount),

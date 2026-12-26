@@ -137,7 +137,7 @@
       "label": "catalog.Products",
       "symbol": "internal/sales/adapter/catalog.Products.Menu",
       "file": "internal/sales/adapter/catalog/catalog.go",
-      "line": 53,
+      "line": 56,
       "signature": "func (p Products) Menu(ctx context.Context, householdID, storeID uuid.UUID) (app.Menu, error)",
       "description": "Đổi nhóm và sản phẩm của catalog sang kiểu của sales; bỏ sản phẩm serial (Q9).",
       "status": "implemented"
@@ -188,7 +188,7 @@
       "label": "StockService.Levels",
       "symbol": "internal/inventory/app.(*StockService).Levels",
       "file": "internal/inventory/app/stock_service.go",
-      "line": 132,
+      "line": 133,
       "signature": "func (s *StockService) Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)",
       "description": "Mới: tồn mọi sản phẩm QUANTITY của cửa hàng (chưa nhập thì 0), không khóa, không giá vốn.",
       "status": "implemented"
@@ -414,7 +414,7 @@
       "text": "POS chỉ hiện sản phẩm ACTIVE, isSellable, không serial.",
       "symbol": "internal/sales/adapter/catalog.Products.Menu",
       "file": "internal/sales/adapter/catalog/catalog.go",
-      "line": 53
+      "line": 56
     }
   ]
 }

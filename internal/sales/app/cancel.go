@@ -13,8 +13,9 @@ import (
 )
 
 // CancelOrder cancels a completed order with a reason (UC-20): a reversal of
-// every line is recorded on today's date (BR-29), counted stock goes back at
-// the cost it was sold with, and the order becomes CANCELLED (BR-15). The
+// every line is recorded on today's date (BR-29), counted stock and serial
+// units go back at the cost they were sold with, and the order becomes
+// CANCELLED (BR-15). The
 // order is locked first, so of two cancellations at once the second finds
 // it cancelled (Q12).
 func (s *Service) CancelOrder(ctx context.Context, scope tenant.Scope, id uuid.UUID, reason string) (OrderView, error) {
@@ -68,9 +69,10 @@ func (s *Service) CancelOrder(ctx context.Context, scope tenant.Scope, id uuid.U
 	return view, err
 }
 
-// restoreStock puts the QUANTITY lines of the order back into stock. Lines
-// do not store how their product tracks stock; the catalog says, and a
-// product's tracking never changes (BR-07).
+// restoreStock puts the QUANTITY lines of the order back into stock and its
+// serial units back in stock. Lines do not store how their product tracks
+// stock; the catalog says, and a product's tracking never changes (BR-07).
+// A serial line names its unit.
 func restoreStock(ctx context.Context, r Repos, scope tenant.Scope, order domain.Order, reversal domain.Reversal) error {
 	lines := map[int]domain.Line{}
 	ids := make([]uuid.UUID, 0, len(order.State().Lines))
@@ -83,14 +85,24 @@ func restoreStock(ctx context.Context, r Repos, scope tenant.Scope, order domain
 		return err
 	}
 	var restore []RestoreLine
+	var units []UnsoldSerial
 	for _, l := range reversal.State().Lines {
 		line := lines[l.LineNo]
-		if products[line.ProductID].Tracking == domain.TrackingQuantity {
+		switch {
+		case line.SerialUnitID != nil:
+			// M6 plan Q11: the unit itself, at its cost as sold.
+			units = append(units, UnsoldSerial{UnitID: *line.SerialUnitID, UnitCost: l.UnitCost})
+		case products[line.ProductID].Tracking == domain.TrackingQuantity:
 			restore = append(restore, RestoreLine{ProductID: line.ProductID, Quantity: l.Quantity, UnitCost: l.UnitCost})
 		}
 	}
-	if len(restore) == 0 {
+	if len(restore) > 0 {
+		if err := r.Stock.Restore(ctx, scope, reversal.State().ID, restore); err != nil {
+			return err
+		}
+	}
+	if len(units) == 0 {
 		return nil
 	}
-	return r.Stock.Restore(ctx, scope, reversal.State().ID, restore)
+	return r.Stock.UnsellSerials(ctx, scope, order.State().ID, reversal.State().ID, units)
 }

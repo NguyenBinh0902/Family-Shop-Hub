@@ -74,12 +74,12 @@ func TestPos_Q17_Catalog(t *testing.T) {
 		t.Errorf("Q8 owner: max %d%%, negative %v", c.MaxDiscountPercent, c.AllowNegativeStock)
 	}
 
-	// Q9: serial products are not on the till before M6.
+	// M6 plan Q3: serial products are on the till with their units in stock.
 	shop := e.newStore(boss, "serial.phone")
 	e.newProduct(boss, shop, milkInput(map[string]any{"name": "iPhone", "unit": "cái", "sellPrice": 15000,
 		"isSellable": true, "stockTracking": "SERIAL", "minStock": nil}))
-	if c := e.posCatalog(boss, shop); len(c.Products) != 0 {
-		t.Errorf("Q9 serial on the till: %+v", c.Products)
+	if c := e.posCatalog(boss, shop); len(c.Products) != 1 || c.Products[0].OnHand == nil || *c.Products[0].OnHand != "0" {
+		t.Errorf("serial on the till: %+v", c.Products)
 	}
 	// BR-05: a suspended store still shows its till; selling is what it refuses.
 	e.do("POST", storePath(st, "/suspend"), boss.token, nil).want(http.StatusOK, "")

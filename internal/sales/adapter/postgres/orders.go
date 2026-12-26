@@ -60,6 +60,16 @@ func (r Orders) Insert(ctx context.Context, o domain.Order) error {
 		lines.LineTotals = append(lines.LineTotals, int64(l.LineTotal))
 		lines.UnitCosts = append(lines.UnitCosts, int64(l.UnitCost))
 		lines.CostMissing = append(lines.CostMissing, l.CostMissing)
+		unit, warranty := uuid.Nil, time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC) // "none", see the query
+		if l.SerialUnitID != nil {
+			unit = *l.SerialUnitID
+		}
+		if l.WarrantyUntil != nil {
+			warranty = pgDate(*l.WarrantyUntil)
+		}
+		lines.SerialUnitIds = append(lines.SerialUnitIds, unit)
+		lines.Serials = append(lines.Serials, l.Serial.String())
+		lines.WarrantyUntils = append(lines.WarrantyUntils, warranty)
 	}
 	if err := r.q.InsertOrderLines(ctx, lines); err != nil {
 		return wrap("insert sales order lines", err)
@@ -274,11 +284,19 @@ func (r Orders) lines(ctx context.Context, householdID, storeID, id uuid.UUID) (
 	}
 	out := make([]domain.Line, 0, len(rows))
 	for _, l := range rows {
-		out = append(out, domain.Line{
+		line := domain.Line{
 			LineNo: int(l.LineNo), ProductID: l.ProductID, ProductName: l.ProductName, Unit: l.Unit,
 			Quantity: kernel.Quantity(l.Quantity), UnitPrice: kernel.Money(l.UnitPrice), LineTotal: kernel.Money(l.LineTotal),
-			UnitCost: kernel.Money(l.UnitCost), CostMissing: l.CostMissing,
-		})
+			UnitCost: kernel.Money(l.UnitCost), CostMissing: l.CostMissing, SerialUnitID: l.SerialUnitID,
+		}
+		if l.Serial != nil {
+			line.Serial = kernel.Serial(*l.Serial)
+		}
+		if l.WarrantyUntil.Valid {
+			d := kernel.DateOf(l.WarrantyUntil.Time)
+			line.WarrantyUntil = &d
+		}
+		out = append(out, line)
 	}
 	return out, nil
 }

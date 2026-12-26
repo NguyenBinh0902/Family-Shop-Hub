@@ -62,54 +62,6 @@ func (q *Queries) CountUnitsByProduct(ctx context.Context, arg CountUnitsByProdu
 	return items, nil
 }
 
-const findInStock = `-- name: FindInStock :many
-SELECT id, household_id, store_id, product_id, serial, unit_cost, status, receipt_id, sold_order_id, sold_line_no, sold_at, warranty_until, reserved_deposit_id, created_at FROM serial_units
-WHERE household_id = $1 AND store_id = $2 AND serial = $3 AND status IN ('IN_STOCK', 'RESERVED')
-`
-
-type FindInStockParams struct {
-	HouseholdID uuid.UUID
-	StoreID     uuid.UUID
-	Serial      string
-}
-
-// A serial typed or scanned at the till: the unit of this store holding it,
-// if any (M6 plan Q3).
-func (q *Queries) FindInStock(ctx context.Context, arg FindInStockParams) ([]SerialUnit, error) {
-	rows, err := q.db.Query(ctx, findInStock, arg.HouseholdID, arg.StoreID, arg.Serial)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []SerialUnit
-	for rows.Next() {
-		var i SerialUnit
-		if err := rows.Scan(
-			&i.ID,
-			&i.HouseholdID,
-			&i.StoreID,
-			&i.ProductID,
-			&i.Serial,
-			&i.UnitCost,
-			&i.Status,
-			&i.ReceiptID,
-			&i.SoldOrderID,
-			&i.SoldLineNo,
-			&i.SoldAt,
-			&i.WarrantyUntil,
-			&i.ReservedDepositID,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const findSerials = `-- name: FindSerials :many
 SELECT serial, status, store_id, product_id FROM serial_units
 WHERE household_id = $1 AND serial = ANY($2::text[])
@@ -284,6 +236,65 @@ func (q *Queries) ListReceiptUnits(ctx context.Context, arg ListReceiptUnitsPara
 			&i.WarrantyUntil,
 			&i.ReservedDepositID,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSerialStock = `-- name: ListSerialStock :many
+SELECT p.id AS product_id, p.name, p.unit, p.category_id, p.status,
+    count(u.id) FILTER (WHERE u.status = 'IN_STOCK')::bigint AS in_stock,
+    count(u.id) FILTER (WHERE u.status = 'RESERVED')::bigint AS reserved,
+    coalesce(sum(u.unit_cost), 0)::bigint AS value
+FROM products p
+LEFT JOIN serial_units u ON u.product_id = p.id AND u.status IN ('IN_STOCK', 'RESERVED')
+WHERE p.household_id = $1 AND p.store_id = $2 AND p.stock_tracking = 'SERIAL'
+GROUP BY p.id
+ORDER BY search_key(p.name), p.name, p.id
+`
+
+type ListSerialStockParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+}
+
+type ListSerialStockRow struct {
+	ProductID  uuid.UUID
+	Name       string
+	Unit       string
+	CategoryID *uuid.UUID
+	Status     string
+	InStock    int64
+	Reserved   int64
+	Value      int64
+}
+
+// UC-15 for serial products (M6 plan Q8): each SERIAL product of the store
+// with its units in stock, held, and what they cost.
+func (q *Queries) ListSerialStock(ctx context.Context, arg ListSerialStockParams) ([]ListSerialStockRow, error) {
+	rows, err := q.db.Query(ctx, listSerialStock, arg.HouseholdID, arg.StoreID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSerialStockRow
+	for rows.Next() {
+		var i ListSerialStockRow
+		if err := rows.Scan(
+			&i.ProductID,
+			&i.Name,
+			&i.Unit,
+			&i.CategoryID,
+			&i.Status,
+			&i.InStock,
+			&i.Reserved,
+			&i.Value,
 		); err != nil {
 			return nil, err
 		}

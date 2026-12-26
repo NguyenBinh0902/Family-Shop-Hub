@@ -851,6 +851,23 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PurchaseReceipt" }
         default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/products/{productId}/serial-units:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listProductSerialUnits
+      tags: [inventory]
+      summary: Các máy của một sản phẩm serial, theo serial (UC-18); POS dùng status=IN_STOCK
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/SerialStatus" } }
+      responses:
+        "200":
+          description: Tối đa 500 máy
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/SerialUnit" } }
+        default: { $ref: "#/components/responses/Error" }
   /stores/{storeId}/serial-units/check:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1989,6 +2006,25 @@ components:
       properties:
         serial: { type: string, description: "IMEI/số khung; server bỏ khoảng trắng, dấu - và viết hoa." }
         unitCost: { $ref: "#/components/schemas/Money" }
+    SerialStatus:
+      type: string
+      enum: [IN_STOCK, RESERVED, SOLD, RETURNED]
+      description: "RESERVED: đang giữ cọc (UC-19). RETURNED để dành cho trả hàng sau MVP."
+    SerialUnit:
+      type: object
+      required: [id, productId, serial, status, receiptId, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        serial: { type: string }
+        status: { $ref: "#/components/schemas/SerialStatus" }
+        unitCost: { $ref: "#/components/schemas/Money", description: Giá nhập; chỉ có với quyền cost.view. }
+        receiptId: { type: string, format: uuid }
+        soldOrderId: { type: string, format: uuid }
+        soldAt: { type: string, format: date-time }
+        warrantyUntil: { type: string, format: date }
+        reservedDepositId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
     SerialCheck:
       type: object
       required: [input, result]
@@ -2121,6 +2157,15 @@ components:
         onHand: { $ref: "#/components/schemas/Quantity", description: 0 khi chưa nhập lần nào. }
         avgCost: { $ref: "#/components/schemas/Money", description: Giá vốn bình quân; chỉ có với quyền cost.view và khi đã có giá vốn. }
         low: { type: boolean, description: "Sắp hết (đang bán, có minStock, tồn ≤ minStock)." }
+        serial: { $ref: "#/components/schemas/StockSerial" }
+    StockSerial:
+      type: object
+      description: "Hàng serial (M6 Q8): onHand là số máy trong kho; không có minStock, không bao giờ Sắp hết."
+      required: [inStock, reserved]
+      properties:
+        inStock: { type: integer }
+        reserved: { type: integer, description: Máy đang giữ cọc. }
+        value: { $ref: "#/components/schemas/Money", description: "Tổng giá nhập máy trong kho và giữ cọc; chỉ với cost.view." }
     StockSummary:
       type: object
       required: [lowStockCount]
@@ -2198,6 +2243,10 @@ components:
         productId: { type: string, format: uuid }
         quantity: { $ref: "#/components/schemas/Quantity" }
         unitPrice: { $ref: "#/components/schemas/Money", description: Giá POS đang hiển thị; khác giá hiện tại → 409 PRICE_CHANGED (Q1). }
+        serialUnitId:
+          type: string
+          format: uuid
+          description: "Máy bán ở dòng này (hàng serial, số lượng 1; UC-18). Máy đã bán hoặc đang giữ cọc → 409 BR-11."
     OrderPaymentInput:
       type: object
       required: [method, amount]
@@ -2232,6 +2281,9 @@ components:
         quantity: { $ref: "#/components/schemas/Quantity" }
         unitPrice: { $ref: "#/components/schemas/Money" }
         lineTotal: { $ref: "#/components/schemas/Money" }
+        serialUnitId: { type: string, format: uuid }
+        serial: { type: string, description: IMEI/số khung của máy đã bán (snapshot). }
+        warrantyUntil: { type: string, format: date, description: "Ngày cuối bảo hành (BR-12); không có khi không bảo hành." }
     OrderPayment:
       type: object
       required: [method, amount, change]

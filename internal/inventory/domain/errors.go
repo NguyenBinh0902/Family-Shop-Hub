@@ -13,6 +13,8 @@ var (
 		Message: "Tồn kho đã thay đổi từ lúc mở phiếu kiểm kê. Hãy xem lại rồi xác nhận."}
 	ErrCapabilityMissing = &kernel.Error{Code: "CAPABILITY_MISSING", Kind: kernel.ErrorKindNotFound,
 		Message: "Cửa hàng này không có chức năng kho này."}
+	ErrProductNotFound = &kernel.Error{Code: "PRODUCT_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
+		Message: "Không tìm thấy sản phẩm có số serial này ở cửa hàng."}
 	ErrReceiptNotFound = &kernel.Error{Code: "RECEIPT_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
 		Message: "Không tìm thấy phiếu nhập."}
 	ErrStockCountNotFound = &kernel.Error{Code: "STOCK_COUNT_NOT_FOUND", Kind: kernel.ErrorKindNotFound,

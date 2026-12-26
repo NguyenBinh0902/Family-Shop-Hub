@@ -111,8 +111,40 @@ type Stock interface {
 	// Restore puts the lines of a cancelled order back into stock at the
 	// cost they were sold with (BR-15).
 	Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []RestoreLine) error
-	// Levels returns the stock of the store's QUANTITY products.
+	// Levels returns the stock of the store's QUANTITY products, and the
+	// units in stock of its serial products.
 	Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)
+	// TakeSerials locks the units an order sells and returns each line's
+	// serial and cost (BR-09, BR-10). A unit not in stock, or held by a
+	// deposit the line does not take off, is BR-11 on that line and
+	// nothing changes (UC-18).
+	TakeSerials(ctx context.Context, scope tenant.Scope, lines []SerialLine) (map[int]domain.SerialCost, error)
+	// SellSerials marks the units sold once the order is written (BR-37).
+	SellSerials(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, lines []SoldSerial) error
+	// UnsellSerials puts the units of a cancelled order back, held again by
+	// the deposit the order took off for them, if any (UC-20).
+	UnsellSerials(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID, lines []UnsoldSerial) error
+}
+
+// SerialLine is a unit an order sells, with the deposit it takes off for it.
+type SerialLine struct {
+	LineNo    int
+	ProductID uuid.UUID
+	UnitID    uuid.UUID
+	DepositID *uuid.UUID
+}
+
+// SoldSerial is a unit sold on its line, with its warranty end (BR-12).
+type SoldSerial struct {
+	SerialLine
+	WarrantyUntil *kernel.Date
+}
+
+// UnsoldSerial is a unit of a cancelled order going back.
+type UnsoldSerial struct {
+	UnitID    uuid.UUID
+	UnitCost  kernel.Money // the order line's snapshot
+	DepositID *uuid.UUID
 }
 
 // Customers is implemented by the customer context, which owns customers

@@ -89,20 +89,20 @@
     {
       "slug": "uc-16-ban-tai-quay",
       "name": "Bán tại quầy",
-      "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có. Có khách thì lưu snapshot tên, SĐT; có khoản DEBT thì mở khoản nợ cho khách tại cửa hàng (M5).",
+      "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có. Có khách thì lưu snapshot tên, SĐT; có khoản DEBT thì mở khoản nợ cho khách tại cửa hàng (M5). Hàng serial (M6): mỗi máy một dòng, khóa máy và kiểm còn trong kho trước khi trừ tồn số lượng, giá vốn là giá nhập của máy, hạn bảo hành từ ngày bán.",
       "entrypoint": {
         "method": "POST",
         "path": "/api/v1/stores/{storeId}/orders",
         "operationId": "createOrder"
       },
       "useCases": [
-        "UC-16"
+        "UC-16",
+        "UC-18"
       ],
       "status": "implemented",
       "planned": 0,
-      "implemented": 32,
-      "updatedAt": "2026-12-26",
-      "commit": "b996702"
+      "implemented": 35,
+      "updatedAt": "2026-12-26"
     },
     {
       "slug": "uc-16-danh-sach-don",
@@ -142,9 +142,26 @@
       "commit": "0ee7545"
     },
     {
+      "slug": "uc-18-danh-sach-may",
+      "name": "Danh sách máy của một sản phẩm",
+      "summary": "POS và màn Kho mở danh sách máy (serial) của một sản phẩm, lọc theo trạng thái (mặc định trong kho), theo serial. Giá nhập chỉ cho người có cost.view.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/products/{productId}/serial-units",
+        "operationId": "listProductSerialUnits"
+      },
+      "useCases": [
+        "UC-18"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 8,
+      "updatedAt": "2026-12-26"
+    },
+    {
       "slug": "uc-20-huy-don",
       "name": "Hủy đơn",
-      "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction. Đơn nợ chưa thu thì khoản nợ thành VOIDED; đã thu một phần thì từ chối (M5).",
+      "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction. Đơn nợ chưa thu thì khoản nợ thành VOIDED; đã thu một phần thì từ chối (M5). Máy serial (M6) về IN_STOCK, movement SALE_REVERSAL +1 theo giá vốn lúc bán.",
       "entrypoint": {
         "method": "POST",
         "path": "/api/v1/stores/{storeId}/orders/{orderId}/cancel",
@@ -155,9 +172,8 @@
       ],
       "status": "implemented",
       "planned": 0,
-      "implemented": 22,
-      "updatedAt": "2026-12-26",
-      "commit": "f45e0d5"
+      "implemented": 24,
+      "updatedAt": "2026-12-26"
     },
     {
       "slug": "uc-21-chi-tiet-don",

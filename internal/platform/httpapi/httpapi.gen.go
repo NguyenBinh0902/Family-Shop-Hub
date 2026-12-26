@@ -340,6 +340,30 @@ func (e SerialCheckResult) Valid() bool {
 	}
 }
 
+// Defines values for SerialStatus.
+const (
+	INSTOCK  SerialStatus = "IN_STOCK"
+	RESERVED SerialStatus = "RESERVED"
+	RETURNED SerialStatus = "RETURNED"
+	SOLD     SerialStatus = "SOLD"
+)
+
+// Valid indicates whether the value is a known member of the SerialStatus enum.
+func (e SerialStatus) Valid() bool {
+	switch e {
+	case INSTOCK:
+		return true
+	case RESERVED:
+		return true
+	case RETURNED:
+		return true
+	case SOLD:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StockTracking.
 const (
 	StockTrackingNONE     StockTracking = "NONE"
@@ -1098,12 +1122,19 @@ type OrderLine struct {
 	//
 	// Example: 0.5
 	Quantity Quantity `json:"quantity"`
-	Unit     string   `json:"unit"`
+
+	// Serial IMEI/số khung của máy đã bán (snapshot).
+	Serial       *string             `json:"serial,omitempty"`
+	SerialUnitId *openapi_types.UUID `json:"serialUnitId,omitempty"`
+	Unit         string              `json:"unit"`
 
 	// UnitPrice Số tiền nguyên, đơn vị đồng.
 	//
 	// Example: 25000
 	UnitPrice Money `json:"unitPrice"`
+
+	// WarrantyUntil Ngày cuối bảo hành (BR-12); không có khi không bảo hành.
+	WarrantyUntil *openapi_types.Date `json:"warrantyUntil,omitempty"`
 }
 
 // OrderLineInput defines model for OrderLineInput.
@@ -1114,6 +1145,9 @@ type OrderLineInput struct {
 	//
 	// Example: 0.5
 	Quantity Quantity `json:"quantity"`
+
+	// SerialUnitId Máy bán ở dòng này (hàng serial, số lượng 1; UC-18). Máy đã bán hoặc đang giữ cọc → 409 BR-11.
+	SerialUnitId *openapi_types.UUID `json:"serialUnitId,omitempty"`
 
 	// UnitPrice Số tiền nguyên, đơn vị đồng.
 	//
@@ -1571,6 +1605,30 @@ type SerialCheck struct {
 // SerialCheckResult TAKEN: đang có trong kho của hộ (BR-11). SOLD_BEFORE: từng bán, nhập lại được.
 type SerialCheckResult string
 
+// SerialStatus RESERVED: đang giữ cọc (UC-19). RETURNED để dành cho trả hàng sau MVP.
+type SerialStatus string
+
+// SerialUnit defines model for SerialUnit.
+type SerialUnit struct {
+	CreatedAt         time.Time           `json:"createdAt"`
+	Id                openapi_types.UUID  `json:"id"`
+	ProductId         openapi_types.UUID  `json:"productId"`
+	ReceiptId         openapi_types.UUID  `json:"receiptId"`
+	ReservedDepositId *openapi_types.UUID `json:"reservedDepositId,omitempty"`
+	Serial            string              `json:"serial"`
+	SoldAt            *time.Time          `json:"soldAt,omitempty"`
+	SoldOrderId       *openapi_types.UUID `json:"soldOrderId,omitempty"`
+
+	// Status RESERVED: đang giữ cọc (UC-19). RETURNED để dành cho trả hàng sau MVP.
+	Status SerialStatus `json:"status"`
+
+	// UnitCost Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	UnitCost      *Money              `json:"unitCost,omitempty"`
+	WarrantyUntil *openapi_types.Date `json:"warrantyUntil,omitempty"`
+}
+
 // StockCount defines model for StockCount.
 type StockCount struct {
 	CountedAt time.Time          `json:"countedAt"`
@@ -1666,7 +1724,23 @@ type StockItem struct {
 	// Example: 0.5
 	OnHand    Quantity           `json:"onHand"`
 	ProductId openapi_types.UUID `json:"productId"`
-	Unit      string             `json:"unit"`
+
+	// Serial Hàng serial (M6 Q8): onHand là số máy trong kho; không có minStock, không bao giờ Sắp hết.
+	Serial *StockSerial `json:"serial,omitempty"`
+	Unit   string       `json:"unit"`
+}
+
+// StockSerial Hàng serial (M6 Q8): onHand là số máy trong kho; không có minStock, không bao giờ Sắp hết.
+type StockSerial struct {
+	InStock int `json:"inStock"`
+
+	// Reserved Máy đang giữ cọc.
+	Reserved int `json:"reserved"`
+
+	// Value Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Value *Money `json:"value,omitempty"`
 }
 
 // StockSummary defines model for StockSummary.
@@ -1848,6 +1922,11 @@ type ListProductsParams struct {
 
 	// Q Tìm theo tên hoặc SKU, không phân biệt hoa thường và dấu.
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// ListProductSerialUnitsParams defines parameters for ListProductSerialUnits.
+type ListProductSerialUnitsParams struct {
+	Status *SerialStatus `form:"status,omitempty" json:"status,omitempty"`
 }
 
 // ListPurchaseReceiptsParams defines parameters for ListPurchaseReceipts.
@@ -2179,6 +2258,9 @@ type ServerInterface interface {
 	// ReactivateProduct Bán lại sản phẩm đã ngừng bán
 	// (POST /stores/{storeId}/products/{productId}/reactivate)
 	ReactivateProduct(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
+	// ListProductSerialUnits Các máy của một sản phẩm serial, theo serial (UC-18); POS dùng status=IN_STOCK
+	// (GET /stores/{storeId}/products/{productId}/serial-units)
+	ListProductSerialUnits(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID, params ListProductSerialUnitsParams)
 	// ListPurchaseReceipts Lịch sử nhập hàng, mới nhất trước; Nhân viên chỉ thấy phiếu mình tạo (Q25)
 	// (GET /stores/{storeId}/purchase-receipts)
 	ListPurchaseReceipts(c *gin.Context, storeId openapi_types.UUID, params ListPurchaseReceiptsParams)
@@ -4174,6 +4256,51 @@ func (siw *ServerInterfaceWrapper) ReactivateProduct(c *gin.Context) {
 	siw.Handler.ReactivateProduct(c, storeId, productId)
 }
 
+// ListProductSerialUnits operation middleware
+func (siw *ServerInterfaceWrapper) ListProductSerialUnits(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "productId" -------------
+	var productId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProductSerialUnitsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", c.Request.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListProductSerialUnits(c, storeId, productId, params)
+}
+
 // ListPurchaseReceipts operation middleware
 func (siw *ServerInterfaceWrapper) ListPurchaseReceipts(c *gin.Context) {
 
@@ -4707,6 +4834,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/stores/:storeId/payment-accounts", wrapper.ListPaymentAccounts)
 	router.GET(options.BaseURL+"/stores/:storeId/purchase-receipts", wrapper.ListPurchaseReceipts)
 	router.POST(options.BaseURL+"/stores/:storeId/purchase-receipts", wrapper.CreatePurchaseReceipt)
+	router.GET(options.BaseURL+"/stores/:storeId/products/:productId/serial-units", wrapper.ListProductSerialUnits)
 	router.POST(options.BaseURL+"/stores/:storeId/serial-units/check", wrapper.CheckSerialUnits)
 	router.GET(options.BaseURL+"/stores/:storeId/purchase-receipts/:receiptId", wrapper.GetPurchaseReceipt)
 	router.GET(options.BaseURL+"/stores/:storeId/stock-counts", wrapper.ListStockCounts)
@@ -7365,6 +7493,47 @@ func (response ReactivateProductdefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type ListProductSerialUnitsRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	ProductId openapi_types.UUID `json:"productId"`
+	Params    ListProductSerialUnitsParams
+}
+
+type ListProductSerialUnitsResponseObject interface {
+	VisitListProductSerialUnitsResponse(w http.ResponseWriter) error
+}
+
+type ListProductSerialUnits200JSONResponse []SerialUnit
+
+func (response ListProductSerialUnits200JSONResponse) VisitListProductSerialUnitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProductSerialUnitsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListProductSerialUnitsdefaultApplicationProblemPlusJSONResponse) VisitListProductSerialUnitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPurchaseReceiptsRequestObject struct {
 	StoreId openapi_types.UUID `json:"storeId"`
 	Params  ListPurchaseReceiptsParams
@@ -8182,6 +8351,9 @@ type StrictServerInterface interface {
 	// ReactivateProduct Bán lại sản phẩm đã ngừng bán
 	// (POST /stores/{storeId}/products/{productId}/reactivate)
 	ReactivateProduct(ctx context.Context, request ReactivateProductRequestObject) (ReactivateProductResponseObject, error)
+	// ListProductSerialUnits Các máy của một sản phẩm serial, theo serial (UC-18); POS dùng status=IN_STOCK
+	// (GET /stores/{storeId}/products/{productId}/serial-units)
+	ListProductSerialUnits(ctx context.Context, request ListProductSerialUnitsRequestObject) (ListProductSerialUnitsResponseObject, error)
 	// ListPurchaseReceipts Lịch sử nhập hàng, mới nhất trước; Nhân viên chỉ thấy phiếu mình tạo (Q25)
 	// (GET /stores/{storeId}/purchase-receipts)
 	ListPurchaseReceipts(ctx context.Context, request ListPurchaseReceiptsRequestObject) (ListPurchaseReceiptsResponseObject, error)
@@ -10483,6 +10655,34 @@ func (sh *strictHandler) ReactivateProduct(ctx *gin.Context, storeId openapi_typ
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(ReactivateProductResponseObject); ok {
 		if err := validResponse.VisitReactivateProductResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListProductSerialUnits operation middleware
+func (sh *strictHandler) ListProductSerialUnits(ctx *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID, params ListProductSerialUnitsParams) {
+	var request ListProductSerialUnitsRequestObject
+
+	request.StoreId = storeId
+	request.ProductId = productId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListProductSerialUnits(ctx, request.(ListProductSerialUnitsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListProductSerialUnits")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListProductSerialUnitsResponseObject); ok {
+		if err := validResponse.VisitListProductSerialUnitsResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

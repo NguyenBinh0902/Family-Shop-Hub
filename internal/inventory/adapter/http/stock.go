@@ -2,9 +2,14 @@ package http
 
 import (
 	"context"
+	"time"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"familyshop-hub/internal/inventory/domain"
 	"familyshop-hub/internal/kernel"
 	"familyshop-hub/internal/platform/httpapi"
+	"familyshop-hub/internal/platform/permission"
 )
 
 // ListStock implements the stock screen of UC-15.
@@ -25,6 +30,7 @@ func (h *Handler) ListStock(ctx context.Context, req httpapi.ListStockRequestObj
 	if err != nil {
 		return nil, err
 	}
+	withCost := permission.Can(sc, permission.CostView)
 	out := make(httpapi.ListStock200JSONResponse, 0, len(items))
 	for _, it := range items {
 		s := httpapi.StockItem{
@@ -38,6 +44,13 @@ func (h *Handler) ListStock(ctx context.Context, req httpapi.ListStockRequestObj
 		if it.AvgCost != nil {
 			c := int64(*it.AvgCost)
 			s.AvgCost = &c
+		}
+		if it.Serial != nil {
+			s.Serial = &httpapi.StockSerial{InStock: it.Serial.InStock, Reserved: it.Serial.Reserved}
+			if withCost {
+				v := int64(it.Serial.Value)
+				s.Serial.Value = &v
+			}
 		}
 		out = append(out, s)
 	}
@@ -55,4 +68,53 @@ func (h *Handler) GetStockSummary(ctx context.Context, _ httpapi.GetStockSummary
 		return nil, err
 	}
 	return httpapi.GetStockSummary200JSONResponse{LowStockCount: n}, nil
+}
+
+var serialStatusCode = map[domain.SerialStatus]httpapi.SerialStatus{
+	domain.SerialInStock: httpapi.INSTOCK, domain.SerialReserved: httpapi.RESERVED, domain.SerialSold: httpapi.SOLD,
+	domain.SerialReturned: httpapi.RETURNED,
+}
+
+// toSerialUnit converts a unit. A unit cost of 0 for a viewer without
+// cost.view is left out, like an average cost (M3 Q13).
+func toSerialUnit(u domain.SerialUnitState, withCost bool) httpapi.SerialUnit {
+	out := httpapi.SerialUnit{
+		Id: u.ID, ProductId: u.ProductID, Serial: u.Serial.String(), Status: serialStatusCode[u.Status], ReceiptId: u.ReceiptID,
+		SoldOrderId: u.SoldOrderID, SoldAt: u.SoldAt, ReservedDepositId: u.ReservedDepositID, CreatedAt: u.CreatedAt,
+	}
+	if withCost {
+		c := int64(u.UnitCost)
+		out.UnitCost = &c
+	}
+	if u.WarrantyUntil != nil {
+		d := openapi_types.Date{Time: time.Date(u.WarrantyUntil.Year, u.WarrantyUntil.Month, u.WarrantyUntil.Day, 0, 0, 0, 0, time.UTC)}
+		out.WarrantyUntil = &d
+	}
+	return out
+}
+
+// ListProductSerialUnits implements UC-18's list of units.
+func (h *Handler) ListProductSerialUnits(ctx context.Context, req httpapi.ListProductSerialUnitsRequestObject) (httpapi.ListProductSerialUnitsResponseObject, error) {
+	sc, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var status *domain.SerialStatus
+	if req.Params.Status != nil {
+		st, err := parseEnum(serialStatusCode, *req.Params.Status, "status")
+		if err != nil {
+			return nil, err
+		}
+		status = &st
+	}
+	units, err := h.svc.SerialUnits(ctx, sc, req.ProductId, status)
+	if err != nil {
+		return nil, err
+	}
+	withCost := permission.Can(sc, permission.CostView)
+	out := make(httpapi.ListProductSerialUnits200JSONResponse, 0, len(units))
+	for _, u := range units {
+		out = append(out, toSerialUnit(u, withCost))
+	}
+	return out, nil
 }

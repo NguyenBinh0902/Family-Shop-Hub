@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"familyshop-hub/internal/inventory/domain"
 	"familyshop-hub/internal/kernel"
 	"familyshop-hub/internal/platform/permission"
@@ -84,6 +86,38 @@ func (s *Service) CheckSerials(ctx context.Context, scope tenant.Scope, inputs [
 			}
 		}
 		return nil
+	})
+	return out, err
+}
+
+// maxUnitList is how many units of one product a list shows.
+const maxUnitList = 500
+
+// SerialUnits returns the units of a serial product of the store by serial,
+// those with the given status only unless it is nil (UC-18): the till
+// lists the units in stock. The handler leaves costs out without cost.view
+// (M3 Q13).
+func (s *Service) SerialUnits(ctx context.Context, scope tenant.Scope, productID uuid.UUID, status *domain.SerialStatus) ([]domain.SerialUnitState, error) {
+	if err := require(scope, permission.StockView); err != nil {
+		return nil, err
+	}
+	var out []domain.SerialUnitState
+	err := s.tx.InReadTx(ctx, scope.HouseholdID, func(ctx context.Context, r Repos) error {
+		if _, err := capableStore(ctx, r, scope, func(st Store) bool { return st.SerialStock }); err != nil {
+			return err
+		}
+		products, err := r.Products.Products(ctx, scope.HouseholdID, scope.StoreID, []uuid.UUID{productID})
+		if err != nil {
+			return err
+		}
+		if !products[productID].SerialStock {
+			return domain.ErrProductNotFound
+		}
+		units, err := r.Serials.ListProduct(ctx, scope.HouseholdID, scope.StoreID, productID, status, maxUnitList)
+		for _, u := range units {
+			out = append(out, u.State())
+		}
+		return err
 	})
 	return out, err
 }

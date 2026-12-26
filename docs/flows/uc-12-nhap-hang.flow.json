@@ -183,7 +183,7 @@
       "label": "ReceiptRepository",
       "symbol": "internal/inventory/app.ReceiptRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 184,
+      "line": 207,
       "description": "Port lưu phiếu nhập; Create báo ErrDuplicate khi id đã có.",
       "status": "implemented"
     },
@@ -539,7 +539,7 @@
       "label": "postgres.Serials",
       "symbol": "internal/inventory/adapter/postgres.Serials",
       "file": "internal/inventory/adapter/postgres/serials.go",
-      "line": 16,
+      "line": 19,
       "description": "Vi phạm serial_units_live → ErrSerialTaken.",
       "status": "implemented"
     },
@@ -1696,7 +1696,7 @@
       "node": "dom.receive",
       "symbol": "internal/inventory/domain.ErrStockOverflow",
       "file": "internal/inventory/domain/errors.go",
-      "line": 30
+      "line": 32
     },
     {
       "id": "err.idTaken",
@@ -1707,7 +1707,7 @@
       "node": "uc.receive",
       "symbol": "internal/inventory/domain.ErrDocumentIDTaken",
       "file": "internal/inventory/domain/errors.go",
-      "line": 37
+      "line": 39
     },
     {
       "id": "err.serialTaken",
@@ -1718,7 +1718,7 @@
       "node": "uc.free",
       "symbol": "internal/inventory/domain.ErrSerialTaken",
       "file": "internal/inventory/domain/errors.go",
-      "line": 22
+      "line": 24
     }
   ],
   "rules": [

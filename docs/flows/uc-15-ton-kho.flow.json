@@ -52,7 +52,7 @@
       "label": "ListStock",
       "symbol": "internal/inventory/adapter/http.(*Handler).ListStock",
       "file": "internal/inventory/adapter/http/stock.go",
-      "line": 11,
+      "line": 16,
       "signature": "func (h *Handler) ListStock(ctx context.Context, req httpapi.ListStockRequestObject) (httpapi.ListStockResponseObject, error)",
       "description": "Đọc filter (all | low), gọi ListStock, trả 200 với danh sách đủ (không phân trang, Q4).",
       "status": "implemented"
@@ -65,7 +65,7 @@
       "label": "ListStock",
       "symbol": "internal/inventory/app.(*Service).ListStock",
       "file": "internal/inventory/app/stock.go",
-      "line": 13,
+      "line": 14,
       "signature": "func (s *Service) ListStock(ctx context.Context, scope tenant.Scope, lowOnly bool) ([]StockItem, error)",
       "description": "Kiểm tra stock.view, đọc trong transaction chỉ đọc; bỏ AvgCost khi người xem không có cost.view.",
       "rules": [
@@ -122,7 +122,7 @@
       "label": "StockItem",
       "symbol": "internal/inventory/app.StockItem",
       "file": "internal/inventory/app/ports.go",
-      "line": 147,
+      "line": 167,
       "description": "Kiểu đọc của app (không phải domain): một dòng màn Tồn kho — sản phẩm, đơn vị, nhóm, trạng thái, min_stock, tồn, giá vốn, cờ Sắp hết.",
       "status": "implemented"
     },
@@ -376,7 +376,7 @@
       "name": "StockItem",
       "symbol": "internal/inventory/app.StockItem",
       "file": "internal/inventory/app/ports.go",
-      "line": 147,
+      "line": 167,
       "description": "Một dòng màn Tồn kho (kiểu đọc của app).",
       "fields": [
         {
@@ -476,7 +476,7 @@
       "text": "Giá vốn chỉ hiện ở màn Tồn kho cho người có cost.view.",
       "symbol": "internal/inventory/app.(*Service).ListStock",
       "file": "internal/inventory/app/stock.go",
-      "line": 13
+      "line": 14
     },
     {
       "id": "Q4",

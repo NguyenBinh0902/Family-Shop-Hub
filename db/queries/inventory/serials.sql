@@ -22,12 +22,6 @@ WHERE household_id = @household_id AND store_id = @store_id AND product_id = @pr
 ORDER BY serial
 LIMIT @row_limit;
 
--- name: FindInStock :many
--- A serial typed or scanned at the till: the unit of this store holding it,
--- if any (M6 plan Q3).
-SELECT * FROM serial_units
-WHERE household_id = @household_id AND store_id = @store_id AND serial = @serial AND status IN ('IN_STOCK', 'RESERVED');
-
 -- name: CountUnitsByProduct :many
 -- M6 plan Q8: serial products have no stock level; their stock is the units
 -- in stock, and held ones apart.
@@ -38,6 +32,19 @@ SELECT product_id,
 FROM serial_units
 WHERE household_id = @household_id AND store_id = @store_id AND status IN ('IN_STOCK', 'RESERVED')
 GROUP BY product_id;
+
+-- name: ListSerialStock :many
+-- UC-15 for serial products (M6 plan Q8): each SERIAL product of the store
+-- with its units in stock, held, and what they cost.
+SELECT p.id AS product_id, p.name, p.unit, p.category_id, p.status,
+    count(u.id) FILTER (WHERE u.status = 'IN_STOCK')::bigint AS in_stock,
+    count(u.id) FILTER (WHERE u.status = 'RESERVED')::bigint AS reserved,
+    coalesce(sum(u.unit_cost), 0)::bigint AS value
+FROM products p
+LEFT JOIN serial_units u ON u.product_id = p.id AND u.status IN ('IN_STOCK', 'RESERVED')
+WHERE p.household_id = @household_id AND p.store_id = @store_id AND p.stock_tracking = 'SERIAL'
+GROUP BY p.id
+ORDER BY search_key(p.name), p.name, p.id;
 
 -- name: LockSerialUnits :many
 -- Units being sold, held or put back, locked in id order so two sales of

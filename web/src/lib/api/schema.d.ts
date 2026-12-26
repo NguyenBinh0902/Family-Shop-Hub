@@ -760,6 +760,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/products/{productId}/serial-units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        /** Các máy của một sản phẩm serial, theo serial (UC-18); POS dùng status=IN_STOCK */
+        get: operations["listProductSerialUnits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stores/{storeId}/serial-units/check": {
         parameters: {
             query?: never;
@@ -1783,6 +1803,33 @@ export interface components {
             serial: string;
             unitCost: components["schemas"]["Money"];
         };
+        /**
+         * @description RESERVED: đang giữ cọc (UC-19). RETURNED để dành cho trả hàng sau MVP.
+         * @enum {string}
+         */
+        SerialStatus: "IN_STOCK" | "RESERVED" | "SOLD" | "RETURNED";
+        SerialUnit: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productId: string;
+            serial: string;
+            status: components["schemas"]["SerialStatus"];
+            /** @description Giá nhập; chỉ có với quyền cost.view. */
+            unitCost?: components["schemas"]["Money"];
+            /** Format: uuid */
+            receiptId: string;
+            /** Format: uuid */
+            soldOrderId?: string;
+            /** Format: date-time */
+            soldAt?: string;
+            /** Format: date */
+            warrantyUntil?: string;
+            /** Format: uuid */
+            reservedDepositId?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
         SerialCheck: {
             input: string;
             /** @description Đã chuẩn hóa; không có khi không hợp lệ. */
@@ -1918,6 +1965,15 @@ export interface components {
             avgCost?: components["schemas"]["Money"];
             /** @description Sắp hết (đang bán, có minStock, tồn ≤ minStock). */
             low: boolean;
+            serial?: components["schemas"]["StockSerial"];
+        };
+        /** @description Hàng serial (M6 Q8): onHand là số máy trong kho; không có minStock, không bao giờ Sắp hết. */
+        StockSerial: {
+            inStock: number;
+            /** @description Máy đang giữ cọc. */
+            reserved: number;
+            /** @description Tổng giá nhập máy trong kho và giữ cọc; chỉ với cost.view. */
+            value?: components["schemas"]["Money"];
         };
         StockSummary: {
             lowStockCount: number;
@@ -1979,6 +2035,11 @@ export interface components {
             quantity: components["schemas"]["Quantity"];
             /** @description Giá POS đang hiển thị; khác giá hiện tại → 409 PRICE_CHANGED (Q1). */
             unitPrice: components["schemas"]["Money"];
+            /**
+             * Format: uuid
+             * @description Máy bán ở dòng này (hàng serial, số lượng 1; UC-18). Máy đã bán hoặc đang giữ cọc → 409 BR-11.
+             */
+            serialUnitId?: string;
         };
         OrderPaymentInput: {
             method: components["schemas"]["SalePaymentMethod"];
@@ -2017,6 +2078,15 @@ export interface components {
             quantity: components["schemas"]["Quantity"];
             unitPrice: components["schemas"]["Money"];
             lineTotal: components["schemas"]["Money"];
+            /** Format: uuid */
+            serialUnitId?: string;
+            /** @description IMEI/số khung của máy đã bán (snapshot). */
+            serial?: string;
+            /**
+             * Format: date
+             * @description Ngày cuối bảo hành (BR-12); không có khi không bảo hành.
+             */
+            warrantyUntil?: string;
         };
         OrderPayment: {
             method: components["schemas"]["SalePaymentMethod"];
@@ -3510,6 +3580,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurchaseReceipt"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listProductSerialUnits: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["SerialStatus"];
+            };
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tối đa 500 máy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SerialUnit"][];
                 };
             };
             default: components["responses"]["Error"];

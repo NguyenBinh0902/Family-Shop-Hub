@@ -4,14 +4,15 @@
   "meta": {
     "slug": "uc-16-ban-tai-quay",
     "name": "Bán tại quầy",
-    "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có. Có khách thì lưu snapshot tên, SĐT; có khoản DEBT thì mở khoản nợ cho khách tại cửa hàng (M5).",
+    "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có. Có khách thì lưu snapshot tên, SĐT; có khoản DEBT thì mở khoản nợ cho khách tại cửa hàng (M5). Hàng serial (M6): mỗi máy một dòng, khóa máy và kiểm còn trong kho trước khi trừ tồn số lượng, giá vốn là giá nhập của máy, hạn bảo hành từ ngày bán.",
     "entrypoint": {
       "method": "POST",
       "path": "/api/v1/stores/{storeId}/orders",
       "operationId": "createOrder"
     },
     "useCases": [
-      "UC-16"
+      "UC-16",
+      "UC-18"
     ],
     "contexts": [
       "catalog",
@@ -22,8 +23,7 @@
       "setup"
     ],
     "status": "implemented",
-    "updatedAt": "2026-12-26",
-    "commit": "b996702"
+    "updatedAt": "2026-12-26"
   },
   "nodes": [
     {
@@ -57,7 +57,7 @@
       "label": "CreateOrder",
       "symbol": "internal/sales/adapter/http.(*Handler).CreateOrder",
       "file": "internal/sales/adapter/http/orders.go",
-      "line": 79,
+      "line": 90,
       "signature": "func (h *Handler) CreateOrder(ctx context.Context, req httpapi.CreateOrderRequestObject) (httpapi.CreateOrderResponseObject, error)",
       "description": "Đổi body sang domain.OrderInput (mã hình thức thanh toán, kiểu giảm giá, số lượng dạng chuỗi) rồi gọi CreateOrder. 201 khi đơn mới, 200 khi id đã được ghi với cùng nội dung.",
       "status": "implemented"
@@ -178,7 +178,7 @@
       "label": "checkAccounts",
       "symbol": "internal/sales/app.checkAccounts",
       "file": "internal/sales/app/orders.go",
-      "line": 209,
+      "line": 232,
       "signature": "func checkAccounts(payments []domain.Payment, accounts []PaymentAccount) error",
       "description": "Chuyển khoản/ví: có tài khoản (ví) đang dùng cùng loại thì bắt buộc chọn; đã chọn thì phải đúng loại và đang dùng.",
       "rules": [
@@ -214,7 +214,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 162,
+      "line": 194,
       "description": "Port của sales để đọc và ghi đơn, cấp số đơn.",
       "status": "implemented"
     },
@@ -419,7 +419,7 @@
       "label": "InvoiceIssuer",
       "symbol": "internal/sales/app.InvoiceIssuer",
       "file": "internal/sales/app/ports.go",
-      "line": 206,
+      "line": 238,
       "description": "Port phát hóa đơn điện tử (TAX-04), gọi sau commit.",
       "rules": [
         "TAX-04"
@@ -446,7 +446,7 @@
       "label": "Customers",
       "symbol": "internal/sales/app.Customers",
       "file": "internal/sales/app/ports.go",
-      "line": 121,
+      "line": 153,
       "description": "Port sales khai để đọc khách (snapshot tên, SĐT) và mở/hủy khoản nợ của đơn, trên transaction của đơn (ADR-0004).",
       "status": "implemented"
     },
@@ -489,6 +489,52 @@
         "BR-19",
         "Q1"
       ],
+      "status": "implemented"
+    },
+    {
+      "id": "x.take",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockService.TakeSerials",
+      "symbol": "internal/inventory/app.(*StockService).TakeSerials",
+      "file": "internal/inventory/app/stock_service.go",
+      "line": 174,
+      "signature": "func (s *StockService) TakeSerials(ctx context.Context, scope tenant.Scope, lines []SerialLine) (map[int]TakenSerial, error)",
+      "description": "Khóa máy theo thứ tự id; máy của cửa hàng, đúng sản phẩm, IN_STOCK (hoặc RESERVED bởi cọc của dòng) → serial và giá nhập; khác đi → BR-11 ở dòng.",
+      "rules": [
+        "BR-11",
+        "BR-09"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "x.sell",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockService.SellSerials",
+      "symbol": "internal/inventory/app.(*StockService).SellSerials",
+      "file": "internal/inventory/app/stock_service.go",
+      "line": 212,
+      "signature": "func (s *StockService) SellSerials(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, sold []SoldSerial) error",
+      "description": "Máy → SOLD trên dòng đơn, kèm hạn bảo hành; movement SALE −1 theo giá nhập (BR-37).",
+      "rules": [
+        "BR-37",
+        "BR-12"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.units",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "serial_units",
+      "symbol": "table:serial_units",
+      "file": "db/migrations/0011_serial.sql",
+      "line": 7,
+      "description": "Máy; role ứng dụng chỉ đổi trạng thái, ngày bán, hạn bảo hành (M6 Q13).",
       "status": "implemented"
     }
   ],
@@ -666,7 +712,7 @@
       "from": "uc.createTx",
       "to": "port.stock",
       "label": "Consume(dòng QUANTITY)",
-      "order": 23,
+      "order": 27,
       "path": "happy",
       "group": "tx"
     },
@@ -675,7 +721,7 @@
       "from": "port.stock",
       "to": "ad.inventory",
       "label": "Consume",
-      "order": 24,
+      "order": 28,
       "path": "happy",
       "group": "tx"
     },
@@ -684,7 +730,7 @@
       "from": "ad.inventory",
       "to": "x.stock",
       "label": "StockService.Consume",
-      "order": 25,
+      "order": 29,
       "path": "happy",
       "group": "tx"
     },
@@ -719,8 +765,8 @@
       "id": "e26",
       "from": "uc.createTx",
       "to": "dom.complete",
-      "label": "Complete(giá vốn, số, thời điểm)",
-      "order": 26,
+      "label": "Complete(giá vốn, máy, số, thời điểm): hạn BH = ngày bán + số tháng",
+      "order": 30,
       "path": "happy",
       "group": "tx"
     },
@@ -729,7 +775,7 @@
       "from": "uc.createTx",
       "to": "port.orders",
       "label": "Insert(order)",
-      "order": 27,
+      "order": 31,
       "path": "happy",
       "group": "tx"
     },
@@ -738,7 +784,7 @@
       "from": "port.orders",
       "to": "repo.orders",
       "label": "Insert",
-      "order": 28,
+      "order": 32,
       "path": "happy",
       "group": "tx"
     },
@@ -747,7 +793,7 @@
       "from": "repo.orders",
       "to": "tbl.orders",
       "label": "InsertOrder",
-      "order": 29,
+      "order": 33,
       "path": "happy",
       "group": "tx"
     },
@@ -756,7 +802,7 @@
       "from": "repo.orders",
       "to": "tbl.lines",
       "label": "InsertOrderLines (unnest)",
-      "order": 30,
+      "order": 34,
       "path": "happy",
       "group": "tx"
     },
@@ -765,7 +811,7 @@
       "from": "repo.orders",
       "to": "tbl.payments",
       "label": "InsertPayments (unnest)",
-      "order": 31,
+      "order": 35,
       "path": "happy",
       "group": "tx"
     },
@@ -774,7 +820,7 @@
       "from": "uc.createTx",
       "to": "port.stores",
       "label": "MarkHasTransactions(store)",
-      "order": 32,
+      "order": 40,
       "path": "happy",
       "group": "tx"
     },
@@ -783,7 +829,7 @@
       "from": "uc.createTx",
       "to": "port.products",
       "label": "MarkHaveTransactions(ids)",
-      "order": 33,
+      "order": 41,
       "path": "happy",
       "group": "tx"
     },
@@ -792,7 +838,7 @@
       "from": "uc.create",
       "to": "port.invoices",
       "label": "Issue(order) sau commit",
-      "order": 37,
+      "order": 45,
       "path": "happy"
     },
     {
@@ -800,7 +846,7 @@
       "from": "port.invoices",
       "to": "ad.invoices",
       "label": "Issue",
-      "order": 38,
+      "order": 46,
       "path": "happy"
     },
     {
@@ -808,7 +854,7 @@
       "from": "uc.create",
       "to": "port.orders",
       "label": "Get(id) trong InReadTx: đọc lại để trả",
-      "order": 39,
+      "order": 47,
       "path": "happy"
     },
     {
@@ -816,7 +862,7 @@
       "from": "uc.create",
       "to": "h.create",
       "label": "OrderView, created",
-      "order": 40,
+      "order": 48,
       "path": "happy"
     },
     {
@@ -824,7 +870,7 @@
       "from": "h.create",
       "to": "user",
       "label": "201 Order (200 khi gửi lại)",
-      "order": 41,
+      "order": 49,
       "path": "happy"
     },
     {
@@ -832,7 +878,7 @@
       "from": "repo.orders",
       "to": "uc.create",
       "label": "ErrDuplicate: request khác cùng id đã commit",
-      "order": 28,
+      "order": 32,
       "path": "alt",
       "condition": "trùng khóa chính sales_orders",
       "group": "tx"
@@ -842,7 +888,7 @@
       "from": "uc.create",
       "to": "port.orders",
       "label": "InReadTx: Get(id) + CheckResend",
-      "order": 28,
+      "order": 32,
       "path": "alt",
       "condition": "sau ErrDuplicate"
     },
@@ -968,7 +1014,7 @@
       "from": "x.stock",
       "to": "user",
       "label": "409 BR-13",
-      "order": 25,
+      "order": 29,
       "path": "error",
       "condition": "cửa hàng chặn bán âm và thiếu hàng"
     },
@@ -1014,7 +1060,7 @@
       "from": "uc.createTx",
       "to": "port.customers",
       "label": "RecordSale(đơn, nợ = Σ DEBT)",
-      "order": 34,
+      "order": 42,
       "path": "happy",
       "group": "tx"
     },
@@ -1023,7 +1069,7 @@
       "from": "port.customers",
       "to": "ad.customer",
       "label": "RecordSale",
-      "order": 35,
+      "order": 43,
       "path": "happy",
       "group": "tx"
     },
@@ -1032,7 +1078,7 @@
       "from": "ad.customer",
       "to": "x.ledger",
       "label": "Ledger.RecordSale",
-      "order": 36,
+      "order": 44,
       "path": "happy",
       "group": "tx"
     },
@@ -1041,9 +1087,90 @@
       "from": "x.ledger",
       "to": "tbl.receivables",
       "label": "InsertReceivable khi nợ > 0",
-      "order": 36,
+      "order": 44,
       "path": "alt",
       "condition": "đơn có khoản DEBT",
+      "group": "tx"
+    },
+    {
+      "id": "e63",
+      "from": "uc.createTx",
+      "to": "port.stock",
+      "label": "TakeSerials(dòng serial, cọc của dòng)",
+      "order": 23,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e64",
+      "from": "port.stock",
+      "to": "ad.inventory",
+      "label": "TakeSerials",
+      "order": 24,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e65",
+      "from": "ad.inventory",
+      "to": "x.take",
+      "label": "StockService.TakeSerials",
+      "order": 25,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e66",
+      "from": "x.take",
+      "to": "tbl.units",
+      "label": "LockSerialUnits … FOR UPDATE theo id",
+      "order": 26,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e67",
+      "from": "x.take",
+      "to": "user",
+      "label": "409 BR-11",
+      "order": 26,
+      "path": "error",
+      "condition": "máy đã bán, đang giữ cọc khác, hoặc không thuộc cửa hàng/sản phẩm"
+    },
+    {
+      "id": "e68",
+      "from": "uc.createTx",
+      "to": "port.stock",
+      "label": "SellSerials(máy, hạn bảo hành)",
+      "order": 36,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e69",
+      "from": "port.stock",
+      "to": "ad.inventory",
+      "label": "SellSerials",
+      "order": 37,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e70",
+      "from": "ad.inventory",
+      "to": "x.sell",
+      "label": "StockService.SellSerials",
+      "order": 38,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e71",
+      "from": "x.sell",
+      "to": "tbl.units",
+      "label": "UpdateSerialUnit (SOLD), InsertStockMovements",
+      "order": 39,
+      "path": "happy",
       "group": "tx"
     }
   ],
@@ -1358,6 +1485,17 @@
       "symbol": "internal/sales/domain.ErrCustomerNotFound",
       "file": "internal/sales/domain/errors.go",
       "line": 23
+    },
+    {
+      "id": "err.serial",
+      "code": "BR-11",
+      "status": 409,
+      "title": "Máy không còn trong kho",
+      "condition": "máy đã bán, đang giữ cọc khác, hoặc không thuộc cửa hàng/sản phẩm",
+      "node": "x.take",
+      "symbol": "internal/inventory/domain.ErrSerialUnavailable",
+      "file": "internal/inventory/domain/errors.go",
+      "line": 28
     }
   ],
   "rules": [
@@ -1387,7 +1525,7 @@
       "text": "Chuyển khoản/ví bắt buộc chọn tài khoản nếu chủ thể có tài khoản đang dùng cùng loại.",
       "symbol": "internal/sales/app.checkAccounts",
       "file": "internal/sales/app/orders.go",
-      "line": 209
+      "line": 232
     },
     {
       "id": "BR-13",
@@ -1415,7 +1553,7 @@
       "text": "Sau commit gọi InvoiceIssuer (no-op); lỗi chỉ ghi log, không làm hỏng đơn.",
       "symbol": "internal/sales/app.InvoiceIssuer",
       "file": "internal/sales/app/ports.go",
-      "line": 206
+      "line": 238
     },
     {
       "id": "BR-19",
@@ -1423,6 +1561,13 @@
       "symbol": "internal/sales/domain.NewOrderDraft",
       "file": "internal/sales/domain/draft.go",
       "line": 132
+    },
+    {
+      "id": "BR-12",
+      "text": "Hạn bảo hành = ngày bán (giờ VN) + số tháng bảo hành hiện tại của sản phẩm, kẹp cuối tháng.",
+      "symbol": "internal/sales/domain.PricedOrder.Complete",
+      "file": "internal/sales/domain/order.go",
+      "line": 270
     }
   ]
 }
