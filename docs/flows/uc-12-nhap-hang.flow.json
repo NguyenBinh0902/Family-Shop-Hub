@@ -258,7 +258,7 @@
       "label": "NewSystemEntry",
       "symbol": "internal/cashbook/domain.NewSystemEntry",
       "file": "internal/cashbook/domain/entry.go",
-      "line": 126,
+      "line": 133,
       "signature": "func NewSystemEntry(id uuid.UUID, in SystemEntryInput, now time.Time) (Entry, error)",
       "description": "Dựng phiếu chi hệ thống EXPENSE / PURCHASE_PAYMENT trỏ về phiếu nhập, ngày nghiệp vụ theo giờ Việt Nam.",
       "rules": [
@@ -339,7 +339,7 @@
       "label": "Recorder.RecordSystemEntry",
       "symbol": "internal/cashbook/app.Recorder.RecordSystemEntry",
       "file": "internal/cashbook/app/recorder.go",
-      "line": 32,
+      "line": 28,
       "signature": "func (r Recorder) RecordSystemEntry(ctx context.Context, in domain.SystemEntryInput) error",
       "description": "Ghi phiếu thu chi hệ thống của context khác trong transaction của bên gọi.",
       "status": "implemented"
@@ -388,7 +388,7 @@
       "label": "postgres.Entries.Insert",
       "symbol": "internal/cashbook/adapter/postgres.Entries.Insert",
       "file": "internal/cashbook/adapter/postgres/entries.go",
-      "line": 30,
+      "line": 62,
       "signature": "func (r Entries) Insert(ctx context.Context, e domain.Entry) error",
       "description": "Ghi một phiếu thu chi bằng sqlc.",
       "status": "implemented"
@@ -1381,7 +1381,7 @@
       "name": "CashEntry",
       "symbol": "internal/cashbook/domain.Entry",
       "file": "internal/cashbook/domain/entry.go",
-      "line": 82,
+      "line": 89,
       "fields": [
         {
           "name": "Direction",

@@ -187,3 +187,49 @@ func TestAdjust_BR17_Hash(t *testing.T) {
 		t.Error("an adjustment's hash follows its entry, amount and reason, not the day it is resent")
 	}
 }
+
+// TestCheckResend_BR17: a manual entry sent again is the stored one only
+// when it is the same entry of the same store, never a system entry or an
+// adjustment that happens to have the id.
+func TestCheckResend_BR17(t *testing.T) {
+	stored, _ := domain.NewManualEntry(kernel.NewID(), rent(), author)
+	sent, _ := domain.NewManualEntry(stored.ID, rent(), author)
+	if err := stored.CheckResend(sent); err != nil {
+		t.Errorf("same entry: %v", err)
+	}
+	elsewhere := author
+	elsewhere.StoreID = kernel.NewID()
+	moved, _ := domain.NewManualEntry(stored.ID, rent(), elsewhere)
+	changed := rent()
+	changed.Amount = 4500000
+	other, _ := domain.NewManualEntry(stored.ID, changed, author)
+	adjustment, _ := domain.Adjust(stored.ID, stored, nil, domain.AdjustmentInput{Amount: -1, Reason: "x"}, author)
+	adjustment.RequestHash = sent.RequestHash
+	for name, c := range map[string][2]domain.Entry{
+		"another store": {stored, moved}, "other content": {stored, other}, "an adjustment": {adjustment, sent},
+	} {
+		if err := c[0].CheckResend(c[1]); !errors.Is(err, domain.ErrDocumentIDTaken) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	in := domain.AdjustmentInput{Amount: -500000, Reason: "Ghi nhầm"}
+	a, _ := domain.Adjust(kernel.NewID(), stored, nil, in, author)
+	another, _ := domain.NewManualEntry(kernel.NewID(), rent(), author)
+	if err := domain.CheckAdjustmentResend(a, stored, domain.AdjustmentInput{Amount: -500000, Reason: "  Ghi nhầm "}); err != nil {
+		t.Errorf("same adjustment: %v", err)
+	}
+	for name, c := range map[string]struct {
+		stored, original domain.Entry
+		in               domain.AdjustmentInput
+	}{
+		"other amount":   {a, stored, domain.AdjustmentInput{Amount: -400000, Reason: "Ghi nhầm"}},
+		"other reason":   {a, stored, domain.AdjustmentInput{Amount: -500000, Reason: "Khác"}},
+		"other entry":    {a, another, in},
+		"not adjustment": {stored, stored, in},
+	} {
+		if err := domain.CheckAdjustmentResend(c.stored, c.original, c.in); !errors.Is(err, domain.ErrDocumentIDTaken) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

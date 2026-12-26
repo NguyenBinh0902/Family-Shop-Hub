@@ -66,26 +66,10 @@ type GetCashEntryParams struct {
 }
 
 type GetCashEntryRow struct {
-	ID             uuid.UUID
-	HouseholdID    uuid.UUID
-	StoreID        uuid.UUID
-	Direction      string
-	Category       string
-	Amount         int64
-	Method         string
-	AccountID      *uuid.UUID
-	OccurredOn     time.Time
-	Note           string
-	Source         string
-	RefType        *string
-	RefID          *uuid.UUID
-	AdjustsEntryID *uuid.UUID
-	CreatedBy      uuid.UUID
-	CreatedAt      time.Time
-	RequestHash    []byte
-	CreatedByName  string
-	AccountName    string
-	AccountLast4   string
+	CashEntry     CashEntry
+	CreatedByName string
+	AccountName   string
+	AccountLast4  string
 }
 
 // The author's name comes from users, which are never deleted (UC-04).
@@ -93,23 +77,23 @@ func (q *Queries) GetCashEntry(ctx context.Context, arg GetCashEntryParams) (Get
 	row := q.db.QueryRow(ctx, getCashEntry, arg.HouseholdID, arg.StoreID, arg.ID)
 	var i GetCashEntryRow
 	err := row.Scan(
-		&i.ID,
-		&i.HouseholdID,
-		&i.StoreID,
-		&i.Direction,
-		&i.Category,
-		&i.Amount,
-		&i.Method,
-		&i.AccountID,
-		&i.OccurredOn,
-		&i.Note,
-		&i.Source,
-		&i.RefType,
-		&i.RefID,
-		&i.AdjustsEntryID,
-		&i.CreatedBy,
-		&i.CreatedAt,
-		&i.RequestHash,
+		&i.CashEntry.ID,
+		&i.CashEntry.HouseholdID,
+		&i.CashEntry.StoreID,
+		&i.CashEntry.Direction,
+		&i.CashEntry.Category,
+		&i.CashEntry.Amount,
+		&i.CashEntry.Method,
+		&i.CashEntry.AccountID,
+		&i.CashEntry.OccurredOn,
+		&i.CashEntry.Note,
+		&i.CashEntry.Source,
+		&i.CashEntry.RefType,
+		&i.CashEntry.RefID,
+		&i.CashEntry.AdjustsEntryID,
+		&i.CashEntry.CreatedBy,
+		&i.CashEntry.CreatedAt,
+		&i.CashEntry.RequestHash,
 		&i.CreatedByName,
 		&i.AccountName,
 		&i.AccountLast4,
@@ -224,24 +208,8 @@ type ListAdjustmentsParams struct {
 }
 
 type ListAdjustmentsRow struct {
-	ID             uuid.UUID
-	HouseholdID    uuid.UUID
-	StoreID        uuid.UUID
-	Direction      string
-	Category       string
-	Amount         int64
-	Method         string
-	AccountID      *uuid.UUID
-	OccurredOn     time.Time
-	Note           string
-	Source         string
-	RefType        *string
-	RefID          *uuid.UUID
-	AdjustsEntryID *uuid.UUID
-	CreatedBy      uuid.UUID
-	CreatedAt      time.Time
-	RequestHash    []byte
-	CreatedByName  string
+	CashEntry     CashEntry
+	CreatedByName string
 }
 
 func (q *Queries) ListAdjustments(ctx context.Context, arg ListAdjustmentsParams) ([]ListAdjustmentsRow, error) {
@@ -254,23 +222,23 @@ func (q *Queries) ListAdjustments(ctx context.Context, arg ListAdjustmentsParams
 	for rows.Next() {
 		var i ListAdjustmentsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.HouseholdID,
-			&i.StoreID,
-			&i.Direction,
-			&i.Category,
-			&i.Amount,
-			&i.Method,
-			&i.AccountID,
-			&i.OccurredOn,
-			&i.Note,
-			&i.Source,
-			&i.RefType,
-			&i.RefID,
-			&i.AdjustsEntryID,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.RequestHash,
+			&i.CashEntry.ID,
+			&i.CashEntry.HouseholdID,
+			&i.CashEntry.StoreID,
+			&i.CashEntry.Direction,
+			&i.CashEntry.Category,
+			&i.CashEntry.Amount,
+			&i.CashEntry.Method,
+			&i.CashEntry.AccountID,
+			&i.CashEntry.OccurredOn,
+			&i.CashEntry.Note,
+			&i.CashEntry.Source,
+			&i.CashEntry.RefType,
+			&i.CashEntry.RefID,
+			&i.CashEntry.AdjustsEntryID,
+			&i.CashEntry.CreatedBy,
+			&i.CashEntry.CreatedAt,
+			&i.CashEntry.RequestHash,
 			&i.CreatedByName,
 		); err != nil {
 			return nil, err
@@ -307,24 +275,8 @@ type ListCashEntriesParams struct {
 }
 
 type ListCashEntriesRow struct {
-	ID             uuid.UUID
-	HouseholdID    uuid.UUID
-	StoreID        uuid.UUID
-	Direction      string
-	Category       string
-	Amount         int64
-	Method         string
-	AccountID      *uuid.UUID
-	OccurredOn     time.Time
-	Note           string
-	Source         string
-	RefType        *string
-	RefID          *uuid.UUID
-	AdjustsEntryID *uuid.UUID
-	CreatedBy      uuid.UUID
-	CreatedAt      time.Time
-	RequestHash    []byte
-	CreatedByName  string
+	CashEntry     CashEntry
+	CreatedByName string
 }
 
 // The cash book (UC-26): entries of a range of business days, newest first
@@ -348,23 +300,23 @@ func (q *Queries) ListCashEntries(ctx context.Context, arg ListCashEntriesParams
 	for rows.Next() {
 		var i ListCashEntriesRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.HouseholdID,
-			&i.StoreID,
-			&i.Direction,
-			&i.Category,
-			&i.Amount,
-			&i.Method,
-			&i.AccountID,
-			&i.OccurredOn,
-			&i.Note,
-			&i.Source,
-			&i.RefType,
-			&i.RefID,
-			&i.AdjustsEntryID,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.RequestHash,
+			&i.CashEntry.ID,
+			&i.CashEntry.HouseholdID,
+			&i.CashEntry.StoreID,
+			&i.CashEntry.Direction,
+			&i.CashEntry.Category,
+			&i.CashEntry.Amount,
+			&i.CashEntry.Method,
+			&i.CashEntry.AccountID,
+			&i.CashEntry.OccurredOn,
+			&i.CashEntry.Note,
+			&i.CashEntry.Source,
+			&i.CashEntry.RefType,
+			&i.CashEntry.RefID,
+			&i.CashEntry.AdjustsEntryID,
+			&i.CashEntry.CreatedBy,
+			&i.CashEntry.CreatedAt,
+			&i.CashEntry.RequestHash,
 			&i.CreatedByName,
 		); err != nil {
 			return nil, err
@@ -377,41 +329,16 @@ func (q *Queries) ListCashEntries(ctx context.Context, arg ListCashEntriesParams
 	return items, nil
 }
 
-const lockCashEntry = `-- name: LockCashEntry :one
-SELECT id, household_id, store_id, direction, category, amount, method, account_id, occurred_on, note, source, ref_type, ref_id, adjusts_entry_id, created_by, created_at, request_hash FROM cash_entries
-WHERE household_id = $1 AND store_id = $2 AND id = $3
-FOR UPDATE
+const lockCashEntry = `-- name: LockCashEntry :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
 
-type LockCashEntryParams struct {
-	HouseholdID uuid.UUID
-	StoreID     uuid.UUID
-	ID          uuid.UUID
-}
-
-// Locks an entry being adjusted, so two adjustments queue and the second
-// sees the first when it checks the sum stays at or above zero (M5 plan Q4).
-func (q *Queries) LockCashEntry(ctx context.Context, arg LockCashEntryParams) (CashEntry, error) {
-	row := q.db.QueryRow(ctx, lockCashEntry, arg.HouseholdID, arg.StoreID, arg.ID)
-	var i CashEntry
-	err := row.Scan(
-		&i.ID,
-		&i.HouseholdID,
-		&i.StoreID,
-		&i.Direction,
-		&i.Category,
-		&i.Amount,
-		&i.Method,
-		&i.AccountID,
-		&i.OccurredOn,
-		&i.Note,
-		&i.Source,
-		&i.RefType,
-		&i.RefID,
-		&i.AdjustsEntryID,
-		&i.CreatedBy,
-		&i.CreatedAt,
-		&i.RequestHash,
-	)
-	return i, err
+// Queues the adjustments of an entry, so the second sees the first when it
+// checks the sum stays at or above zero (M5 plan Q4). FOR UPDATE would need
+// UPDATE on cash_entries, which the app role never gets (BR-23), so this is
+// a transaction advisory lock keyed by the entry's id instead, released at
+// commit or rollback. A hash collision only makes two entries queue.
+func (q *Queries) LockCashEntry(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, lockCashEntry, id)
+	return err
 }

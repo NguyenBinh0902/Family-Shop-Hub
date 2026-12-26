@@ -20,7 +20,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	cashhttp "familyshop-hub/internal/cashbook/adapter/http"
 	cashpg "familyshop-hub/internal/cashbook/adapter/postgres"
+	cashsetup "familyshop-hub/internal/cashbook/adapter/setup"
 	cashapp "familyshop-hub/internal/cashbook/app"
 	cataloghttp "familyshop-hub/internal/catalog/adapter/http"
 	catalogpg "familyshop-hub/internal/catalog/adapter/postgres"
@@ -217,6 +219,9 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 			customerHandler: customerhttp.NewHandler(customerapp.NewService(customerapp.Deps{
 				Tx: db.NewTxRunner(pool, b.customer), Clock: d.clock,
 			})),
+			cashbookHandler: cashhttp.NewHandler(cashapp.NewService(cashapp.Deps{
+				Tx: db.NewTxRunner(pool, b.cashbook), Clock: d.clock,
+			})),
 			reportingHandler: reportinghttp.NewHandler(reportingapp.NewService(db.NewTxRunner(pool, b.reporting), d.clock)),
 		},
 		identity: identity,
@@ -301,6 +306,14 @@ func (b builders) customer(tx pgx.Tx) customerapp.Repos {
 	}
 }
 
+func (b builders) cashbook(tx pgx.Tx) cashapp.Repos {
+	return cashapp.Repos{
+		Entries: cashpg.NewEntries(tx),
+		Stores:  cashsetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
+		Audit:   audit.NewWriter(tx, b.clock),
+	}
+}
+
 func (b builders) sales(tx pgx.Tx) salesapp.Repos {
 	return salesapp.Repos{
 		Orders:   salespg.NewOrders(tx),
@@ -329,6 +342,7 @@ type server struct {
 	*inventoryHandler
 	*salesHandler
 	*customerHandler
+	*cashbookHandler
 	*reportingHandler
 }
 
@@ -342,6 +356,7 @@ type (
 	inventoryHandler = inventoryhttp.Handler
 	salesHandler     = saleshttp.Handler
 	customerHandler  = customerhttp.Handler
+	cashbookHandler  = cashhttp.Handler
 	reportingHandler = reportinghttp.Handler
 )
 

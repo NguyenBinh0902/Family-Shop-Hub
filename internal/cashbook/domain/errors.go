@@ -4,6 +4,8 @@ import "familyshop-hub/internal/kernel"
 
 // Business errors.
 var (
+	ErrCapabilityMissing = &kernel.Error{Code: "CAPABILITY_MISSING", Kind: kernel.ErrorKindNotFound,
+		Message: "Cửa hàng này không có chức năng thu chi."}
 	ErrEntryNotFound = &kernel.Error{Code: "CASH_ENTRY_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
 		Message: "Không tìm thấy phiếu thu chi."}
 	// ErrNotAdjustable: system entries and adjustments are not adjusted by

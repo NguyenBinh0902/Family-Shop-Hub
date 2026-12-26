@@ -213,27 +213,40 @@ func TestCollections_BR17_ParallelResend(t *testing.T) {
 	done := make(chan []response)
 	go func() { done <- parallel(5, func(int) response { return e.collect(boss, st, body) }) }()
 	want := min(5, int(e.d.App.Config().MaxConns))
-	for waiting, start := 0, time.Now(); waiting < want; {
-		if time.Since(start) > 10*time.Second {
-			t.Fatalf("only %d of %d collections waiting on a lock", waiting, want)
-		}
-		time.Sleep(20 * time.Millisecond)
-		if err := e.d.Owner.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-	}
+	e.waitForLockWaiters(ctx, want, "FROM receivables")
 	if err := hold.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 	codes := map[int]int{}
 	for _, r := range <-done {
 		codes[r.Code]++
+		if c := decode[httpapi.DebtCollection](t, r); c.Id.String() != body["id"].(uuid.UUID).String() || c.DebtAfter != 0 ||
+			len(c.Allocations) != 1 {
+			t.Errorf("%d answered %+v", r.Code, c)
+		}
 	}
 	if codes[http.StatusCreated] != 1 || codes[http.StatusOK] != 4 {
 		t.Errorf("parallel resends: %v", codes)
 	}
 	if got := e.receivableOf(o) + " " + e.collectionRows(); got != "100000 0 PAID 261201-001 t 1 1 1" {
 		t.Errorf("after parallel resends: %s", got)
+	}
+}
+
+// waitForLockWaiters waits until n requests wait on a lock in a statement
+// containing part. Counting every lock wait is not enough: requests with
+// the same session queue on its row too, before they reach the statement
+// a test holds a lock against.
+func (e *env) waitForLockWaiters(ctx context.Context, n int, part string) {
+	e.t.Helper()
+	for waiting, start := 0, time.Now(); waiting < n; {
+		if time.Since(start) > 10*time.Second {
+			e.t.Fatalf("only %d of %d requests waiting on %q", waiting, n, part)
+		}
+		time.Sleep(20 * time.Millisecond)
+		if err := e.d.Owner.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND strpos(query, $1) > 0`, part).Scan(&waiting); err != nil {
+			e.t.Fatal(err)
+		}
 	}
 }

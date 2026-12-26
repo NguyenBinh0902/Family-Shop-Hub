@@ -9,7 +9,7 @@ WHERE household_id = $1 AND store_id = $2 AND source = 'SYSTEM' AND ref_type = $
 
 -- name: GetCashEntry :one
 -- The author's name comes from users, which are never deleted (UC-04).
-SELECT e.*, u.display_name AS created_by_name,
+SELECT sqlc.embed(e), u.display_name AS created_by_name,
     coalesce(b.bank_name, w.provider, '')::text AS account_name,
     right(coalesce(b.account_number, w.account, ''), 4)::text AS account_last4
 FROM cash_entries e
@@ -18,15 +18,16 @@ LEFT JOIN entity_bank_accounts b ON e.method = 'BANK_TRANSFER' AND b.id = e.acco
 LEFT JOIN entity_wallets w ON e.method = 'EWALLET' AND w.id = e.account_id
 WHERE e.household_id = @household_id AND e.store_id = @store_id AND e.id = @id;
 
--- name: LockCashEntry :one
--- Locks an entry being adjusted, so two adjustments queue and the second
--- sees the first when it checks the sum stays at or above zero (M5 plan Q4).
-SELECT * FROM cash_entries
-WHERE household_id = @household_id AND store_id = @store_id AND id = @id
-FOR UPDATE;
+-- name: LockCashEntry :exec
+-- Queues the adjustments of an entry, so the second sees the first when it
+-- checks the sum stays at or above zero (M5 plan Q4). FOR UPDATE would need
+-- UPDATE on cash_entries, which the app role never gets (BR-23), so this is
+-- a transaction advisory lock keyed by the entry's id instead, released at
+-- commit or rollback. A hash collision only makes two entries queue.
+SELECT pg_advisory_xact_lock(hashtextextended(@id::text, 0));
 
 -- name: ListAdjustments :many
-SELECT e.*, u.display_name AS created_by_name
+SELECT sqlc.embed(e), u.display_name AS created_by_name
 FROM cash_entries e JOIN users u ON u.id = e.created_by
 WHERE e.household_id = @household_id AND e.store_id = @store_id AND e.adjusts_entry_id = @entry_id
 ORDER BY e.created_at, e.id;
@@ -35,7 +36,7 @@ ORDER BY e.created_at, e.id;
 -- The cash book (UC-26): entries of a range of business days, newest first
 -- by keyset on (occurred_on, id): pass the last id of the previous page as
 -- before. category is optional.
-SELECT e.*, u.display_name AS created_by_name
+SELECT sqlc.embed(e), u.display_name AS created_by_name
 FROM cash_entries e JOIN users u ON u.id = e.created_by
 WHERE e.household_id = @household_id AND e.store_id = @store_id
   AND e.occurred_on BETWEEN @from_date AND @to_date

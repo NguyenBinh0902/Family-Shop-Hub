@@ -231,7 +231,7 @@
       "label": "Recorder.RecordSystemEntry",
       "symbol": "internal/cashbook/app.Recorder.RecordSystemEntry",
       "file": "internal/cashbook/app/recorder.go",
-      "line": 32,
+      "line": 28,
       "signature": "func (r Recorder) RecordSystemEntry(ctx context.Context, in domain.SystemEntryInput) error",
       "description": "Phiếu hệ thống của chứng từ ở context khác.",
       "status": "implemented"

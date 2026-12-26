@@ -215,6 +215,74 @@
       "updatedAt": "2026-12-26"
     },
     {
+      "slug": "uc-26-chi-tiet-phieu",
+      "name": "Chi tiết phiếu thu chi",
+      "summary": "Một phiếu kèm các phiếu điều chỉnh và tổng sau điều chỉnh; phiếu hệ thống có ref_type, ref_id để mở chứng từ gốc.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/cash-entries/{entryId}",
+        "operationId": "getCashEntry"
+      },
+      "useCases": [
+        "UC-26"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 7,
+      "updatedAt": "2026-12-26"
+    },
+    {
+      "slug": "uc-26-dieu-chinh",
+      "name": "Điều chỉnh phiếu thu chi",
+      "summary": "Sửa một phiếu tay bằng phiếu điều chỉnh mang số chênh lệch (có thể âm) và lý do; phiếu gốc không đổi, tổng không âm, ghi nhật ký.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/cash-entries/{entryId}/adjustments",
+        "operationId": "adjustCashEntry"
+      },
+      "useCases": [
+        "UC-26"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 11,
+      "updatedAt": "2026-12-26"
+    },
+    {
+      "slug": "uc-26-ghi-phieu",
+      "name": "Ghi phiếu thu chi",
+      "summary": "Quản lý ghi một khoản thu hoặc chi ngoài bán hàng (lương, mặt bằng, điện nước, khác). Phiếu bất biến; gửi lại cùng id trả phiếu đã có.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/cash-entries",
+        "operationId": "createCashEntry"
+      },
+      "useCases": [
+        "UC-26"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 11,
+      "updatedAt": "2026-12-26"
+    },
+    {
+      "slug": "uc-26-so-thu-chi",
+      "name": "Sổ thu chi",
+      "summary": "Danh sách phiếu thu chi của một khoảng ngày (mặc định đầu tháng tới hôm nay), lọc danh mục, mới nhất trước, có tổng thu và tổng chi đã tính điều chỉnh.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/cash-entries",
+        "operationId": "listCashEntries"
+      },
+      "useCases": [
+        "UC-26"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 8,
+      "updatedAt": "2026-12-26"
+    },
+    {
       "slug": "uc-27-doanh-thu-hom-nay",
       "name": "Doanh thu hôm nay (trang chủ cửa hàng)",
       "summary": "Doanh thu và số đơn hôm nay của cửa hàng theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày. Nhân viên chỉ thấy số liệu đơn của mình.",

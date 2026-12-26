@@ -1,0 +1,390 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-26-ghi-phieu",
+    "name": "Ghi phiếu thu chi",
+    "summary": "Quản lý ghi một khoản thu hoặc chi ngoài bán hàng (lương, mặt bằng, điện nước, khác). Phiếu bất biến; gửi lại cùng id trả phiếu đã có.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/cash-entries",
+      "operationId": "createCashEntry"
+    },
+    "useCases": [
+      "UC-26"
+    ],
+    "contexts": [
+      "cashbook",
+      "setup",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-26"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Quản lý / Chủ hộ",
+      "description": "Màn Sổ thu chi.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.create",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "cashbook",
+      "label": "CreateCashEntry",
+      "symbol": "internal/cashbook/adapter/http.(*Handler).CreateCashEntry",
+      "file": "internal/cashbook/adapter/http/handler.go",
+      "line": 93,
+      "signature": "func (h *Handler) CreateCashEntry(ctx context.Context, req httpapi.CreateCashEntryRequestObject) (httpapi.CreateCashEntryResponseObject, error)",
+      "description": "201 phiếu mới, 200 khi gửi lại cùng id và cùng nội dung.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.create",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "CreateEntry",
+      "symbol": "internal/cashbook/app.(*Service).CreateEntry",
+      "file": "internal/cashbook/app/entries.go",
+      "line": 22,
+      "signature": "func (s *Service) CreateEntry(ctx context.Context, scope tenant.Scope, id uuid.UUID, in domain.ManualEntryInput) (view EntryView, created bool, err error)",
+      "description": "Quyền cash.entry, id UUID v7, kiểm form rồi ghi trong một transaction; ErrDuplicate thì đọc lại.",
+      "rules": [
+        "BR-17"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.new",
+      "kind": "domain-service",
+      "layer": "domain",
+      "context": "cashbook",
+      "label": "NewManualEntry",
+      "symbol": "internal/cashbook/domain.NewManualEntry",
+      "file": "internal/cashbook/domain/manual.go",
+      "line": 41,
+      "signature": "func NewManualEntry(id uuid.UUID, in ManualEntryInput, by Author) (Entry, error)",
+      "description": "Hướng và danh mục tay khớp nhau, số tiền > 0, ngày ≤ hôm nay giờ VN, không tài khoản với tiền mặt.",
+      "rules": [
+        "Q11"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.resend",
+      "kind": "domain-service",
+      "layer": "domain",
+      "context": "cashbook",
+      "label": "Entry.CheckResend",
+      "symbol": "internal/cashbook/domain.Entry.CheckResend",
+      "file": "internal/cashbook/domain/manual.go",
+      "line": 126,
+      "signature": "func (stored Entry) CheckResend(sent Entry) error",
+      "description": "Cùng id: cùng phiếu tay của cùng cửa hàng thì trả phiếu cũ, khác thì DOCUMENT_ID_TAKEN.",
+      "rules": [
+        "BR-17"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "uc.accounts",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "checkAccount",
+      "symbol": "internal/cashbook/app.checkAccount",
+      "file": "internal/cashbook/app/entries.go",
+      "line": 93,
+      "signature": "func checkAccount(m domain.Method, accountID *uuid.UUID, accounts []PaymentAccount) error",
+      "description": "Chuyển khoản/ví bắt buộc chọn tài khoản nếu chủ thể có, đúng loại và đang dùng (M4 Q4).",
+      "rules": [
+        "Q4"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "StoreInfo",
+      "symbol": "internal/cashbook/app.StoreInfo",
+      "file": "internal/cashbook/app/ports.go",
+      "line": 98,
+      "description": "Cửa hàng (capability core.cashbook, BR-05) và tài khoản nhận tiền của chủ thể.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.entries",
+      "kind": "port",
+      "layer": "application",
+      "context": "cashbook",
+      "label": "EntryRepository",
+      "symbol": "internal/cashbook/app.EntryRepository",
+      "file": "internal/cashbook/app/ports.go",
+      "line": 43,
+      "description": "Lưu và đọc phiếu thu chi.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.cash",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "cashbook",
+      "label": "cash_entries",
+      "symbol": "table:cash_entries",
+      "file": "db/migrations/0008_cashbook.sql",
+      "line": 6,
+      "description": "Phiếu thu chi; role ứng dụng không UPDATE/DELETE (BR-23).",
+      "rules": [
+        "BR-23"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "repo.entries",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "cashbook",
+      "label": "postgres.Entries",
+      "symbol": "internal/cashbook/adapter/postgres.Entries.Insert",
+      "file": "internal/cashbook/adapter/postgres/entries.go",
+      "line": 62,
+      "signature": "func (r Entries) Insert(ctx context.Context, e domain.Entry) error",
+      "description": "InsertCashEntry.",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST /api/v1/stores/{storeId}/cash-entries",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.create",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.create",
+      "to": "uc.create",
+      "label": "CreateEntry(scope, id, input)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.create",
+      "to": "dom.new",
+      "label": "NewManualEntry(id, input, người ghi)",
+      "order": 4,
+      "path": "happy"
+    },
+    {
+      "id": "e5",
+      "from": "uc.create",
+      "to": "port.entries",
+      "label": "Get(id): phiếu đã có chưa?",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.create",
+      "to": "dom.resend",
+      "label": "CheckResend(phiếu gửi)",
+      "order": 6,
+      "path": "alt",
+      "condition": "phiếu với id này đã có",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.create",
+      "to": "port.stores",
+      "label": "Store: core.cashbook, ghi được không",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.create",
+      "to": "uc.accounts",
+      "label": "checkAccount",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "uc.accounts",
+      "to": "port.stores",
+      "label": "PaymentAccounts",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "uc.create",
+      "to": "port.entries",
+      "label": "Insert(phiếu)",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "port.entries",
+      "to": "repo.entries",
+      "label": "Insert",
+      "order": 11,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e12",
+      "from": "repo.entries",
+      "to": "tbl.cash",
+      "label": "InsertCashEntry",
+      "order": 12,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e13",
+      "from": "repo.entries",
+      "to": "uc.create",
+      "label": "ErrDuplicate: request khác cùng id đã commit",
+      "order": 12,
+      "path": "alt",
+      "condition": "trùng khóa chính cash_entries",
+      "group": "tx"
+    },
+    {
+      "id": "e14",
+      "from": "uc.create",
+      "to": "h.create",
+      "label": "EntryView, created",
+      "order": 13,
+      "path": "happy"
+    },
+    {
+      "id": "e15",
+      "from": "h.create",
+      "to": "user",
+      "label": "201 CashEntry (200 khi gửi lại)",
+      "order": 14,
+      "path": "happy"
+    },
+    {
+      "id": "e16",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 1,
+      "path": "error",
+      "condition": "người dùng không thuộc cửa hàng hoặc vai trò không có cash.entry (Nhân viên)"
+    },
+    {
+      "id": "e17",
+      "from": "dom.new",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 4,
+      "path": "error",
+      "condition": "danh mục không phải danh mục tay, số tiền ≤ 0, ngày tương lai, id không phải UUID v7"
+    },
+    {
+      "id": "e18",
+      "from": "dom.resend",
+      "to": "user",
+      "label": "409 DOCUMENT_ID_TAKEN",
+      "order": 6,
+      "path": "error",
+      "condition": "id đã dùng cho phiếu khác"
+    },
+    {
+      "id": "e19",
+      "from": "uc.accounts",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 8,
+      "path": "error",
+      "condition": "thiếu tài khoản khi chủ thể có, sai loại hoặc ngưng dùng"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "người dùng không thuộc cửa hàng hoặc vai trò không có cash.entry (Nhân viên)",
+      "node": "h.tenant"
+    },
+    {
+      "id": "err.form",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Dữ liệu không hợp lệ",
+      "condition": "danh mục không phải danh mục tay, số tiền ≤ 0, ngày tương lai, id không phải UUID v7",
+      "node": "dom.new"
+    },
+    {
+      "id": "err.taken",
+      "code": "DOCUMENT_ID_TAKEN",
+      "status": 409,
+      "title": "Mã phiếu đã được dùng",
+      "condition": "id đã dùng cho phiếu khác",
+      "node": "dom.resend",
+      "symbol": "internal/cashbook/domain.ErrDocumentIDTaken",
+      "file": "internal/cashbook/domain/errors.go",
+      "line": 17
+    },
+    {
+      "id": "err.account",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Tài khoản không hợp lệ",
+      "condition": "thiếu tài khoản khi chủ thể có, sai loại hoặc ngưng dùng",
+      "node": "uc.accounts"
+    }
+  ]
+}

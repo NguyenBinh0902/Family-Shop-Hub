@@ -1092,6 +1092,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/cash-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Sổ thu chi (UC-26): phiếu của khoảng ngày, mới nhất trước, kèm tổng thu và tổng chi của khoảng (đã tính điều chỉnh). Mặc định từ đầu tháng tới hôm nay theo giờ Việt Nam (M5 plan Q12). */
+        get: operations["listCashEntries"];
+        put?: never;
+        /** Ghi phiếu thu chi tay (UC-26). Chỉ danh mục tay; ngày không ở tương lai. Phiếu bất biến, không có API sửa hay xóa (BR-23). Gửi lại cùng id với cùng nội dung trả phiếu đã có (200). */
+        post: operations["createCashEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/cash-entries/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        /** Một phiếu kèm các phiếu điều chỉnh và tổng sau điều chỉnh. */
+        get: operations["getCashEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/cash-entries/{entryId}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Điều chỉnh phiếu tay gốc bằng số chênh lệch (âm được) và lý do (BR-23, M5 plan Q4): phiếu gốc + Σ điều chỉnh ≥ 0. Phiếu hệ thống hoặc phiếu điều chỉnh → 409 CASH_ENTRY_NOT_ADJUSTABLE. */
+        post: operations["adjustCashEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1442,6 +1502,112 @@ export interface components {
             accountId?: string;
             /** @description Tối đa 500 ký tự. */
             note?: string;
+        };
+        /** @enum {string} */
+        CashDirection: "INCOME" | "EXPENSE";
+        /**
+         * @description Danh mục tay - chi SALARY, RENT, UTILITIES, OTHER_EXPENSE; thu OTHER_INCOME. Danh mục hệ thống - PURCHASE_PAYMENT, DEBT_COLLECTION, DEPOSIT_RECEIVED, DEPOSIT_REFUND.
+         * @enum {string}
+         */
+        CashCategory: "SALARY" | "RENT" | "UTILITIES" | "OTHER_EXPENSE" | "OTHER_INCOME" | "PURCHASE_PAYMENT" | "DEBT_COLLECTION" | "DEPOSIT_RECEIVED" | "DEPOSIT_REFUND";
+        /** @enum {string} */
+        CashSource: "MANUAL" | "SYSTEM";
+        CashEntryInput: {
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh (BR-17).
+             */
+            id: string;
+            direction: components["schemas"]["CashDirection"];
+            category: components["schemas"]["CashCategory"];
+            amount: components["schemas"]["Money"];
+            method: components["schemas"]["CollectionMethod"];
+            /**
+             * Format: uuid
+             * @description Tài khoản/ví; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4).
+             */
+            accountId?: string;
+            /**
+             * Format: date
+             * @description Ngày nghiệp vụ
+             */
+            occurredOn: string;
+            /** @description Tối đa 500 ký tự. */
+            note?: string;
+        };
+        CashAdjustmentInput: {
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh (BR-17).
+             */
+            id: string;
+            /**
+             * Format: int64
+             * @description Số chênh lệch
+             */
+            amount: number;
+            /** @description Bắt buộc */
+            reason: string;
+        };
+        CashEntry: {
+            /** Format: uuid */
+            id: string;
+            direction: components["schemas"]["CashDirection"];
+            category: components["schemas"]["CashCategory"];
+            /**
+             * Format: int64
+             * @description Âm được ở phiếu điều chỉnh.
+             */
+            amount: number;
+            method: components["schemas"]["CollectionMethod"];
+            /** Format: uuid */
+            accountId?: string;
+            accountName?: string;
+            accountLast4?: string;
+            /** Format: date */
+            occurredOn: string;
+            /** @description Ghi chú */
+            note: string;
+            source: components["schemas"]["CashSource"];
+            /** @description Chứng từ gốc của phiếu hệ thống: purchase_receipt hoặc debt_collection. */
+            refType?: string;
+            /** Format: uuid */
+            refId?: string;
+            /**
+             * Format: uuid
+             * @description Phiếu gốc mà phiếu này điều chỉnh.
+             */
+            adjustsEntryId?: string;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CashEntryDetail: {
+            entry: components["schemas"]["CashEntry"];
+            /** @description Các phiếu điều chỉnh, cũ nhất trước. */
+            adjustments: components["schemas"]["CashEntry"][];
+            /** @description Phiếu gốc cộng các điều chỉnh. */
+            total: components["schemas"]["Money"];
+            /** @description Chỉ phiếu tay gốc. */
+            adjustable: boolean;
+        };
+        CashBook: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description Tổng thu của khoảng */
+            income: components["schemas"]["Money"];
+            /** @description Tổng chi của khoảng */
+            expense: components["schemas"]["Money"];
+            items: components["schemas"]["CashEntry"][];
+            /**
+             * Format: uuid
+             * @description Không có khi đã hết.
+             */
+            nextCursor?: string;
         };
         DebtAllocation: {
             /** Format: uuid */
@@ -3872,6 +4038,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DebtCollection"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listCashEntries: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                category?: components["schemas"]["CashCategory"];
+                limit?: number;
+                /** @description nextCursor của trang trước. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashBook"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createCashEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashEntryInput"];
+            };
+        };
+        responses: {
+            /** @description Phiếu đã có với id này và cùng nội dung */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntry"];
+                };
+            };
+            /** @description Phiếu mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntry"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCashEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adjustCashEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashAdjustmentInput"];
+            };
+        };
+        responses: {
+            /** @description Điều chỉnh đã có với id này và cùng nội dung */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryDetail"];
+                };
+            };
+            /** @description Phiếu gốc kèm điều chỉnh mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryDetail"];
                 };
             };
             default: components["responses"]["Error"];

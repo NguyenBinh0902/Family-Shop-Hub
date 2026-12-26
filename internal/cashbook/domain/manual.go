@@ -1,9 +1,11 @@
 package domain
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -106,10 +108,39 @@ func Adjust(id uuid.UUID, original Entry, earlier []Entry, in AdjustmentInput, b
 		OccurredOn: kernel.BusinessDate(by.Now), Note: reason, Source: SourceManual, AdjustsEntryID: &originalID,
 		CreatedBy: by.UserID, CreatedAt: by.Now,
 	}
-	// Today's date is left out of the fingerprint: a resend the next day is
-	// still the same adjustment.
-	e.RequestHash = hash(e.Direction, e.Category, amount, e.Method, e.AccountID, kernel.Date{}, reason, &originalID)
+	e.RequestHash = adjustmentHash(original, amount, reason)
 	return e, nil
+}
+
+// adjustmentHash fingerprints an adjustment of original. Today's date is
+// left out: a resend the next day is still the same adjustment.
+func adjustmentHash(original Entry, amount kernel.Money, reason string) []byte {
+	id := original.ID
+	return hash(original.Direction, original.Category, amount, original.Method, original.AccountID, kernel.Date{}, reason, &id)
+}
+
+// CheckResend decides what a manual entry sent again with stored's id means
+// (BR-17): the same entry of the same store is answered with stored (nil);
+// anything else, a system entry or an adjustment included, is
+// ErrDocumentIDTaken.
+func (stored Entry) CheckResend(sent Entry) error {
+	if stored.StoreID != sent.StoreID || stored.AdjustsEntryID != nil || !bytes.Equal(stored.RequestHash, sent.RequestHash) {
+		return ErrDocumentIDTaken
+	}
+	return nil
+}
+
+// CheckAdjustmentResend decides what an adjustment sent again with stored's
+// id means (BR-17): the same adjustment of original is answered with stored
+// (nil); anything else is ErrDocumentIDTaken.
+func CheckAdjustmentResend(stored, original Entry, in AdjustmentInput) error {
+	// The fingerprint holds the original's id, and a manual entry's holds
+	// none, so equal fingerprints mean the same adjustment of original.
+	h := adjustmentHash(original, kernel.Money(in.Amount), strings.TrimSpace(in.Reason))
+	if !bytes.Equal(stored.RequestHash, h) {
+		return ErrDocumentIDTaken
+	}
+	return nil
 }
 
 func (f *fieldErrors) method(m Method, account *uuid.UUID) {

@@ -50,6 +50,13 @@ const (
 	CategoryDepositReceived Category = "DEPOSIT_RECEIVED"
 )
 
+// Valid reports whether c is a category of the cash book, manual or system.
+func (c Category) Valid() bool {
+	_, manual := manualCategories[c]
+	_, system := systemCategories[c]
+	return manual || system
+}
+
 var systemCategories = map[Category]Direction{
 	CategoryPurchasePayment: DirectionExpense,
 	CategoryDepositRefund:   DirectionExpense,

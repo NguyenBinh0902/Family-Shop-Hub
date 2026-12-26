@@ -1223,6 +1223,93 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/DebtCollection" }
         default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/cash-entries:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listCashEntries
+      tags: [cashbook]
+      summary: >-
+        Sổ thu chi (UC-26): phiếu của khoảng ngày, mới nhất trước, kèm tổng thu và tổng chi của khoảng (đã tính
+        điều chỉnh). Mặc định từ đầu tháng tới hôm nay theo giờ Việt Nam (M5 plan Q12).
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: category, in: query, schema: { $ref: "#/components/schemas/CashCategory" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashBook" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createCashEntry
+      tags: [cashbook]
+      summary: >-
+        Ghi phiếu thu chi tay (UC-26). Chỉ danh mục tay; ngày không ở tương lai. Phiếu bất biến, không có API sửa
+        hay xóa (BR-23). Gửi lại cùng id với cùng nội dung trả phiếu đã có (200).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CashEntryInput" }
+      responses:
+        "200":
+          description: Phiếu đã có với id này và cùng nội dung
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashEntry" }
+        "201":
+          description: Phiếu mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashEntry" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/cash-entries/{entryId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getCashEntry
+      tags: [cashbook]
+      summary: Một phiếu kèm các phiếu điều chỉnh và tổng sau điều chỉnh.
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashEntryDetail" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/cash-entries/{entryId}/adjustments:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: adjustCashEntry
+      tags: [cashbook]
+      summary: >-
+        Điều chỉnh phiếu tay gốc bằng số chênh lệch (âm được) và lý do (BR-23, M5 plan Q4): phiếu gốc + Σ điều
+        chỉnh ≥ 0. Phiếu hệ thống hoặc phiếu điều chỉnh → 409 CASH_ENTRY_NOT_ADJUSTABLE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CashAdjustmentInput" }
+      responses:
+        "200":
+          description: Điều chỉnh đã có với id này và cùng nội dung
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashEntryDetail" }
+        "201":
+          description: Phiếu gốc kèm điều chỉnh mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashEntryDetail" }
+        default: { $ref: "#/components/responses/Error" }
 components:
   headers:
     SessionCookie:
@@ -1638,6 +1725,82 @@ components:
         method: { $ref: "#/components/schemas/CollectionMethod" }
         accountId: { type: string, format: uuid, description: Tài khoản/ví nhận tiền; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4). }
         note: { type: string, description: Tối đa 500 ký tự. }
+    CashDirection:
+      type: string
+      enum: [INCOME, EXPENSE]
+    CashCategory:
+      type: string
+      description: >-
+        Danh mục tay - chi SALARY, RENT, UTILITIES, OTHER_EXPENSE; thu OTHER_INCOME. Danh mục hệ thống -
+        PURCHASE_PAYMENT, DEBT_COLLECTION, DEPOSIT_RECEIVED, DEPOSIT_REFUND.
+      enum: [SALARY, RENT, UTILITIES, OTHER_EXPENSE, OTHER_INCOME, PURCHASE_PAYMENT, DEBT_COLLECTION, DEPOSIT_RECEIVED,
+        DEPOSIT_REFUND]
+    CashSource:
+      type: string
+      enum: [MANUAL, SYSTEM]
+    CashEntryInput:
+      type: object
+      required: [id, direction, category, amount, method, occurredOn]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh (BR-17). }
+        direction: { $ref: "#/components/schemas/CashDirection" }
+        category: { $ref: "#/components/schemas/CashCategory" }
+        amount: { $ref: "#/components/schemas/Money" }
+        method: { $ref: "#/components/schemas/CollectionMethod" }
+        accountId: { type: string, format: uuid, description: Tài khoản/ví; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4). }
+        occurredOn: { type: string, format: date, description: Ngày nghiệp vụ, không ở tương lai. }
+        note: { type: string, description: Tối đa 500 ký tự. }
+    CashAdjustmentInput:
+      type: object
+      required: [id, amount, reason]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh (BR-17). }
+        amount: { type: integer, format: int64, description: Số chênh lệch, khác 0, âm được. }
+        reason: { type: string, description: Bắt buộc, tối đa 500 ký tự. }
+    CashEntry:
+      type: object
+      required: [id, direction, category, amount, method, occurredOn, note, source, createdBy, createdByName, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        direction: { $ref: "#/components/schemas/CashDirection" }
+        category: { $ref: "#/components/schemas/CashCategory" }
+        amount: { type: integer, format: int64, description: Âm được ở phiếu điều chỉnh. }
+        method: { $ref: "#/components/schemas/CollectionMethod" }
+        accountId: { type: string, format: uuid }
+        accountName: { type: string }
+        accountLast4: { type: string }
+        occurredOn: { type: string, format: date }
+        note: { type: string, description: Ghi chú, hoặc lý do với phiếu điều chỉnh. }
+        source: { $ref: "#/components/schemas/CashSource" }
+        refType: { type: string, description: "Chứng từ gốc của phiếu hệ thống: purchase_receipt hoặc debt_collection." }
+        refId: { type: string, format: uuid }
+        adjustsEntryId: { type: string, format: uuid, description: Phiếu gốc mà phiếu này điều chỉnh. }
+        createdBy: { type: string, format: uuid }
+        createdByName: { type: string }
+        createdAt: { type: string, format: date-time }
+    CashEntryDetail:
+      type: object
+      required: [entry, adjustments, total, adjustable]
+      properties:
+        entry: { $ref: "#/components/schemas/CashEntry" }
+        adjustments:
+          type: array
+          description: Các phiếu điều chỉnh, cũ nhất trước.
+          items: { $ref: "#/components/schemas/CashEntry" }
+        total: { $ref: "#/components/schemas/Money", description: Phiếu gốc cộng các điều chỉnh. }
+        adjustable: { type: boolean, description: Chỉ phiếu tay gốc. }
+    CashBook:
+      type: object
+      required: [from, to, income, expense, items]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        income: { $ref: "#/components/schemas/Money", description: Tổng thu của khoảng, đã tính điều chỉnh. }
+        expense: { $ref: "#/components/schemas/Money", description: Tổng chi của khoảng, đã tính điều chỉnh. }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CashEntry" }
+        nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
     DebtAllocation:
       type: object
       required: [orderId, orderNumber, amount]
