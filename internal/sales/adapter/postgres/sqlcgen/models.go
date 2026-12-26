@@ -8,7 +8,30 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type Deposit struct {
+	ID              uuid.UUID
+	HouseholdID     uuid.UUID
+	StoreID         uuid.UUID
+	CustomerID      uuid.UUID
+	SerialUnitID    uuid.UUID
+	Amount          int64
+	Method          string
+	AccountID       *uuid.UUID
+	Status          string
+	AppliedOrderID  *uuid.UUID
+	CancelMode      *string
+	CancelReason    *string
+	RefundMethod    *string
+	RefundAccountID *uuid.UUID
+	CancelledAt     *time.Time
+	CancelledBy     *uuid.UUID
+	RequestHash     []byte
+	CreatedBy       uuid.UUID
+	CreatedAt       time.Time
+}
 
 type SalesOrder struct {
 	ID             uuid.UUID
@@ -38,19 +61,20 @@ type SalesOrder struct {
 }
 
 type SalesOrderLine struct {
-	HouseholdID  uuid.UUID
-	StoreID      uuid.UUID
-	OrderID      uuid.UUID
-	LineNo       int32
-	ProductID    uuid.UUID
-	ProductName  string
-	Unit         string
-	Options      []byte
-	Quantity     int64
-	UnitPrice    int64
-	LineTotal    int64
-	UnitCost     int64
-	CostMissing  bool
-	SerialUnitID *uuid.UUID
-	Serial       *string
+	HouseholdID   uuid.UUID
+	StoreID       uuid.UUID
+	OrderID       uuid.UUID
+	LineNo        int32
+	ProductID     uuid.UUID
+	ProductName   string
+	Unit          string
+	Options       []byte
+	Quantity      int64
+	UnitPrice     int64
+	LineTotal     int64
+	UnitCost      int64
+	CostMissing   bool
+	SerialUnitID  *uuid.UUID
+	Serial        *string
+	WarrantyUntil pgtype.Date
 }

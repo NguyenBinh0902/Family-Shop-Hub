@@ -22,7 +22,7 @@ Nhà cung cấp, nhập hàng, tồn kho theo số lượng, đơn vị serial, 
 | `SALE_REVERSAL` | Hủy đơn, hoàn kho | + |
 | `ADJUSTMENT` | Kiểm kê | ± |
 
-**SerialUnit**: `id`, `household_id`, `store_id`, `product_id`, `serial`, `unit_cost`, `status`, `receipt_id`, `sold_order_line_id`, `sold_at`, `warranty_until` (date), `reserved_deposit_id`.
+**SerialUnit**: `id`, `household_id`, `store_id`, `product_id`, `serial`, `unit_cost`, `status`, `receipt_id`, `sold_order_id` + `sold_line_no` (dòng đơn), `sold_at`, `warranty_until` (date), `reserved_deposit_id`, `created_at`.
 
 **StockCount**: `id` (UUID v7 do client sinh, idempotent), `household_id`, `store_id`, `counted_at`, `created_by`, `reason`; dòng `{product_id, system_qty, counted_qty, delta}`, `system_qty` là tồn lúc xác nhận. Kiểm kê là giao dịch kho (BR-08, BR-06).
 
@@ -31,11 +31,13 @@ Nhà cung cấp, nhập hàng, tồn kho theo số lượng, đơn vị serial, 
 ```
 IN_STOCK → RESERVED (nhận cọc) → IN_STOCK (hủy cọc)
 IN_STOCK → SOLD (bán)          RESERVED → SOLD (bán từ cọc)
-SOLD → IN_STOCK (hủy đơn)
+SOLD → IN_STOCK (hủy đơn)       SOLD → RESERVED (hủy đơn bán từ cọc, M6)
 RETURNED: để dành cho trả hàng sau MVP
 ```
 
-Duy nhất `(household_id, serial)` với các đơn vị `IN_STOCK`, `RESERVED` (BR-11) — dùng partial unique index. Serial chuẩn hóa: bỏ khoảng trắng, chữ hoa.
+Duy nhất `(household_id, serial)` với các đơn vị `IN_STOCK`, `RESERVED` (BR-11) — dùng partial unique index. Serial chuẩn hóa: bỏ khoảng trắng và dấu `-`, chữ hoa, rồi chỉ chữ và số, 4–40 ký tự (M6 plan Q6).
+
+Sản phẩm serial không có `StockLevel`: tồn là số máy `IN_STOCK`. Mỗi máy nhập, bán, hoàn có một movement ±1 theo giá nhập của máy, có `serial_unit_id` (BR-37). Giữ cọc và hủy cọc chỉ đổi trạng thái, không có movement (M6 plan Q8). DB chỉ cho role ứng dụng đổi `status`, `sold_*`, `warranty_until`, `reserved_deposit_id`, và trigger chỉ cho các chuyển trạng thái ở trên (M6 plan Q13).
 
 ## Giá vốn bình quân (BR-09, BR-28, BR-33)
 
@@ -70,7 +72,7 @@ Restore(ctx, scope, reversalID uuid.UUID, lines []RestoreLine{ProductID, Quantit
 - Không đủ tồn và cửa hàng chặn bán âm → lỗi `BR-13`, không ghi gì; mỗi dòng thiếu có lỗi trường `lines[i].quantity` kèm tồn còn lại. Nhiều dòng cùng sản phẩm trừ lần lượt vào cùng một tồn.
 - Cửa hàng thiếu `inv.quantity` → `CAPABILITY_MISSING`; tạm ngưng/đóng → `STORE_SUSPENDED`/`BR-05`. Dòng không phải sản phẩm `QUANTITY` của cửa hàng hoặc số lượng ≤ 0 là lỗi lập trình của bên gọi (lỗi thường, 500).
 - Bán và hoàn kho là giao dịch kho: đặt `costing_locked_at` (BR-08), `has_transactions` của cửa hàng và sản phẩm.
-- Serial (`SellSerial`, `ReserveSerial`, `ReleaseSerial`) thêm ở M6; interface phía Sales khai ở `sales/app`, nên thêm method không làm vỡ gì.
+- Serial (M6): `SellSerials` (khóa máy theo id, `IN_STOCK` → `SOLD`, hoặc `RESERVED` → `SOLD` khi đơn trừ cọc của chính máy đó; trả giá nhập và hạn bảo hành), `UnsellSerials` (hủy đơn), `ReserveSerial`, `ReleaseSerial` (cọc). Máy không đúng trạng thái → `BR-11`.
 
 ## Use case
 

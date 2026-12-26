@@ -442,7 +442,7 @@ func (q *Queries) ListCustomerOrders(ctx context.Context, arg ListCustomerOrders
 }
 
 const listOrderLines = `-- name: ListOrderLines :many
-SELECT household_id, store_id, order_id, line_no, product_id, product_name, unit, options, quantity, unit_price, line_total, unit_cost, cost_missing, serial_unit_id, serial FROM sales_order_lines
+SELECT household_id, store_id, order_id, line_no, product_id, product_name, unit, options, quantity, unit_price, line_total, unit_cost, cost_missing, serial_unit_id, serial, warranty_until FROM sales_order_lines
 WHERE household_id = $1 AND store_id = $2 AND order_id = $3
 ORDER BY line_no
 `
@@ -478,6 +478,7 @@ func (q *Queries) ListOrderLines(ctx context.Context, arg ListOrderLinesParams) 
 			&i.CostMissing,
 			&i.SerialUnitID,
 			&i.Serial,
+			&i.WarrantyUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -596,7 +597,7 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]ListO
 }
 
 const listPayments = `-- name: ListPayments :many
-SELECT p.household_id, p.store_id, p.order_id, p.payment_no, p.method, p.account_id, p.amount, p.tendered, coalesce(b.bank_name, w.provider, '')::text AS account_name,
+SELECT p.household_id, p.store_id, p.order_id, p.payment_no, p.method, p.account_id, p.amount, p.tendered, p.deposit_id, coalesce(b.bank_name, w.provider, '')::text AS account_name,
     right(coalesce(b.account_number, w.account, ''), 4)::text AS account_last4
 FROM sales_payments p
 LEFT JOIN entity_bank_accounts b ON p.method = 'BANK_TRANSFER' AND b.id = p.account_id
@@ -620,6 +621,7 @@ type ListPaymentsRow struct {
 	AccountID    *uuid.UUID
 	Amount       int64
 	Tendered     *int64
+	DepositID    *uuid.UUID
 	AccountName  string
 	AccountLast4 string
 }
@@ -644,6 +646,7 @@ func (q *Queries) ListPayments(ctx context.Context, arg ListPaymentsParams) ([]L
 			&i.AccountID,
 			&i.Amount,
 			&i.Tendered,
+			&i.DepositID,
 			&i.AccountName,
 			&i.AccountLast4,
 		); err != nil {

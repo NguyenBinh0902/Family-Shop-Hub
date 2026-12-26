@@ -8,7 +8,25 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type SerialUnit struct {
+	ID                uuid.UUID
+	HouseholdID       uuid.UUID
+	StoreID           uuid.UUID
+	ProductID         uuid.UUID
+	Serial            string
+	UnitCost          int64
+	Status            string
+	ReceiptID         uuid.UUID
+	SoldOrderID       *uuid.UUID
+	SoldLineNo        *int32
+	SoldAt            *time.Time
+	WarrantyUntil     pgtype.Date
+	ReservedDepositID *uuid.UUID
+	CreatedAt         time.Time
+}
 
 type StockCount struct {
 	ID          uuid.UUID

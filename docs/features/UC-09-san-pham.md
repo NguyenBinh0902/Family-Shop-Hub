@@ -27,5 +27,8 @@
 - **Given** Nhân viên **When** gọi API tạo sản phẩm **Then** 403; **When** xem danh sách sản phẩm **Then** được, nhưng không có giá vốn.
 - Tìm sản phẩm theo tên không phân biệt dấu và hoa thường ("tra sua" khớp "Trà sữa").
 
+## Quyết định M6 (plan Q14)
+- `warrantyMonths` 0–120, chỉ với sản phẩm `SERIAL` ở cửa hàng có `serial.warranty`; khác đi → lỗi trường. Sửa được bất kỳ lúc nào; máy đã bán giữ hạn cũ (BR-12). Nhật ký ghi trước và sau.
+
 ## API gợi ý
 `GET/POST /api/v1/stores/{storeId}/products` · `GET/PUT/DELETE .../products/{id}` (sửa bằng `PUT` gửi lại cả form, như chủ thể kinh doanh ở M2) · `POST .../products/{id}/discontinue` · `.../reactivate` · `GET/POST .../categories` · `PATCH/DELETE .../categories/{id}` · `PUT .../categories/order` · `GET .../product-attributes`

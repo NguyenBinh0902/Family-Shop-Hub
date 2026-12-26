@@ -21,5 +21,13 @@ Một phiếu được có cả dòng serial và dòng số lượng (ví dụ �
 - **Given** IMEI từng `SOLD` **When** nhập lại **Then** thành công, có cảnh báo.
 - Unique index bảo đảm trùng không lọt qua dù hai phiếu gửi cùng lúc.
 
+## Quyết định M6 (plan Q1, Q6, Q7, Q8)
+- Serial chuẩn hóa: bỏ mọi khoảng trắng và dấu `-`, chữ hoa; sau đó chỉ chữ và số, 4–40 ký tự. Không kiểm Luhn (số khung xe không theo IMEI).
+- Dòng sản phẩm `SERIAL` gửi `serials: [{serial, unitCost}]` thay cho số lượng và thành tiền; server tính số lượng = số máy, thành tiền = tổng giá nhập. Tối đa 200 máy một dòng.
+- Lỗi trùng ở `lines[i].serials[j].serial`, mã `BR-11`; partial unique index chặn hai phiếu cùng lúc, vi phạm index cũng trả `BR-11`.
+- `POST .../serial-units/check` trả trạng thái từng serial: trùng, hoặc `previouslySold` để cảnh báo.
+- Sản phẩm serial không có mức tồn (`stock_levels`); tồn là số máy `IN_STOCK`. Mỗi máy nhập vào có một movement `RECEIPT` +1 theo giá nhập của máy (BR-37).
+- Quét: ô serial nhận máy quét cầm tay (gõ như bàn phím, Enter) và gõ tay; nút camera dùng `BarcodeDetector` của trình duyệt, ẩn khi trình duyệt không có (iPhone). Không thêm thư viện (chủ repo chốt 26/12/2026).
+
 ## API gợi ý
 Dùng chung `POST /api/v1/stores/{storeId}/purchase-receipts` (dòng có `serials[]`) · `POST .../serial-units/check` (kiểm tra trùng khi gõ)
