@@ -86,7 +86,7 @@ WHERE household_id = @household_id AND store_id = @store_id AND id = @id;
 -- name: ListCustomerOrders :many
 -- A customer's orders at one store, newest first by keyset (UC-23). Staff
 -- see them all here but open only their own (M5 plan Q8).
-SELECT o.id, o.number, o.business_date, o.status, o.total, o.completed_at, o.created_by, u.display_name AS seller_name
+SELECT o.*, u.display_name AS seller_name
 FROM sales_orders o JOIN users u ON u.id = o.created_by
 WHERE o.household_id = @household_id AND o.store_id = @store_id AND o.customer_id = @customer_id
   AND (sqlc.narg(before)::uuid IS NULL OR o.id < sqlc.narg(before))

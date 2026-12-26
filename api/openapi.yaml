@@ -24,6 +24,10 @@ tags:
     description: Nhà cung cấp, nhập hàng, kiểm kê, tồn kho
   - name: sales
     description: Bán hàng, hủy đơn, hóa đơn
+  - name: customer
+    description: Khách hàng, công nợ, thu nợ
+  - name: cashbook
+    description: Phiếu thu chi, sổ thu chi
   - name: reporting
     description: Số liệu tổng hợp, tính từ dữ liệu gốc (BR-24).
 paths:
@@ -1053,6 +1057,128 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
         default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/customers:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listCustomers
+      tags: [customer]
+      summary: >-
+        Tìm khách trong cả hộ (UC-22, Q7): q khớp đầu số điện thoại hoặc tên không dấu; không có q thì mọi khách.
+        Theo tên. Mỗi khách kèm nợ còn lại tại cửa hàng này, không có gì của cửa hàng khác (BR-21).
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: owing, in: query, description: Chỉ khách đang nợ tại cửa hàng này., schema: { type: boolean, default: false } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerPage" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createCustomer
+      tags: [customer]
+      summary: Thêm khách của hộ (UC-22). Số điện thoại đã có trong hộ → 200 với khách đó và existing = true (BR-20).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerInput" }
+      responses:
+        "200":
+          description: Số điện thoại đã là của khách này
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerCreated" }
+        "201":
+          description: Khách mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerCreated" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/customers/{customerId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: customerId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getCustomer
+      tags: [customer]
+      summary: Khách, tổng đã mua và nợ tại cửa hàng này, các khoản nợ đang mở cũ nhất trước (UC-23, BR-21).
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerDetail" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateCustomer
+      tags: [customer]
+      summary: Sửa tên, số điện thoại, ghi chú (Q2). Số của khách khác trong hộ → 409 PHONE_TAKEN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerInput" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/customers/{customerId}/orders:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: customerId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listCustomerOrders
+      tags: [sales]
+      summary: >-
+        Đơn của khách tại cửa hàng này, mới nhất trước (UC-23). Nhân viên thấy hết nhưng chỉ mở được đơn mình tạo
+        (M5 plan Q8).
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderPage" }
+        default: { $ref: "#/components/responses/Error" }
+  /households/{householdId}/customers/{customerId}/summary:
+    parameters:
+      - { name: householdId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: customerId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getCustomerHouseholdSummary
+      tags: [customer]
+      summary: Tổng đã mua và nợ của khách theo từng cửa hàng của hộ, kể cả cửa hàng đã đóng (UC-23). Chỉ Chủ hộ.
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerHouseholdSummary" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/receivables/summary:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getDebtSummary
+      tags: [customer]
+      summary: Số khách đang nợ và tổng nợ còn lại tại cửa hàng, cho thẻ ở trang chủ (M5 plan Q15).
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DebtSummary" }
+        default: { $ref: "#/components/responses/Error" }
 components:
   headers:
     SessionCookie:
@@ -1364,6 +1490,97 @@ components:
       description: Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
       pattern: '^-?[0-9]+(\.[0-9]{1,3})?$'
       example: "0.5"
+    CustomerInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 120 }
+        phone: { type: string, description: Bỏ trống nếu khách không cho số. }
+        note: { type: string, maxLength: 500 }
+    Customer:
+      type: object
+      required: [id, name, note, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
+    CustomerCreated:
+      type: object
+      required: [customer, existing]
+      properties:
+        customer: { $ref: "#/components/schemas/Customer" }
+        existing: { type: boolean, description: Số điện thoại đã là của khách này; không tạo mới (BR-20). }
+    CustomerHit:
+      type: object
+      required: [id, name, debt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
+        debt: { $ref: "#/components/schemas/Money", description: Nợ còn lại tại cửa hàng đang xem. }
+    CustomerPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CustomerHit" }
+        nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
+    Receivable:
+      type: object
+      required: [id, orderId, orderNumber, original, remaining, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        orderId: { type: string, format: uuid }
+        orderNumber: { type: string }
+        original: { $ref: "#/components/schemas/Money" }
+        remaining: { $ref: "#/components/schemas/Money" }
+        createdAt: { type: string, format: date-time }
+    CustomerStoreSummary:
+      type: object
+      required: [orderCount, totalBought, debt]
+      properties:
+        orderCount: { type: integer, description: Đơn hoàn tất; đơn đã hủy không tính. }
+        totalBought: { $ref: "#/components/schemas/Money" }
+        debt: { $ref: "#/components/schemas/Money" }
+    CustomerDetail:
+      type: object
+      required: [customer, store, openDebts]
+      properties:
+        customer: { $ref: "#/components/schemas/Customer" }
+        store: { $ref: "#/components/schemas/CustomerStoreSummary" }
+        openDebts:
+          type: array
+          description: Cũ nhất trước, thứ tự thu nợ trả (BR-22).
+          items: { $ref: "#/components/schemas/Receivable" }
+    CustomerStoreLine:
+      type: object
+      required: [storeId, storeName, closed, orderCount, totalBought, debt]
+      properties:
+        storeId: { type: string, format: uuid }
+        storeName: { type: string }
+        closed: { type: boolean }
+        orderCount: { type: integer }
+        totalBought: { $ref: "#/components/schemas/Money" }
+        debt: { $ref: "#/components/schemas/Money" }
+    CustomerHouseholdSummary:
+      type: object
+      required: [totalBought, debt, stores]
+      properties:
+        totalBought: { $ref: "#/components/schemas/Money" }
+        debt: { $ref: "#/components/schemas/Money" }
+        stores:
+          type: array
+          description: Các cửa hàng khách đã mua hoặc còn nợ, theo tên.
+          items: { $ref: "#/components/schemas/CustomerStoreLine" }
+    DebtSummary:
+      type: object
+      required: [customerCount, total]
+      properties:
+        customerCount: { type: integer }
+        total: { $ref: "#/components/schemas/Money" }
     Money:
       type: integer
       format: int64

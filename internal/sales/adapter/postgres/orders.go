@@ -260,3 +260,44 @@ func (r Orders) lines(ctx context.Context, householdID, storeID, id uuid.UUID) (
 	}
 	return out, nil
 }
+
+// ListByCustomer implements app.OrderRepository.
+func (r Orders) ListByCustomer(ctx context.Context, householdID, storeID, customerID uuid.UUID, before *uuid.UUID, limit int) ([]app.OrderView, error) {
+	rows, err := r.q.ListCustomerOrders(ctx, sqlcgen.ListCustomerOrdersParams{
+		HouseholdID: householdID, StoreID: storeID, CustomerID: &customerID, Before: before,
+		RowLimit: int32(limit), //nolint:gosec // the use case caps it at 101
+	})
+	if err != nil {
+		return nil, wrap("list customer orders", err)
+	}
+	out := make([]app.OrderView, 0, len(rows))
+	for _, row := range rows {
+		state, err := toState(orderHeader{
+			ID: row.ID, HouseholdID: row.HouseholdID, StoreID: row.StoreID, Number: row.Number, BusinessDate: row.BusinessDate,
+			Status: row.Status, Subtotal: row.Subtotal, DiscountType: row.DiscountType, DiscountValue: row.DiscountValue,
+			DiscountAmount: row.DiscountAmount, Total: row.Total, Note: row.Note, RequestHash: row.RequestHash,
+			CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt, CompletedBy: row.CompletedBy, CompletedAt: row.CompletedAt,
+			CancelledAt: row.CancelledAt, ReversalID: row.ReversalID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, app.OrderView{OrderState: state, SellerName: row.SellerName})
+	}
+	return out, nil
+}
+
+// Purchases implements app.OrderRepository.
+func (r Orders) Purchases(ctx context.Context, householdID, customerID uuid.UUID, storeID *uuid.UUID) (map[uuid.UUID]app.Purchase, error) {
+	rows, err := r.q.CustomerPurchases(ctx, sqlcgen.CustomerPurchasesParams{
+		HouseholdID: householdID, CustomerID: &customerID, StoreID: storeID,
+	})
+	if err != nil {
+		return nil, wrap("customer purchases", err)
+	}
+	out := make(map[uuid.UUID]app.Purchase, len(rows))
+	for _, row := range rows {
+		out[row.StoreID] = app.Purchase{OrderCount: int(row.OrderCount), Total: kernel.Money(row.Total)}
+	}
+	return out, nil
+}

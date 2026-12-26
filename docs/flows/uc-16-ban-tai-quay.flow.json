@@ -418,7 +418,7 @@
       "label": "InvoiceIssuer",
       "symbol": "internal/sales/app.InvoiceIssuer",
       "file": "internal/sales/app/ports.go",
-      "line": 177,
+      "line": 190,
       "description": "Port phát hóa đơn điện tử (TAX-04), gọi sau commit.",
       "rules": [
         "TAX-04"
@@ -1295,7 +1295,7 @@
       "text": "Sau commit gọi InvoiceIssuer (no-op); lỗi chỉ ghi log, không làm hỏng đơn.",
       "symbol": "internal/sales/app.InvoiceIssuer",
       "file": "internal/sales/app/ports.go",
-      "line": 177
+      "line": 190
     }
   ]
 }

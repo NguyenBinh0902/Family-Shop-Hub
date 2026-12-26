@@ -161,6 +161,19 @@ type OrderRepository interface {
 	Cancel(ctx context.Context, cancelled domain.Order, r domain.Reversal) error
 	// List returns orders without lines or payments, newest first.
 	List(ctx context.Context, householdID, storeID uuid.UUID, f OrderFilter) ([]OrderView, error)
+	// ListByCustomer returns a customer's orders at the store without
+	// lines or payments, newest first (UC-23).
+	ListByCustomer(ctx context.Context, householdID, storeID, customerID uuid.UUID, before *uuid.UUID, limit int) ([]OrderView, error)
+	// Purchases sums a customer's completed orders per store; storeID
+	// limits it to one store (UC-23).
+	Purchases(ctx context.Context, householdID, customerID uuid.UUID, storeID *uuid.UUID) (map[uuid.UUID]Purchase, error)
+}
+
+// Purchase is what a customer bought at one store: completed orders only,
+// a cancelled one counts for nothing (UC-23).
+type Purchase struct {
+	OrderCount int
+	Total      kernel.Money
 }
 
 // OrderFilter selects a page of one business day's orders (Q16).

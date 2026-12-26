@@ -1,0 +1,237 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-23-chi-tiet-khach",
+    "name": "Chi tiết khách tại cửa hàng",
+    "summary": "Thông tin khách, tổng đã mua (không tính đơn hủy), nợ còn lại và các khoản nợ đang mở tại cửa hàng đang xem; không có gì của cửa hàng khác.",
+    "entrypoint": {
+      "method": "GET",
+      "path": "/api/v1/stores/{storeId}/customers/{customerId}",
+      "operationId": "getCustomer"
+    },
+    "useCases": [
+      "UC-23"
+    ],
+    "contexts": [
+      "customer",
+      "sales",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-20",
+    "commit": "4aa33b7"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Màn chi tiết khách.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.get",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "customer",
+      "label": "GetCustomer",
+      "symbol": "internal/customer/adapter/http.(*Handler).GetCustomer",
+      "file": "internal/customer/adapter/http/handler.go",
+      "line": 120,
+      "signature": "func (h *Handler) GetCustomer(ctx context.Context, req httpapi.GetCustomerRequestObject) (httpapi.GetCustomerResponseObject, error)",
+      "description": "Trả khách, tóm tắt tại cửa hàng và nợ mở.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.get",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "customer",
+      "label": "Customer",
+      "symbol": "internal/customer/app.(*Service).Customer",
+      "file": "internal/customer/app/customers.go",
+      "line": 162,
+      "signature": "func (s *Service) Customer(ctx context.Context, scope tenant.Scope, id uuid.UUID) (CustomerDetail, error)",
+      "description": "Quyền customer.history.store; số liệu chỉ của cửa hàng trong URL.",
+      "rules": [
+        "BR-21",
+        "Q8"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "repo.customers",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "postgres.Customers",
+      "symbol": "internal/customer/adapter/postgres.Customers.Get",
+      "file": "internal/customer/adapter/postgres/postgres.go",
+      "line": 96,
+      "signature": "func (r Customers) Get(ctx context.Context, householdID, id uuid.UUID) (domain.Customer, error)",
+      "description": "Khách của hộ, không có → CUSTOMER_NOT_FOUND.",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.sales",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "sales.Purchases",
+      "symbol": "internal/customer/adapter/sales.Purchases.ByStore",
+      "file": "internal/customer/adapter/sales/sales.go",
+      "line": 21,
+      "signature": "func (p Purchases) ByStore(ctx context.Context, householdID, customerID uuid.UUID, storeID *uuid.UUID) (map[uuid.UUID]app.Purchase, error)",
+      "description": "Tổng đã mua và số đơn hoàn tất tại cửa hàng, qua sales trên cùng transaction.",
+      "rules": [
+        "UC-23"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "repo.receivables",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "postgres.Receivables",
+      "symbol": "internal/customer/adapter/postgres.Receivables.Open",
+      "file": "internal/customer/adapter/postgres/postgres.go",
+      "line": 200,
+      "signature": "func (r Receivables) Open(ctx context.Context, householdID, storeID, customerID uuid.UUID) ([]domain.Receivable, error)",
+      "description": "Các khoản nợ OPEN của khách tại cửa hàng, cũ nhất trước.",
+      "rules": [
+        "BR-21"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.receivables",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "receivables",
+      "symbol": "table:receivables",
+      "file": "db/migrations/0010_customers_debt.sql",
+      "line": 38,
+      "description": "Nợ theo cửa hàng.",
+      "rules": [
+        "BR-21"
+      ],
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "GET /api/v1/stores/{storeId}/customers/{customerId}",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.get",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.get",
+      "to": "uc.get",
+      "label": "Customer",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.get",
+      "to": "repo.customers",
+      "label": "Get",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.get",
+      "to": "ad.sales",
+      "label": "ByStore",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.get",
+      "to": "repo.receivables",
+      "label": "Open",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "repo.receivables",
+      "to": "tbl.receivables",
+      "label": "SELECT OPEN",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "repo.customers",
+      "to": "user",
+      "label": "404 CUSTOMER_NOT_FOUND",
+      "order": 4,
+      "path": "error",
+      "condition": "không có khách này trong hộ"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction đọc"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.customer-not-found",
+      "code": "CUSTOMER_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy khách hàng",
+      "condition": "Khách không thuộc hộ",
+      "node": "repo.customers"
+    }
+  ],
+  "rules": [
+    {
+      "id": "BR-21",
+      "text": "Lịch sử và công nợ xem theo cửa hàng; phần toàn hộ chỉ Chủ hộ."
+    },
+    {
+      "id": "Q8",
+      "text": "Tổng đã mua chỉ tính đơn hoàn tất."
+    }
+  ]
+}

@@ -343,7 +343,7 @@ func (q *Queries) InsertPayments(ctx context.Context, arg InsertPaymentsParams) 
 }
 
 const listCustomerOrders = `-- name: ListCustomerOrders :many
-SELECT o.id, o.number, o.business_date, o.status, o.total, o.completed_at, o.created_by, u.display_name AS seller_name
+SELECT o.id, o.household_id, o.store_id, o.number, o.business_date, o.status, o.customer_id, o.subtotal, o.discount_type, o.discount_value, o.discount_amount, o.total, o.note, o.request_hash, o.version, o.created_by, o.created_at, o.completed_by, o.completed_at, o.cancelled_at, o.reversal_id, o.einvoice_ref, o.customer_name, o.customer_phone, u.display_name AS seller_name
 FROM sales_orders o JOIN users u ON u.id = o.created_by
 WHERE o.household_id = $1 AND o.store_id = $2 AND o.customer_id = $3
   AND ($4::uuid IS NULL OR o.id < $4)
@@ -360,14 +360,31 @@ type ListCustomerOrdersParams struct {
 }
 
 type ListCustomerOrdersRow struct {
-	ID           uuid.UUID
-	Number       string
-	BusinessDate time.Time
-	Status       string
-	Total        int64
-	CompletedAt  *time.Time
-	CreatedBy    uuid.UUID
-	SellerName   string
+	ID             uuid.UUID
+	HouseholdID    uuid.UUID
+	StoreID        uuid.UUID
+	Number         string
+	BusinessDate   time.Time
+	Status         string
+	CustomerID     *uuid.UUID
+	Subtotal       int64
+	DiscountType   string
+	DiscountValue  int64
+	DiscountAmount int64
+	Total          int64
+	Note           string
+	RequestHash    []byte
+	Version        int32
+	CreatedBy      uuid.UUID
+	CreatedAt      time.Time
+	CompletedBy    *uuid.UUID
+	CompletedAt    *time.Time
+	CancelledAt    *time.Time
+	ReversalID     *uuid.UUID
+	EinvoiceRef    *string
+	CustomerName   *string
+	CustomerPhone  *string
+	SellerName     string
 }
 
 // A customer's orders at one store, newest first by keyset (UC-23). Staff
@@ -389,12 +406,29 @@ func (q *Queries) ListCustomerOrders(ctx context.Context, arg ListCustomerOrders
 		var i ListCustomerOrdersRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.HouseholdID,
+			&i.StoreID,
 			&i.Number,
 			&i.BusinessDate,
 			&i.Status,
+			&i.CustomerID,
+			&i.Subtotal,
+			&i.DiscountType,
+			&i.DiscountValue,
+			&i.DiscountAmount,
 			&i.Total,
-			&i.CompletedAt,
+			&i.Note,
+			&i.RequestHash,
+			&i.Version,
 			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.CompletedBy,
+			&i.CompletedAt,
+			&i.CancelledAt,
+			&i.ReversalID,
+			&i.EinvoiceRef,
+			&i.CustomerName,
+			&i.CustomerPhone,
 			&i.SellerName,
 		); err != nil {
 			return nil, err

@@ -1,0 +1,272 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-22-tim-tao-khach",
+    "name": "Thêm khách (tìm theo số điện thoại)",
+    "summary": "Thêm khách của hộ từ một cửa hàng. Số điện thoại đã có trong hộ thì trả khách cũ (200, existing) thay vì tạo trùng.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/customers",
+      "operationId": "createCustomer"
+    },
+    "useCases": [
+      "UC-22"
+    ],
+    "contexts": [
+      "customer",
+      "setup",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-20",
+    "commit": "4aa33b7"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Màn Khách hàng hoặc sheet chọn khách ở POS.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.create",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "customer",
+      "label": "CreateCustomer",
+      "symbol": "internal/customer/adapter/http.(*Handler).CreateCustomer",
+      "file": "internal/customer/adapter/http/handler.go",
+      "line": 90,
+      "signature": "func (h *Handler) CreateCustomer(ctx context.Context, req httpapi.CreateCustomerRequestObject) (httpapi.CreateCustomerResponseObject, error)",
+      "description": "201 khách mới, 200 khi số đã có (existing).",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.create",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "customer",
+      "label": "CreateCustomer",
+      "symbol": "internal/customer/app.(*Service).CreateCustomer",
+      "file": "internal/customer/app/customers.go",
+      "line": 69,
+      "signature": "func (s *Service) CreateCustomer(ctx context.Context, scope tenant.Scope, in domain.DetailsInput) (c domain.Customer, existing bool, err error)",
+      "description": "Quyền customer.view; cửa hàng có core.customer và ghi được (BR-05). Số đã có trong hộ → trả khách cũ.",
+      "rules": [
+        "BR-20",
+        "Q7"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.details",
+      "kind": "domain-service",
+      "layer": "domain",
+      "context": "customer",
+      "label": "ParseDetails",
+      "symbol": "internal/customer/domain.ParseDetails",
+      "file": "internal/customer/domain/customer.go",
+      "line": 43,
+      "signature": "func ParseDetails(in DetailsInput) (Details, error)",
+      "description": "Tên 1–120, ghi chú ≤ 500, số điện thoại chuẩn hóa (+84 → 0, bỏ khoảng trắng).",
+      "rules": [
+        "Q7"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ad.stores",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "setup.Stores",
+      "symbol": "internal/customer/adapter/setup.Stores.Store",
+      "file": "internal/customer/adapter/setup/setup.go",
+      "line": 35,
+      "signature": "func (s Stores) Store(ctx context.Context, householdID, storeID uuid.UUID) (app.Store, error)",
+      "description": "Đọc cửa hàng (capability, trạng thái) qua setup trên cùng transaction.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.customers",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "postgres.Customers",
+      "symbol": "internal/customer/adapter/postgres.Customers.Insert",
+      "file": "internal/customer/adapter/postgres/postgres.go",
+      "line": 88,
+      "signature": "func (r Customers) Insert(ctx context.Context, c domain.Customer) error",
+      "description": "Tìm theo số; ghi khách. Trùng số (unique index) → ErrPhoneTaken, đọc lại trong transaction mới.",
+      "rules": [
+        "BR-20"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.customers",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "customers",
+      "symbol": "table:customers",
+      "file": "db/migrations/0010_customers_debt.sql",
+      "line": 7,
+      "description": "Unique (household_id, phone) khi có số.",
+      "rules": [
+        "BR-20",
+        "BR-01"
+      ],
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST /api/v1/stores/{storeId}/customers",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.create",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.create",
+      "to": "uc.create",
+      "label": "CreateCustomer",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.create",
+      "to": "dom.details",
+      "label": "kiểm form",
+      "order": 4,
+      "path": "happy"
+    },
+    {
+      "id": "e5",
+      "from": "uc.create",
+      "to": "ad.stores",
+      "label": "cửa hàng có core.customer, ghi được",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.create",
+      "to": "repo.customers",
+      "label": "GetByPhone",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "repo.customers",
+      "to": "uc.create",
+      "label": "đã có → existing",
+      "order": 6,
+      "path": "alt",
+      "condition": "số đã có trong hộ"
+    },
+    {
+      "id": "e8",
+      "from": "uc.create",
+      "to": "repo.customers",
+      "label": "Insert",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "repo.customers",
+      "to": "tbl.customers",
+      "label": "INSERT",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "dom.details",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 4,
+      "path": "error",
+      "condition": "tên trống, số sai"
+    },
+    {
+      "id": "e11",
+      "from": "ad.stores",
+      "to": "user",
+      "label": "409 BR-05",
+      "order": 5,
+      "path": "error",
+      "condition": "cửa hàng tạm ngưng hoặc đã đóng"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.validation",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Dữ liệu không hợp lệ",
+      "condition": "Tên trống hoặc dài quá, số điện thoại sai",
+      "node": "dom.details"
+    },
+    {
+      "id": "err.br05",
+      "code": "BR-05",
+      "status": 409,
+      "title": "Cửa hàng không nhận thay đổi",
+      "condition": "Cửa hàng tạm ngưng hoặc đã đóng",
+      "node": "ad.stores"
+    }
+  ],
+  "rules": [
+    {
+      "id": "BR-20",
+      "text": "Khách thuộc hộ; số điện thoại duy nhất trong hộ, tạo trùng số trả khách có sẵn."
+    },
+    {
+      "id": "Q7",
+      "text": "Tên 1–120 ký tự, ghi chú ≤ 500; số chuẩn hóa trước khi so."
+    }
+  ]
+}

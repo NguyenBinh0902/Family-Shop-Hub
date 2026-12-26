@@ -26,6 +26,11 @@ import (
 	catalogpg "familyshop-hub/internal/catalog/adapter/postgres"
 	catalogsetup "familyshop-hub/internal/catalog/adapter/setup"
 	catalogapp "familyshop-hub/internal/catalog/app"
+	customerhttp "familyshop-hub/internal/customer/adapter/http"
+	customerpg "familyshop-hub/internal/customer/adapter/postgres"
+	customersales "familyshop-hub/internal/customer/adapter/sales"
+	customersetup "familyshop-hub/internal/customer/adapter/setup"
+	customerapp "familyshop-hub/internal/customer/app"
 	"familyshop-hub/internal/identity/adapter/argon2"
 	identityhttp "familyshop-hub/internal/identity/adapter/http"
 	"familyshop-hub/internal/identity/adapter/otplog"
@@ -207,6 +212,9 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 			catalogHandler:   cataloghttp.NewHandler(catalog),
 			inventoryHandler: inventoryhttp.NewHandler(inventory),
 			salesHandler:     saleshttp.NewHandler(sales),
+			customerHandler: customerhttp.NewHandler(customerapp.NewService(customerapp.Deps{
+				Tx: db.NewTxRunner(pool, b.customer), Clock: d.clock,
+			})),
 			reportingHandler: reportinghttp.NewHandler(reportingapp.NewService(db.NewTxRunner(pool, b.reporting), d.clock)),
 		},
 		identity: identity,
@@ -275,6 +283,20 @@ func (b builders) reporting(tx pgx.Tx) reportingapp.Repos {
 	return reportingapp.Repos{Sales: reportingpg.NewSales(tx)}
 }
 
+// customer reads what a customer bought from sales' orders on the same
+// transaction. It builds only sales' order repository, not b.sales: sales
+// in turn opens debts through customer (ADR-0004).
+func (b builders) customer(tx pgx.Tx) customerapp.Repos {
+	setup := b.setup(tx)
+	return customerapp.Repos{
+		Customers:   customerpg.NewCustomers(tx),
+		Receivables: customerpg.NewReceivables(tx),
+		Stores:      customersetup.New(setupapp.NewStoreInfo(setup, b.types), setupapp.NewStoreReader(setup)),
+		Purchases:   customersales.New(salesapp.NewCustomerHistory(salespg.NewOrders(tx))),
+		Audit:       audit.NewWriter(tx, b.clock),
+	}
+}
+
 func (b builders) sales(tx pgx.Tx) salesapp.Repos {
 	return salesapp.Repos{
 		Orders:   salespg.NewOrders(tx),
@@ -300,6 +322,7 @@ type server struct {
 	*catalogHandler
 	*inventoryHandler
 	*salesHandler
+	*customerHandler
 	*reportingHandler
 }
 
@@ -312,6 +335,7 @@ type (
 	catalogHandler   = cataloghttp.Handler
 	inventoryHandler = inventoryhttp.Handler
 	salesHandler     = saleshttp.Handler
+	customerHandler  = customerhttp.Handler
 	reportingHandler = reportinghttp.Handler
 )
 

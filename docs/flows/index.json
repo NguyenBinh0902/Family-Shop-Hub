@@ -162,6 +162,42 @@
       "commit": "b996702"
     },
     {
+      "slug": "uc-22-tim-tao-khach",
+      "name": "Thêm khách (tìm theo số điện thoại)",
+      "summary": "Thêm khách của hộ từ một cửa hàng. Số điện thoại đã có trong hộ thì trả khách cũ (200, existing) thay vì tạo trùng.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/customers",
+        "operationId": "createCustomer"
+      },
+      "useCases": [
+        "UC-22"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 8,
+      "updatedAt": "2026-12-20",
+      "commit": "4aa33b7"
+    },
+    {
+      "slug": "uc-23-chi-tiet-khach",
+      "name": "Chi tiết khách tại cửa hàng",
+      "summary": "Thông tin khách, tổng đã mua (không tính đơn hủy), nợ còn lại và các khoản nợ đang mở tại cửa hàng đang xem; không có gì của cửa hàng khác.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/customers/{customerId}",
+        "operationId": "getCustomer"
+      },
+      "useCases": [
+        "UC-23"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 8,
+      "updatedAt": "2026-12-20",
+      "commit": "4aa33b7"
+    },
+    {
       "slug": "uc-27-doanh-thu-hom-nay",
       "name": "Doanh thu hôm nay (trang chủ cửa hàng)",
       "summary": "Doanh thu và số đơn hôm nay của cửa hàng theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày. Nhân viên chỉ thấy số liệu đơn của mình.",

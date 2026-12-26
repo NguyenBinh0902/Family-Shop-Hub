@@ -953,6 +953,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Tìm khách trong cả hộ (UC-22, Q7): q khớp đầu số điện thoại hoặc tên không dấu; không có q thì mọi khách. Theo tên. Mỗi khách kèm nợ còn lại tại cửa hàng này, không có gì của cửa hàng khác (BR-21). */
+        get: operations["listCustomers"];
+        put?: never;
+        /** Thêm khách của hộ (UC-22). Số điện thoại đã có trong hộ → 200 với khách đó và existing = true (BR-20). */
+        post: operations["createCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/customers/{customerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        /** Khách, tổng đã mua và nợ tại cửa hàng này, các khoản nợ đang mở cũ nhất trước (UC-23, BR-21). */
+        get: operations["getCustomer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Sửa tên, số điện thoại, ghi chú (Q2). Số của khách khác trong hộ → 409 PHONE_TAKEN. */
+        patch: operations["updateCustomer"];
+        trace?: never;
+    };
+    "/stores/{storeId}/customers/{customerId}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        /** Đơn của khách tại cửa hàng này, mới nhất trước (UC-23). Nhân viên thấy hết nhưng chỉ mở được đơn mình tạo (M5 plan Q8). */
+        get: operations["listCustomerOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/customers/{customerId}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        /** Tổng đã mua và nợ của khách theo từng cửa hàng của hộ, kể cả cửa hàng đã đóng (UC-23). Chỉ Chủ hộ. */
+        get: operations["getCustomerHouseholdSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/receivables/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Số khách đang nợ và tổng nợ còn lại tại cửa hàng, cho thẻ ở trang chủ (M5 plan Q15). */
+        get: operations["getDebtSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1206,6 +1306,84 @@ export interface components {
          * @example 0.5
          */
         Quantity: string;
+        CustomerInput: {
+            name: string;
+            /** @description Bỏ trống nếu khách không cho số. */
+            phone?: string;
+            note?: string;
+        };
+        Customer: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone?: string;
+            note: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CustomerCreated: {
+            customer: components["schemas"]["Customer"];
+            /** @description Số điện thoại đã là của khách này; không tạo mới (BR-20). */
+            existing: boolean;
+        };
+        CustomerHit: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone?: string;
+            /** @description Nợ còn lại tại cửa hàng đang xem. */
+            debt: components["schemas"]["Money"];
+        };
+        CustomerPage: {
+            items: components["schemas"]["CustomerHit"][];
+            /**
+             * Format: uuid
+             * @description Không có khi đã hết.
+             */
+            nextCursor?: string;
+        };
+        Receivable: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            orderNumber: string;
+            original: components["schemas"]["Money"];
+            remaining: components["schemas"]["Money"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CustomerStoreSummary: {
+            /** @description Đơn hoàn tất; đơn đã hủy không tính. */
+            orderCount: number;
+            totalBought: components["schemas"]["Money"];
+            debt: components["schemas"]["Money"];
+        };
+        CustomerDetail: {
+            customer: components["schemas"]["Customer"];
+            store: components["schemas"]["CustomerStoreSummary"];
+            /** @description Cũ nhất trước, thứ tự thu nợ trả (BR-22). */
+            openDebts: components["schemas"]["Receivable"][];
+        };
+        CustomerStoreLine: {
+            /** Format: uuid */
+            storeId: string;
+            storeName: string;
+            closed: boolean;
+            orderCount: number;
+            totalBought: components["schemas"]["Money"];
+            debt: components["schemas"]["Money"];
+        };
+        CustomerHouseholdSummary: {
+            totalBought: components["schemas"]["Money"];
+            debt: components["schemas"]["Money"];
+            /** @description Các cửa hàng khách đã mua hoặc còn nợ, theo tên. */
+            stores: components["schemas"]["CustomerStoreLine"][];
+        };
+        DebtSummary: {
+            customerCount: number;
+            total: components["schemas"]["Money"];
+        };
         /**
          * Format: int64
          * @description Số tiền nguyên, đơn vị đồng.
@@ -3339,6 +3517,199 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Order"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listCustomers: {
+        parameters: {
+            query?: {
+                q?: string;
+                /** @description Chỉ khách đang nợ tại cửa hàng này. */
+                owing?: boolean;
+                limit?: number;
+                /** @description nextCursor của trang trước. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerInput"];
+            };
+        };
+        responses: {
+            /** @description Số điện thoại đã là của khách này */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCreated"];
+                };
+            };
+            /** @description Khách mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCreated"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Customer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listCustomerOrders: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description nextCursor của trang trước. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCustomerHouseholdSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerHouseholdSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDebtSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebtSummary"];
                 };
             };
             default: components["responses"]["Error"];

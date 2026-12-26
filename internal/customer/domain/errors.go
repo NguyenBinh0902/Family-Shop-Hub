@@ -4,6 +4,9 @@ import "familyshop-hub/internal/kernel"
 
 // Business errors.
 var (
+	// ErrCapabilityMissing: the store keeps no customers.
+	ErrCapabilityMissing = &kernel.Error{Code: "CAPABILITY_MISSING", Kind: kernel.ErrorKindNotFound,
+		Message: "Cửa hàng này không có chức năng khách hàng."}
 	ErrCustomerNotFound = &kernel.Error{Code: "CUSTOMER_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
 		Message: "Không tìm thấy khách hàng."}
 	// ErrPhoneTaken: another customer of the household has the phone
