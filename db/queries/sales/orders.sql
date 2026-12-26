@@ -29,12 +29,13 @@ SELECT @household_id, @store_id, @order_id, unnest(@line_nos::int[]), unnest(@pr
     nullif(unnest(@serials::text[]), ''), nullif(unnest(@warranty_untils::date[]), '0001-01-01'::date);
 
 -- name: InsertPayments :exec
--- account_ids and tendered carry the nil UUID and -1 for "none": arrays
--- passed through unnest cannot hold NULL from Go.
-INSERT INTO sales_payments (household_id, store_id, order_id, payment_no, method, account_id, amount, tendered)
+-- account_ids, deposit_ids and tendered carry the nil UUID and -1 for
+-- "none": arrays passed through unnest cannot hold NULL from Go.
+INSERT INTO sales_payments (household_id, store_id, order_id, payment_no, method, account_id, amount, tendered, deposit_id)
 SELECT @household_id, @store_id, @order_id, unnest(@payment_nos::int[]), unnest(@methods::text[]),
     nullif(unnest(@account_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
-    unnest(@amounts::bigint[]), nullif(unnest(@tendered::bigint[]), -1);
+    unnest(@amounts::bigint[]), nullif(unnest(@tendered::bigint[]), -1),
+    nullif(unnest(@deposit_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid);
 
 -- name: GetOrder :one
 -- The seller's name comes from users, which are never deleted: an order

@@ -26,6 +26,11 @@ var (
 	// can no longer be cancelled (UC-20, M5 plan Q9).
 	ErrDebtCollected = &kernel.Error{Code: "DEBT_COLLECTED", Kind: kernel.ErrorKindConflict,
 		Message: "Khách đã trả một phần nợ của đơn này nên không hủy được đơn."}
+	// ErrNoDeposits: the store does not take deposits (serial.deposit).
+	ErrNoDeposits = &kernel.Error{Code: "CAPABILITY_MISSING", Kind: kernel.ErrorKindNotFound,
+		Message: "Cửa hàng này không nhận cọc."}
+	ErrSerialUnitNotFound = &kernel.Error{Code: "SERIAL_UNIT_NOT_FOUND", Kind: kernel.ErrorKindInvalid,
+		Message: "Không tìm thấy máy này ở cửa hàng."}
 	ErrDepositNotFound = &kernel.Error{Code: "DEPOSIT_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
 		Message: "Không tìm thấy phiếu cọc."}
 	// ErrDepositNotActive: the deposit was already taken off an order or

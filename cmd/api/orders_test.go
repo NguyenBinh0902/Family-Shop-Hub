@@ -79,7 +79,7 @@ func TestOrders_UC16_CashSale(t *testing.T) {
 
 	o := e.sell(boss, st, orderBody(map[string]any{"note": " ít bơ "}, []map[string]any{cashPaid(30000, 50000)},
 		orderLine(bread, "2", 15000)))
-	if o.Status != httpapi.COMPLETED || o.Number != "261201-001" || o.BusinessDate.String() != "2026-12-01" ||
+	if o.Status != httpapi.OrderStatusCOMPLETED || o.Number != "261201-001" || o.BusinessDate.String() != "2026-12-01" ||
 		o.Subtotal != 30000 || o.Total != 30000 || o.DiscountAmount != 0 || o.Discount.Type != httpapi.DiscountTypeNONE ||
 		o.Note != "ít bơ" || o.SellerName != "Nguyễn Văn A" || o.CreatedBy.String() != boss.id || o.Reversal != nil ||
 		o.CompletedAt == nil || !o.CompletedAt.Equal(e.clock.t) {
@@ -472,7 +472,7 @@ func TestOrders_UC20_Cancel(t *testing.T) {
 	r := e.cancel(manager, st, o.Id, "  Khách đổi ý ")
 	r.want(http.StatusOK, "")
 	got := decode[httpapi.Order](t, r)
-	if got.Status != httpapi.CANCELLED || got.Reversal == nil || got.Reversal.Reason != "Khách đổi ý" || got.Reversal.Total != 35000 ||
+	if got.Status != httpapi.OrderStatusCANCELLED || got.Reversal == nil || got.Reversal.Reason != "Khách đổi ý" || got.Reversal.Total != 35000 ||
 		!got.Reversal.CancelledAt.Equal(e.clock.t) || got.Reversal.CancelledByName == "" || got.Total != 35000 || got.Number != o.Number {
 		t.Fatalf("cancelled = %+v, reversal %+v", got, got.Reversal)
 	}

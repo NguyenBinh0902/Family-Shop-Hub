@@ -900,6 +900,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/deposits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Phiếu cọc của cửa hàng, mới nhất trước (UC-19) */
+        get: operations["listDeposits"];
+        put?: never;
+        /**
+         * Nhận cọc giữ một máy (UC-19); gửi lại cùng id trả phiếu đã có (200)
+         * @description Máy phải đang trong kho của cửa hàng: đã bán hoặc đang giữ cọc → 409 BR-11; không thuộc cửa hàng → 422 SERIAL_UNIT_NOT_FOUND. Tiền cọc ≤ giá bán hiện tại. Tiền vào sổ thu chi loại DEPOSIT_RECEIVED, không phải doanh thu (BR-30). Cửa hàng không có serial.deposit → 404 CAPABILITY_MISSING.
+         */
+        post: operations["createDeposit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/deposits/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Đang giữ cọc, cho Trang chủ (M6 Q2) */
+        get: operations["getDepositSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/deposits/{depositId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                depositId: string;
+            };
+            cookie?: never;
+        };
+        /** Một phiếu cọc, đủ để in phiếu nhận cọc */
+        get: operations["getDeposit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/deposits/{depositId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                depositId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hủy cọc, hoàn hoặc giữ tiền (UC-19, Quản lý trở lên)
+         * @description Máy về kho. REFUND hoàn đủ tiền cọc, hình thức mặc định như lúc nhận (M6 Q5), ghi phiếu chi DEPOSIT_REFUND; FORFEIT không có phiếu thu chi. Phiếu đã trừ vào đơn hoặc đã hủy → 409 DEPOSIT_NOT_ACTIVE.
+         */
+        post: operations["cancelDeposit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stores/{storeId}/orders": {
         parameters: {
             query?: never;
@@ -2051,6 +2136,11 @@ export interface components {
             amount: components["schemas"]["Money"];
             /** @description Tiền khách đưa, chỉ với tiền mặt, ≥ amount. */
             tendered?: components["schemas"]["Money"];
+            /**
+             * Format: uuid
+             * @description Phiếu cọc khoản DEPOSIT trừ (UC-19): đang giữ máy có trong đơn, đúng số tiền, đúng khách; khác đi → 422 BR-18.
+             */
+            depositId?: string;
         };
         OrderInput: {
             /**
@@ -2099,6 +2189,112 @@ export interface components {
             tendered?: components["schemas"]["Money"];
             /** @description Tiền thối; 0 khi không có tiền khách đưa. */
             change: components["schemas"]["Money"];
+            /** Format: uuid */
+            depositId?: string;
+        };
+        /**
+         * @description ACTIVE: đang giữ máy. APPLIED: đã trừ vào đơn. CANCELLED: đã hủy.
+         * @enum {string}
+         */
+        DepositStatus: "ACTIVE" | "APPLIED" | "CANCELLED";
+        DepositInput: {
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh (BR-17).
+             */
+            id: string;
+            /** Format: uuid */
+            customerId: string;
+            /** Format: uuid */
+            serialUnitId: string;
+            amount: components["schemas"]["Money"];
+            method: components["schemas"]["CollectionMethod"];
+            /**
+             * Format: uuid
+             * @description Tài khoản/ví nhận; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4).
+             */
+            accountId?: string;
+        };
+        /** @enum {string} */
+        CancelMode: "REFUND" | "FORFEIT";
+        CancelDepositInput: {
+            mode: components["schemas"]["CancelMode"];
+            /** @description 1–500 ký tự. */
+            reason: string;
+            refundMethod?: components["schemas"]["CollectionMethod"];
+            /** Format: uuid */
+            refundAccountId?: string;
+        };
+        DepositCancel: {
+            mode: components["schemas"]["CancelMode"];
+            reason: string;
+            refundMethod?: components["schemas"]["CollectionMethod"];
+            refundAccountName?: string;
+            refundAccountLast4?: string;
+            /** Format: date-time */
+            cancelledAt: string;
+            cancelledByName: string;
+        };
+        /** @description Phiếu cọc, đủ để in phiếu nhận cọc (UC-19). */
+        Deposit: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["DepositStatus"];
+            amount: components["schemas"]["Money"];
+            method: components["schemas"]["CollectionMethod"];
+            /** Format: uuid */
+            accountId?: string;
+            accountName?: string;
+            accountLast4?: string;
+            customer: components["schemas"]["OrderCustomer"];
+            /** Format: uuid */
+            serialUnitId: string;
+            serial: string;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            /** @description Giá bán hiện tại của sản phẩm. */
+            sellPrice: components["schemas"]["Money"];
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            appliedOrderId?: string;
+            appliedOrderNumber?: string;
+            cancel?: components["schemas"]["DepositCancel"];
+            store: components["schemas"]["OrderStore"];
+        };
+        DepositItem: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["DepositStatus"];
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            customerId: string;
+            customerName: string;
+            customerPhone?: string;
+            /** Format: uuid */
+            serialUnitId: string;
+            serial: string;
+            productName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            appliedOrderId?: string;
+        };
+        DepositPage: {
+            items: components["schemas"]["DepositItem"][];
+            /**
+             * Format: uuid
+             * @description Không có khi đã hết.
+             */
+            nextCursor?: string;
+        };
+        DepositSummary: {
+            depositCount: number;
+            total: components["schemas"]["Money"];
         };
         /** @description Phần đầu hóa đơn. */
         OrderStore: {
@@ -3795,6 +3991,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listDeposits: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["DepositStatus"];
+                limit?: number;
+                /** @description nextCursor của trang trước. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createDeposit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepositInput"];
+            };
+        };
+        responses: {
+            /** @description Phiếu đã có với id này */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deposit"];
+                };
+            };
+            /** @description Phiếu mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deposit"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDepositSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDeposit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                depositId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deposit"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    cancelDeposit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                depositId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelDepositInput"];
+            };
+        };
+        responses: {
+            /** @description Phiếu đã hủy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deposit"];
                 };
             };
             default: components["responses"]["Error"];

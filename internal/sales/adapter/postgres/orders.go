@@ -76,9 +76,12 @@ func (r Orders) Insert(ctx context.Context, o domain.Order) error {
 	}
 	pays := sqlcgen.InsertPaymentsParams{HouseholdID: s.HouseholdID, StoreID: s.StoreID, OrderID: s.ID}
 	for _, p := range s.Payments {
-		account, tendered := uuid.Nil, int64(-1) // "none", see the query
+		account, tendered, deposit := uuid.Nil, int64(-1), uuid.Nil // "none", see the query
 		if p.AccountID != nil {
 			account = *p.AccountID
+		}
+		if p.DepositID != nil {
+			deposit = *p.DepositID
 		}
 		if p.Tendered != nil {
 			tendered = int64(*p.Tendered)
@@ -88,6 +91,7 @@ func (r Orders) Insert(ctx context.Context, o domain.Order) error {
 		pays.AccountIds = append(pays.AccountIds, account)
 		pays.Amounts = append(pays.Amounts, int64(p.Amount))
 		pays.Tendered = append(pays.Tendered, tendered)
+		pays.DepositIds = append(pays.DepositIds, deposit)
 	}
 	return wrap("insert sales payments", r.q.InsertPayments(ctx, pays))
 }
@@ -121,24 +125,34 @@ func (r Orders) Get(ctx context.Context, householdID, storeID, id uuid.UUID) (ap
 		return app.OrderView{}, err
 	}
 
-	pays, err := r.q.ListPayments(ctx, sqlcgen.ListPaymentsParams{HouseholdID: householdID, StoreID: storeID, OrderID: id})
-	if err != nil {
-		return app.OrderView{}, wrap("list sales payments", err)
+	if view.Payments, view.Accounts, err = r.payments(ctx, householdID, storeID, id); err != nil {
+		return app.OrderView{}, err
 	}
-	for _, p := range pays {
+	return view, nil
+}
+
+// payments reads an order's payments with the names of their accounts.
+func (r Orders) payments(ctx context.Context, householdID, storeID, id uuid.UUID) ([]domain.Payment, []app.AccountLabel, error) {
+	rows, err := r.q.ListPayments(ctx, sqlcgen.ListPaymentsParams{HouseholdID: householdID, StoreID: storeID, OrderID: id})
+	if err != nil {
+		return nil, nil, wrap("list sales payments", err)
+	}
+	pays, labels := make([]domain.Payment, 0, len(rows)), make([]app.AccountLabel, 0, len(rows))
+	for _, p := range rows {
 		method, err := decode(paymentCode, p.Method)
 		if err != nil {
-			return app.OrderView{}, err
+			return nil, nil, err
 		}
-		pay := domain.Payment{PaymentNo: int(p.PaymentNo), Method: method, AccountID: p.AccountID, Amount: kernel.Money(p.Amount)}
+		pay := domain.Payment{PaymentNo: int(p.PaymentNo), Method: method, AccountID: p.AccountID, Amount: kernel.Money(p.Amount),
+			DepositID: p.DepositID}
 		if p.Tendered != nil {
 			t := kernel.Money(*p.Tendered)
 			pay.Tendered = &t
 		}
-		view.Payments = append(view.Payments, pay)
-		view.Accounts = append(view.Accounts, app.AccountLabel{Name: p.AccountName, Last4: p.AccountLast4})
+		pays = append(pays, pay)
+		labels = append(labels, app.AccountLabel{Name: p.AccountName, Last4: p.AccountLast4})
 	}
-	return view, nil
+	return pays, labels, nil
 }
 
 // orderHeader has the stored columns of an order, whichever query read them.
@@ -195,6 +209,10 @@ func (r Orders) GetForUpdate(ctx context.Context, householdID, storeID, id uuid.
 	}
 	state, err := toState(header(row))
 	if err != nil {
+		return domain.Order{}, err
+	}
+	// Cancelling gives back the deposits the order took off (UC-20).
+	if state.Payments, _, err = r.payments(ctx, householdID, storeID, id); err != nil {
 		return domain.Order{}, err
 	}
 	if state.Lines, err = r.lines(ctx, householdID, storeID, id); err != nil {

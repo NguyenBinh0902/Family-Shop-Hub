@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/google/uuid"
 
@@ -44,7 +45,11 @@ func (s *Service) CancelOrder(ctx context.Context, scope tenant.Scope, id uuid.U
 				return err
 			}
 		}
-		if err := restoreStock(ctx, r, scope, order, reversal); err != nil {
+		held, err := giveDepositsBack(ctx, r, scope, order)
+		if err != nil {
+			return err
+		}
+		if err := restoreStock(ctx, r, scope, order, reversal, held); err != nil {
 			return err
 		}
 		if err := r.Orders.Cancel(ctx, cancelled, reversal); err != nil {
@@ -69,11 +74,41 @@ func (s *Service) CancelOrder(ctx context.Context, scope tenant.Scope, id uuid.U
 	return view, err
 }
 
+// giveDepositsBack makes the deposits a cancelled order took off active
+// again (UC-20, M6 plan Q10): their money is still in the till, so no cash
+// entry. It returns the deposit of each unit, which holds it again.
+func giveDepositsBack(ctx context.Context, r Repos, scope tenant.Scope, order domain.Order) (map[uuid.UUID]uuid.UUID, error) {
+	ids := order.State().DepositIDs()
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	deposits, err := r.Deposits.Lock(ctx, scope.HouseholdID, scope.StoreID, ids)
+	if err != nil {
+		return nil, err
+	}
+	held := make(map[uuid.UUID]uuid.UUID, len(deposits))
+	for _, id := range ids {
+		d, ok := deposits[id]
+		if !ok {
+			return nil, fmt.Errorf("sales: deposit %s of order %s not found", id, order.State().ID)
+		}
+		if err := d.Unapply(order.State().ID); err != nil {
+			return nil, err
+		}
+		if err := r.Deposits.Update(ctx, d); err != nil {
+			return nil, err
+		}
+		held[d.State().SerialUnitID] = id
+	}
+	return held, nil
+}
+
 // restoreStock puts the QUANTITY lines of the order back into stock and its
-// serial units back in stock. Lines do not store how their product tracks
+// serial units back in stock, or held again by their deposit. Lines do not store how their product tracks
 // stock; the catalog says, and a product's tracking never changes (BR-07).
 // A serial line names its unit.
-func restoreStock(ctx context.Context, r Repos, scope tenant.Scope, order domain.Order, reversal domain.Reversal) error {
+func restoreStock(ctx context.Context, r Repos, scope tenant.Scope, order domain.Order, reversal domain.Reversal,
+	held map[uuid.UUID]uuid.UUID) error {
 	lines := map[int]domain.Line{}
 	ids := make([]uuid.UUID, 0, len(order.State().Lines))
 	for _, l := range order.State().Lines {
@@ -91,7 +126,11 @@ func restoreStock(ctx context.Context, r Repos, scope tenant.Scope, order domain
 		switch {
 		case line.SerialUnitID != nil:
 			// M6 plan Q11: the unit itself, at its cost as sold.
-			units = append(units, UnsoldSerial{UnitID: *line.SerialUnitID, UnitCost: l.UnitCost})
+			var deposit *uuid.UUID
+			if id, ok := held[*line.SerialUnitID]; ok {
+				deposit = &id
+			}
+			units = append(units, UnsoldSerial{UnitID: *line.SerialUnitID, UnitCost: l.UnitCost, DepositID: deposit})
 		case products[line.ProductID].Tracking == domain.TrackingQuantity:
 			restore = append(restore, RestoreLine{ProductID: line.ProductID, Quantity: l.Quantity, UnitCost: l.UnitCost})
 		}

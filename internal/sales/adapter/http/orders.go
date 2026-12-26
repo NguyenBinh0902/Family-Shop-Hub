@@ -28,7 +28,8 @@ func toOrderInput(b httpapi.OrderInput) (domain.OrderInput, error) {
 		if err != nil {
 			return domain.OrderInput{}, err
 		}
-		in.Payments = append(in.Payments, domain.PaymentInput{Method: m, AccountID: p.AccountId, Amount: p.Amount, Tendered: p.Tendered})
+		in.Payments = append(in.Payments, domain.PaymentInput{Method: m, AccountID: p.AccountId, Amount: p.Amount, Tendered: p.Tendered,
+			DepositID: p.DepositId})
 	}
 	return in, nil
 }
@@ -62,7 +63,7 @@ func toOrder(v app.OrderView) httpapi.Order {
 	}
 	for i, p := range v.Payments {
 		pay := httpapi.OrderPayment{Method: paymentCode[p.Method], AccountId: p.AccountID, Amount: int64(p.Amount),
-			Change: int64(p.Change())}
+			Change: int64(p.Change()), DepositId: p.DepositID}
 		if p.Tendered != nil {
 			t := int64(*p.Tendered)
 			pay.Tendered = &t

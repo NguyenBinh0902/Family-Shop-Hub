@@ -39,8 +39,16 @@ func (q *Queries) DepositSummary(ctx context.Context, arg DepositSummaryParams) 
 const getDeposit = `-- name: GetDeposit :one
 SELECT d.id, d.household_id, d.store_id, d.customer_id, d.serial_unit_id, d.amount, d.method, d.account_id, d.status, d.applied_order_id, d.cancel_mode, d.cancel_reason, d.refund_method, d.refund_account_id, d.cancelled_at, d.cancelled_by, d.request_hash, d.created_by, d.created_at, c.name AS customer_name, c.phone AS customer_phone, u.serial, u.product_id,
     p.name AS product_name, p.sell_price, cb.display_name AS created_by_name,
-    xb.display_name AS cancelled_by_name, o.number AS applied_order_number
+    xb.display_name AS cancelled_by_name, o.number AS applied_order_number,
+    coalesce(ab.bank_name, aw.provider, '')::text AS account_name,
+    right(coalesce(ab.account_number, aw.account, ''), 4)::text AS account_last4,
+    coalesce(rb.bank_name, rw.provider, '')::text AS refund_account_name,
+    right(coalesce(rb.account_number, rw.account, ''), 4)::text AS refund_account_last4
 FROM deposits d
+LEFT JOIN entity_bank_accounts ab ON d.method = 'BANK_TRANSFER' AND ab.id = d.account_id
+LEFT JOIN entity_wallets aw ON d.method = 'EWALLET' AND aw.id = d.account_id
+LEFT JOIN entity_bank_accounts rb ON d.refund_method = 'BANK_TRANSFER' AND rb.id = d.refund_account_id
+LEFT JOIN entity_wallets rw ON d.refund_method = 'EWALLET' AND rw.id = d.refund_account_id
 JOIN customers c ON c.id = d.customer_id
 JOIN serial_units u ON u.id = d.serial_unit_id
 JOIN products p ON p.id = u.product_id
@@ -67,10 +75,15 @@ type GetDepositRow struct {
 	CreatedByName      string
 	CancelledByName    *string
 	AppliedOrderNumber *string
+	AccountName        string
+	AccountLast4       string
+	RefundAccountName  string
+	RefundAccountLast4 string
 }
 
 // A deposit with what its receipt prints: the customer, the unit and its
 // product, who took it and who cancelled it.
+// Accounts are named as on order payments, also once no longer in use.
 func (q *Queries) GetDeposit(ctx context.Context, arg GetDepositParams) (GetDepositRow, error) {
 	row := q.db.QueryRow(ctx, getDeposit, arg.HouseholdID, arg.StoreID, arg.ID)
 	var i GetDepositRow
@@ -103,6 +116,10 @@ func (q *Queries) GetDeposit(ctx context.Context, arg GetDepositParams) (GetDepo
 		&i.CreatedByName,
 		&i.CancelledByName,
 		&i.AppliedOrderNumber,
+		&i.AccountName,
+		&i.AccountLast4,
+		&i.RefundAccountName,
+		&i.RefundAccountLast4,
 	)
 	return i, err
 }

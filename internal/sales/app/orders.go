@@ -97,9 +97,6 @@ func stored(ctx context.Context, r Repos, scope tenant.Scope, draft domain.Order
 
 // create is the write part of CreateOrder, inside its transaction.
 func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft domain.OrderDraft) (OrderView, error) {
-	if err := notYetSerial(draft); err != nil {
-		return OrderView{}, err
-	}
 	st, err := posStore(ctx, r, scope)
 	if err != nil {
 		return OrderView{}, err
@@ -144,6 +141,12 @@ func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft
 		return OrderView{}, err
 	}
 
+	// UC-19: the deposits the order takes off, locked before their units,
+	// as cancelling a deposit does, and checked against them (BR-18).
+	deposits, err := takeDeposits(ctx, r, scope, draft, &priced)
+	if err != nil {
+		return OrderView{}, err
+	}
 	var lines []StockLine
 	var units []SerialLine
 	for _, l := range priced.Lines() {
@@ -186,6 +189,14 @@ func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft
 				UnitID: *l.SerialUnitID, DepositID: priced.DepositFor(*l.SerialUnitID)}, WarrantyUntil: l.WarrantyUntil})
 		}
 		if err := r.Stock.SellSerials(ctx, scope, order.State().ID, sold); err != nil {
+			return OrderView{}, err
+		}
+	}
+	for _, d := range deposits {
+		if err := d.Apply(order.State().ID); err != nil {
+			return OrderView{}, err
+		}
+		if err := r.Deposits.Update(ctx, *d); err != nil {
 			return OrderView{}, err
 		}
 	}
@@ -281,17 +292,27 @@ func (s *Service) Order(ctx context.Context, scope tenant.Scope, id uuid.UUID) (
 	return view, err
 }
 
-// notYetSerial refuses deposits until the use case takes them off (M6
-// step 5): the domain accepts them already.
-func notYetSerial(draft domain.OrderDraft) error {
-	var f []kernel.FieldError
-	for i, p := range draft.Payments() {
-		if p.DepositID != nil {
-			f = append(f, kernel.FieldError{Field: fmt.Sprintf("payments[%d].depositId", i), Message: "Chưa trừ tiền cọc được ở đây"})
-		}
+// takeDeposits locks the deposits the draft's DEPOSIT payments name and
+// checks them against the order (BR-18, UC-19). It returns them, to apply
+// once the order is written.
+func takeDeposits(ctx context.Context, r Repos, scope tenant.Scope, draft domain.OrderDraft, priced *domain.PricedOrder) ([]*domain.Deposit, error) {
+	ids := draft.DepositIDs()
+	if len(ids) == 0 {
+		return nil, nil
 	}
-	if f != nil {
-		return kernel.NewValidationError(f...)
+	locked, err := r.Deposits.Lock(ctx, scope.HouseholdID, scope.StoreID, ids)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	refs := make(map[uuid.UUID]domain.DepositRef, len(locked))
+	out := make([]*domain.Deposit, 0, len(locked))
+	for id := range locked {
+		d := locked[id]
+		refs[id] = d.Ref()
+		out = append(out, &d)
+	}
+	if err := priced.TakeDeposits(refs); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

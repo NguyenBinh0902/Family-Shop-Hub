@@ -1,0 +1,524 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-19-huy-coc",
+    "name": "Hủy cọc",
+    "summary": "Quản lý hoặc Chủ hộ hủy phiếu cọc đang giữ máy, có lý do: máy về kho; hoàn tiền (đủ số, hình thức mặc định như lúc nhận) ghi phiếu chi DEPOSIT_REFUND, giữ tiền thì không có phiếu thu chi. Ghi nhật ký.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/deposits/{depositId}/cancel",
+      "operationId": "cancelDeposit"
+    },
+    "useCases": [
+      "UC-19"
+    ],
+    "contexts": [
+      "cashbook",
+      "inventory",
+      "platform",
+      "sales"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-26"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Màn Phiếu cọc hoặc sheet chọn máy ở POS.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.cancel",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "sales",
+      "label": "CancelDeposit",
+      "symbol": "internal/sales/adapter/http.(*Handler).CancelDeposit",
+      "file": "internal/sales/adapter/http/deposits.go",
+      "line": 87,
+      "signature": "func (h *Handler) CancelDeposit(ctx context.Context, req httpapi.CancelDepositRequestObject) (httpapi.CancelDepositResponseObject, error)",
+      "description": "200 phiếu đã hủy.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.cancel",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "CancelDeposit",
+      "symbol": "internal/sales/app.(*Service).CancelDeposit",
+      "file": "internal/sales/app/deposits.go",
+      "line": 189,
+      "signature": "func (s *Service) CancelDeposit(ctx context.Context, scope tenant.Scope, id uuid.UUID, in domain.CancelInput) (DepositView, error)",
+      "description": "Quyền deposit.cancel; một transaction.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "StoreInfo",
+      "symbol": "internal/sales/app.StoreInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 64,
+      "description": "Cửa hàng ghi được; tài khoản hoàn tiền.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.deposits",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "DepositRepository",
+      "symbol": "internal/sales/app.DepositRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 190,
+      "description": "Khóa và lưu phiếu cọc.",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.cancel",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "sales",
+      "label": "Deposit.Cancel",
+      "symbol": "internal/sales/domain.(*Deposit).Cancel",
+      "file": "internal/sales/domain/deposit.go",
+      "line": 196,
+      "signature": "func (d *Deposit) Cancel(in CancelInput, by uuid.UUID, at time.Time) error",
+      "description": "ACTIVE → CANCELLED; lý do; hoàn hoặc giữ (M6 Q5).",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stock",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "Stock",
+      "symbol": "internal/sales/app.Stock",
+      "file": "internal/sales/app/ports.go",
+      "line": 109,
+      "description": "Trả máy về kho.",
+      "status": "implemented"
+    },
+    {
+      "id": "x.release",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockService.ReleaseSerial",
+      "symbol": "internal/inventory/app.(*StockService).ReleaseSerial",
+      "file": "internal/inventory/app/stock_service.go",
+      "line": 398,
+      "signature": "func (s *StockService) ReleaseSerial(ctx context.Context, scope tenant.Scope, unitID, depositID uuid.UUID) error",
+      "description": "RESERVED → IN_STOCK.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.cash",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "Cash",
+      "symbol": "internal/sales/app.Cash",
+      "file": "internal/sales/app/ports.go",
+      "line": 215,
+      "description": "Phiếu chi DEPOSIT_REFUND khi hoàn tiền.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.audit",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "AuditLogger",
+      "symbol": "internal/sales/app.AuditLogger",
+      "file": "internal/sales/app/ports.go",
+      "line": 334,
+      "description": "deposit.cancelled kèm lý do (BR-26).",
+      "rules": [
+        "BR-26"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.deposits",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "deposits",
+      "symbol": "table:deposits",
+      "file": "db/migrations/0011_serial.sql",
+      "line": 67,
+      "description": "Trigger chỉ cho ACTIVE → CANCELLED.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.units",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "serial_units",
+      "symbol": "table:serial_units",
+      "file": "db/migrations/0011_serial.sql",
+      "line": 7,
+      "description": "Máy.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.cash",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "cashbook",
+      "label": "cash_entries",
+      "symbol": "table:cash_entries",
+      "file": "db/migrations/0008_cashbook.sql",
+      "line": 6,
+      "description": "Phiếu thu chi.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.audit",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "platform",
+      "label": "audit_logs",
+      "symbol": "table:audit_logs",
+      "file": "db/migrations/0003_audit.sql",
+      "line": 4,
+      "description": "Nhật ký.",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST /api/v1/stores/{storeId}/deposits/{depositId}/cancel",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.cancel",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.cancel",
+      "to": "uc.cancel",
+      "label": "CancelDeposit(scope, id, input)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.cancel",
+      "to": "port.stores",
+      "label": "Store: ghi được",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.cancel",
+      "to": "port.deposits",
+      "label": "Lock(id)",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "port.deposits",
+      "to": "tbl.deposits",
+      "label": "LockDeposits … FOR UPDATE",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.cancel",
+      "to": "dom.cancel",
+      "label": "Cancel(mode, lý do, hình thức hoàn)",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.cancel",
+      "to": "port.stores",
+      "label": "PaymentAccounts: tài khoản hoàn",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "uc.cancel",
+      "to": "port.stock",
+      "label": "ReleaseSerial(unit, deposit)",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "port.stock",
+      "to": "x.release",
+      "label": "StockService.ReleaseSerial",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "x.release",
+      "to": "tbl.units",
+      "label": "UpdateSerialUnit (IN_STOCK)",
+      "order": 11,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e12",
+      "from": "uc.cancel",
+      "to": "port.deposits",
+      "label": "Update(deposit)",
+      "order": 12,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e13",
+      "from": "port.deposits",
+      "to": "tbl.deposits",
+      "label": "UpdateDeposit (CANCELLED)",
+      "order": 13,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e14",
+      "from": "uc.cancel",
+      "to": "port.cash",
+      "label": "RecordRefund",
+      "order": 14,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e15",
+      "from": "port.cash",
+      "to": "tbl.cash",
+      "label": "InsertCashEntry (DEPOSIT_REFUND)",
+      "order": 15,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e16",
+      "from": "uc.cancel",
+      "to": "port.audit",
+      "label": "Record(deposit.cancelled)",
+      "order": 16,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e17",
+      "from": "port.audit",
+      "to": "tbl.audit",
+      "label": "InsertAuditLog",
+      "order": 17,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e18",
+      "from": "uc.cancel",
+      "to": "h.cancel",
+      "label": "DepositView",
+      "order": 18,
+      "path": "happy"
+    },
+    {
+      "id": "e19",
+      "from": "h.cancel",
+      "to": "user",
+      "label": "200 phiếu cọc đã hủy",
+      "order": 19,
+      "path": "happy"
+    },
+    {
+      "id": "e20",
+      "from": "uc.cancel",
+      "to": "port.audit",
+      "label": "giữ tiền: không có phiếu chi",
+      "order": 14,
+      "path": "alt",
+      "condition": "cancel_mode = FORFEIT"
+    },
+    {
+      "id": "e21",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 1,
+      "path": "error",
+      "condition": "không phải thành viên của cửa hàng"
+    },
+    {
+      "id": "e22",
+      "from": "uc.cancel",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 3,
+      "path": "error",
+      "condition": "Nhân viên (không có deposit.cancel)"
+    },
+    {
+      "id": "e23",
+      "from": "uc.cancel",
+      "to": "user",
+      "label": "409 STORE_SUSPENDED",
+      "order": 4,
+      "path": "error",
+      "condition": "tạm ngưng hoặc đã đóng (BR-05)"
+    },
+    {
+      "id": "e24",
+      "from": "uc.cancel",
+      "to": "user",
+      "label": "404 DEPOSIT_NOT_FOUND",
+      "order": 6,
+      "path": "error",
+      "condition": "không có phiếu này ở cửa hàng"
+    },
+    {
+      "id": "e25",
+      "from": "dom.cancel",
+      "to": "user",
+      "label": "409 DEPOSIT_NOT_ACTIVE",
+      "order": 7,
+      "path": "error",
+      "condition": "đã trừ vào đơn hoặc đã hủy"
+    },
+    {
+      "id": "e26",
+      "from": "dom.cancel",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 7,
+      "path": "error",
+      "condition": "thiếu lý do, kiểu hủy sai, tài khoản hoàn sai"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "không phải thành viên của cửa hàng",
+      "node": "h.tenant"
+    },
+    {
+      "id": "err.noPermission",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "Nhân viên (không có deposit.cancel)",
+      "node": "uc.cancel",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.suspended",
+      "code": "STORE_SUSPENDED",
+      "status": 409,
+      "title": "Cửa hàng tạm ngưng",
+      "condition": "tạm ngưng hoặc đã đóng (BR-05)",
+      "node": "uc.cancel",
+      "symbol": "internal/setup/domain.ErrStoreSuspended",
+      "file": "internal/setup/domain/errors.go",
+      "line": 13
+    },
+    {
+      "id": "err.notFound",
+      "code": "DEPOSIT_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy phiếu cọc",
+      "condition": "không có phiếu này ở cửa hàng",
+      "node": "uc.cancel",
+      "symbol": "internal/sales/domain.ErrDepositNotFound",
+      "file": "internal/sales/domain/errors.go",
+      "line": 34
+    },
+    {
+      "id": "err.notActive",
+      "code": "DEPOSIT_NOT_ACTIVE",
+      "status": 409,
+      "title": "Phiếu cọc không còn giữ máy",
+      "condition": "đã trừ vào đơn hoặc đã hủy",
+      "node": "dom.cancel",
+      "symbol": "internal/sales/domain.ErrDepositNotActive",
+      "file": "internal/sales/domain/errors.go",
+      "line": 38
+    },
+    {
+      "id": "err.form",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Form không hợp lệ",
+      "condition": "thiếu lý do, kiểu hủy sai, tài khoản hoàn sai",
+      "node": "dom.cancel",
+      "symbol": "internal/sales/domain.(*Deposit).Cancel",
+      "file": "internal/sales/domain/deposit.go",
+      "line": 196
+    }
+  ],
+  "rules": [
+    {
+      "id": "Q5",
+      "text": "Hoàn cọc luôn đủ số tiền; hình thức và tài khoản mặc định như lúc nhận, người hủy đổi được.",
+      "symbol": "internal/sales/domain.(*Deposit).Cancel",
+      "file": "internal/sales/domain/deposit.go",
+      "line": 196
+    }
+  ]
+}

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -28,6 +29,8 @@ type Repos struct {
 	Products  ProductInfo
 	Stock     Stock
 	Customers Customers
+	Deposits  DepositRepository
+	Cash      Cash
 	Audit     AuditLogger
 }
 
@@ -40,6 +43,7 @@ type TxRunner interface {
 // Store is what sales needs to know about a store.
 type Store struct {
 	POS                bool  // capability core.pos
+	Deposits           bool  // capability serial.deposit (UC-19)
 	AllowNegativeStock bool  // BR-13, shown by the till
 	StaffDiscountCap   int   // percent (Q8)
 	ReadOnly           error // why the store accepts no changes, or nil (BR-05)
@@ -124,6 +128,93 @@ type Stock interface {
 	// UnsellSerials puts the units of a cancelled order back, held again by
 	// the deposit the order took off for them, if any (UC-20).
 	UnsellSerials(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID, lines []UnsoldSerial) error
+	// SerialUnit locks a unit of the store until the transaction ends, or
+	// returns ErrNotFound (UC-19).
+	SerialUnit(ctx context.Context, scope tenant.Scope, unitID uuid.UUID) (HeldUnit, error)
+	// ReserveSerial holds a unit in stock for a deposit; a unit not in
+	// stock is BR-11.
+	ReserveSerial(ctx context.Context, scope tenant.Scope, unitID, depositID uuid.UUID) error
+	// ReleaseSerial lets the unit of a cancelled deposit go back to stock.
+	ReleaseSerial(ctx context.Context, scope tenant.Scope, unitID, depositID uuid.UUID) error
+}
+
+// HeldUnit is what a deposit needs of its unit.
+type HeldUnit struct {
+	ProductID uuid.UUID
+	Serial    kernel.Serial
+}
+
+// DepositView is a stored deposit with what its receipt prints (UC-19).
+type DepositView struct {
+	domain.DepositState
+	CustomerName       string
+	CustomerPhone      string
+	Serial             kernel.Serial
+	ProductID          uuid.UUID
+	ProductName        string
+	SellPrice          kernel.Money // of the product now
+	CreatedByName      string
+	CancelledByName    string
+	AppliedOrderNumber string
+	Account            AccountLabel // where the money came in, if not cash
+	RefundAccount      AccountLabel
+	Store              Store // filled by the use case
+}
+
+// DepositItem is a deposit in the list.
+type DepositItem struct {
+	ID, CustomerID, SerialUnitID uuid.UUID
+	Amount                       kernel.Money
+	Status                       domain.DepositStatus
+	CreatedAt                    time.Time
+	AppliedOrderID               *uuid.UUID
+	CustomerName, CustomerPhone  string
+	Serial                       kernel.Serial
+	ProductName                  string
+}
+
+// DepositFilter selects a page of deposits, newest first.
+type DepositFilter struct {
+	Status *domain.DepositStatus
+	Before *uuid.UUID
+	Limit  int
+}
+
+// DepositSummary is what the store holds in deposits (M6 plan Q2).
+type DepositSummary struct {
+	Count int
+	Total kernel.Money
+}
+
+// DepositRepository stores deposits.
+type DepositRepository interface {
+	// Insert stores a new deposit, or returns ErrDuplicate if its id is taken.
+	Insert(ctx context.Context, d domain.Deposit) error
+	// Get returns a deposit of the store, or ErrNotFound.
+	Get(ctx context.Context, householdID, storeID, id uuid.UUID) (DepositView, error)
+	// Lock returns the store's deposits among ids, locked until the
+	// transaction ends, in id order; others are absent.
+	Lock(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]domain.Deposit, error)
+	Update(ctx context.Context, d domain.Deposit) error
+	List(ctx context.Context, householdID, storeID uuid.UUID, f DepositFilter) ([]DepositItem, error)
+	Summary(ctx context.Context, householdID, storeID uuid.UUID) (DepositSummary, error)
+}
+
+// DepositCash is a cash entry of a deposit: money in when taken, out when
+// refunded (UC-19, BR-30).
+type DepositCash struct {
+	HouseholdID, StoreID, DepositID uuid.UUID
+	Amount                          kernel.Money
+	Method                          domain.PaymentMethod
+	AccountID                       *uuid.UUID
+	CreatedBy                       uuid.UUID
+}
+
+// Cash is implemented by cashbook, which owns cash entries. It runs on the
+// deposit's transaction.
+type Cash interface {
+	RecordDeposit(ctx context.Context, e DepositCash) error // DEPOSIT_RECEIVED, not revenue (BR-30)
+	RecordRefund(ctx context.Context, e DepositCash) error  // DEPOSIT_REFUND
 }
 
 // SerialLine is a unit an order sells, with the deposit it takes off for it.

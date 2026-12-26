@@ -46,9 +46,9 @@ var (
 		domain.DiscountPercent: httpapi.DiscountTypePERCENT,
 	}
 	statusCode = map[domain.Status]httpapi.OrderStatus{
-		domain.StatusOpen:      httpapi.OPEN,
-		domain.StatusCompleted: httpapi.COMPLETED,
-		domain.StatusCancelled: httpapi.CANCELLED,
+		domain.StatusOpen:      httpapi.OrderStatusOPEN,
+		domain.StatusCompleted: httpapi.OrderStatusCOMPLETED,
+		domain.StatusCancelled: httpapi.OrderStatusCANCELLED,
 	}
 )
 

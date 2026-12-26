@@ -364,3 +364,52 @@ func (s *StockService) save(ctx context.Context, scope tenant.Scope, levels map[
 	}
 	return s.r.Products.MarkHaveTransactions(ctx, scope.HouseholdID, scope.StoreID, productIDs)
 }
+
+// HeldUnit is what a deposit needs of the unit it would hold.
+type HeldUnit struct {
+	ProductID uuid.UUID
+	Serial    kernel.Serial
+	Status    domain.SerialStatus
+}
+
+// SerialUnit locks a unit of the store until the transaction ends and
+// returns it, or ErrNotFound. A deposit locks its unit before checking its
+// own id again, so a resend waits for the first and finds it (UC-19).
+func (s *StockService) SerialUnit(ctx context.Context, scope tenant.Scope, unitID uuid.UUID) (HeldUnit, error) {
+	units, err := s.r.Serials.Lock(ctx, scope.HouseholdID, scope.StoreID, []uuid.UUID{unitID})
+	if err != nil {
+		return HeldUnit{}, err
+	}
+	u, ok := units[unitID]
+	if !ok {
+		return HeldUnit{}, ErrNotFound
+	}
+	st := u.State()
+	return HeldUnit{ProductID: st.ProductID, Serial: st.Serial, Status: st.Status}, nil
+}
+
+// ReserveSerial holds a unit in stock for a deposit (UC-19); a unit not in
+// stock is BR-11. It changes no stock, so it writes no movement (M6 Q8).
+func (s *StockService) ReserveSerial(ctx context.Context, scope tenant.Scope, unitID, depositID uuid.UUID) error {
+	return s.changeUnit(ctx, scope, unitID, func(u *domain.SerialUnit) error { return u.Reserve(depositID) })
+}
+
+// ReleaseSerial lets a unit held by a cancelled deposit go back to stock.
+func (s *StockService) ReleaseSerial(ctx context.Context, scope tenant.Scope, unitID, depositID uuid.UUID) error {
+	return s.changeUnit(ctx, scope, unitID, func(u *domain.SerialUnit) error { return u.Release(depositID) })
+}
+
+func (s *StockService) changeUnit(ctx context.Context, scope tenant.Scope, unitID uuid.UUID, change func(*domain.SerialUnit) error) error {
+	units, err := s.r.Serials.Lock(ctx, scope.HouseholdID, scope.StoreID, []uuid.UUID{unitID})
+	if err != nil {
+		return err
+	}
+	u, ok := units[unitID]
+	if !ok {
+		return ErrNotFound
+	}
+	if err := change(&u); err != nil {
+		return err
+	}
+	return s.r.Serials.Update(ctx, u)
+}

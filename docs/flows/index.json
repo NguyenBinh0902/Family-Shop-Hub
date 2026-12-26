@@ -89,7 +89,7 @@
     {
       "slug": "uc-16-ban-tai-quay",
       "name": "Bán tại quầy",
-      "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có. Có khách thì lưu snapshot tên, SĐT; có khoản DEBT thì mở khoản nợ cho khách tại cửa hàng (M5). Hàng serial (M6): mỗi máy một dòng, khóa máy và kiểm còn trong kho trước khi trừ tồn số lượng, giá vốn là giá nhập của máy, hạn bảo hành từ ngày bán.",
+      "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có. Có khách thì lưu snapshot tên, SĐT; có khoản DEBT thì mở khoản nợ cho khách tại cửa hàng (M5). Hàng serial (M6): mỗi máy một dòng, khóa máy và kiểm còn trong kho trước khi trừ tồn số lượng, giá vốn là giá nhập của máy, hạn bảo hành từ ngày bán. Trừ cọc (UC-19): khoản DEPOSIT khớp phiếu cọc đang giữ máy của đơn, đúng tiền, đúng khách (BR-18); phiếu cọc thành APPLIED.",
       "entrypoint": {
         "method": "POST",
         "path": "/api/v1/stores/{storeId}/orders",
@@ -97,11 +97,12 @@
       },
       "useCases": [
         "UC-16",
-        "UC-18"
+        "UC-18",
+        "UC-19"
       ],
       "status": "implemented",
       "planned": 0,
-      "implemented": 35,
+      "implemented": 39,
       "updatedAt": "2026-12-26"
     },
     {
@@ -159,20 +160,89 @@
       "updatedAt": "2026-12-26"
     },
     {
+      "slug": "uc-19-danh-sach-coc",
+      "name": "Danh sách phiếu cọc",
+      "summary": "Phiếu cọc của cửa hàng, mới nhất trước, lọc theo trạng thái (đang giữ, đã trừ vào đơn, đã hủy), phân trang.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/deposits",
+        "operationId": "listDeposits"
+      },
+      "useCases": [
+        "UC-19"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 7,
+      "updatedAt": "2026-12-26"
+    },
+    {
+      "slug": "uc-19-huy-coc",
+      "name": "Hủy cọc",
+      "summary": "Quản lý hoặc Chủ hộ hủy phiếu cọc đang giữ máy, có lý do: máy về kho; hoàn tiền (đủ số, hình thức mặc định như lúc nhận) ghi phiếu chi DEPOSIT_REFUND, giữ tiền thì không có phiếu thu chi. Ghi nhật ký.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/deposits/{depositId}/cancel",
+        "operationId": "cancelDeposit"
+      },
+      "useCases": [
+        "UC-19"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 15,
+      "updatedAt": "2026-12-26"
+    },
+    {
+      "slug": "uc-19-nhan-coc",
+      "name": "Nhận cọc giữ máy",
+      "summary": "Nhận tiền cọc của khách để giữ một máy đang trong kho: máy RESERVED, phiếu cọc ACTIVE, tiền vào sổ thu chi loại DEPOSIT_RECEIVED, không phải doanh thu. Gửi lại cùng id trả phiếu đã có.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/deposits",
+        "operationId": "createDeposit"
+      },
+      "useCases": [
+        "UC-19"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 17,
+      "updatedAt": "2026-12-26"
+    },
+    {
+      "slug": "uc-19-phieu-coc",
+      "name": "Chi tiết phiếu cọc",
+      "summary": "Một phiếu cọc với khách, máy, sản phẩm, giá bán hiện tại, người nhận, đơn đã trừ hoặc lần hủy; đủ để in phiếu nhận cọc.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/deposits/{depositId}",
+        "operationId": "getDeposit"
+      },
+      "useCases": [
+        "UC-19"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 7,
+      "updatedAt": "2026-12-26"
+    },
+    {
       "slug": "uc-20-huy-don",
       "name": "Hủy đơn",
-      "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction. Đơn nợ chưa thu thì khoản nợ thành VOIDED; đã thu một phần thì từ chối (M5). Máy serial (M6) về IN_STOCK, movement SALE_REVERSAL +1 theo giá vốn lúc bán.",
+      "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction. Đơn nợ chưa thu thì khoản nợ thành VOIDED; đã thu một phần thì từ chối (M5). Máy serial (M6) về IN_STOCK, movement SALE_REVERSAL +1 theo giá vốn lúc bán. Đơn trừ cọc: phiếu cọc về ACTIVE, máy về RESERVED, không có phiếu thu chi mới.",
       "entrypoint": {
         "method": "POST",
         "path": "/api/v1/stores/{storeId}/orders/{orderId}/cancel",
         "operationId": "cancelOrder"
       },
       "useCases": [
+        "UC-19",
         "UC-20"
       ],
       "status": "implemented",
       "planned": 0,
-      "implemented": 24,
+      "implemented": 27,
       "updatedAt": "2026-12-26"
     },
     {

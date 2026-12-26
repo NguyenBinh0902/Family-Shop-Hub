@@ -59,6 +59,7 @@ import (
 	reportinghttp "familyshop-hub/internal/reporting/adapter/http"
 	reportingpg "familyshop-hub/internal/reporting/adapter/postgres"
 	reportingapp "familyshop-hub/internal/reporting/app"
+	salescash "familyshop-hub/internal/sales/adapter/cashbook"
 	salescatalog "familyshop-hub/internal/sales/adapter/catalog"
 	salescustomer "familyshop-hub/internal/sales/adapter/customer"
 	saleshttp "familyshop-hub/internal/sales/adapter/http"
@@ -323,6 +324,8 @@ func (b builders) sales(tx pgx.Tx) salesapp.Repos {
 		Stock:    salesinventory.New(inventoryapp.NewStockService(b.inventory(tx), b.clock)),
 		// Customer's repositories, not b.customer, which reads sales back.
 		Customers: salescustomer.New(customerapp.NewLedger(customerpg.NewCustomers(tx), customerpg.NewReceivables(tx), b.clock)),
+		Deposits:  salespg.NewDeposits(tx),
+		Cash:      salescash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
 		Audit:     audit.NewWriter(tx, b.clock),
 	}
 }

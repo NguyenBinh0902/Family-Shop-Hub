@@ -114,3 +114,25 @@ func (s Stock) UnsellSerials(ctx context.Context, scope tenant.Scope, orderID, r
 	}
 	return s.stock.UnsellSerials(ctx, scope, orderID, reversalID, in)
 }
+
+// SerialUnit implements app.Stock.
+func (s Stock) SerialUnit(ctx context.Context, scope tenant.Scope, unitID uuid.UUID) (app.HeldUnit, error) {
+	u, err := s.stock.SerialUnit(ctx, scope, unitID)
+	if errors.Is(err, inventoryapp.ErrNotFound) {
+		return app.HeldUnit{}, fmt.Errorf("serial unit %s: %w", unitID, app.ErrNotFound)
+	}
+	if err != nil {
+		return app.HeldUnit{}, err
+	}
+	return app.HeldUnit{ProductID: u.ProductID, Serial: u.Serial}, nil
+}
+
+// ReserveSerial implements app.Stock.
+func (s Stock) ReserveSerial(ctx context.Context, scope tenant.Scope, unitID, depositID uuid.UUID) error {
+	return s.stock.ReserveSerial(ctx, scope, unitID, depositID)
+}
+
+// ReleaseSerial implements app.Stock.
+func (s Stock) ReleaseSerial(ctx context.Context, scope tenant.Scope, unitID, depositID uuid.UUID) error {
+	return s.stock.ReleaseSerial(ctx, scope, unitID, depositID)
+}

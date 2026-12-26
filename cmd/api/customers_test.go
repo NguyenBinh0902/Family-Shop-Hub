@@ -300,7 +300,7 @@ func TestCustomers_UC23_BR21_History(t *testing.T) {
 	r := e.do("GET", storePath(tea, "/customers/"+lan.Id.String()+"/orders?limit=3"), staff.token, nil)
 	r.want(http.StatusOK, "")
 	page := decode[httpapi.OrderPage](t, r)
-	if len(page.Items) != 3 || page.NextCursor == nil || page.Items[0].Status != httpapi.CANCELLED ||
+	if len(page.Items) != 3 || page.NextCursor == nil || page.Items[0].Status != httpapi.OrderStatusCANCELLED ||
 		page.Items[1].Id != mine || page.Items[1].CreatedBy.String() != staff.id {
 		t.Errorf("orders = %+v", page)
 	}

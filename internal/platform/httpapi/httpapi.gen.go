@@ -43,6 +43,24 @@ func (e AttributeDefinitionType) Valid() bool {
 	}
 }
 
+// Defines values for CancelMode.
+const (
+	FORFEIT CancelMode = "FORFEIT"
+	REFUND  CancelMode = "REFUND"
+)
+
+// Valid indicates whether the value is a known member of the CancelMode enum.
+func (e CancelMode) Valid() bool {
+	switch e {
+	case FORFEIT:
+		return true
+	case REFUND:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CashCategory.
 const (
 	DEBTCOLLECTION  CashCategory = "DEBT_COLLECTION"
@@ -139,6 +157,27 @@ func (e CollectionMethod) Valid() bool {
 	}
 }
 
+// Defines values for DepositStatus.
+const (
+	DepositStatusACTIVE    DepositStatus = "ACTIVE"
+	DepositStatusAPPLIED   DepositStatus = "APPLIED"
+	DepositStatusCANCELLED DepositStatus = "CANCELLED"
+)
+
+// Valid indicates whether the value is a known member of the DepositStatus enum.
+func (e DepositStatus) Valid() bool {
+	switch e {
+	case DepositStatusACTIVE:
+		return true
+	case DepositStatusAPPLIED:
+		return true
+	case DepositStatusCANCELLED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DiscountType.
 const (
 	DiscountTypeAMOUNT  DiscountType = "AMOUNT"
@@ -192,19 +231,19 @@ func (e HealthStatus) Valid() bool {
 
 // Defines values for OrderStatus.
 const (
-	CANCELLED OrderStatus = "CANCELLED"
-	COMPLETED OrderStatus = "COMPLETED"
-	OPEN      OrderStatus = "OPEN"
+	OrderStatusCANCELLED OrderStatus = "CANCELLED"
+	OrderStatusCOMPLETED OrderStatus = "COMPLETED"
+	OrderStatusOPEN      OrderStatus = "OPEN"
 )
 
 // Valid indicates whether the value is a known member of the OrderStatus enum.
 func (e OrderStatus) Valid() bool {
 	switch e {
-	case CANCELLED:
+	case OrderStatusCANCELLED:
 		return true
-	case COMPLETED:
+	case OrderStatusCOMPLETED:
 		return true
-	case OPEN:
+	case OrderStatusOPEN:
 		return true
 	default:
 		return false
@@ -563,6 +602,19 @@ type BusinessEntity struct {
 	Wallets        []Wallet `json:"wallets"`
 }
 
+// CancelDepositInput defines model for CancelDepositInput.
+type CancelDepositInput struct {
+	Mode CancelMode `json:"mode"`
+
+	// Reason 1–500 ký tự.
+	Reason          string              `json:"reason"`
+	RefundAccountId *openapi_types.UUID `json:"refundAccountId,omitempty"`
+	RefundMethod    *CollectionMethod   `json:"refundMethod,omitempty"`
+}
+
+// CancelMode defines model for CancelMode.
+type CancelMode string
+
 // CancelOrderInput defines model for CancelOrderInput.
 type CancelOrderInput struct {
 	// Reason Lý do hủy, 1–500 ký tự.
@@ -910,6 +962,113 @@ type DebtSummary struct {
 	Total Money `json:"total"`
 }
 
+// Deposit Phiếu cọc, đủ để in phiếu nhận cọc (UC-19).
+type Deposit struct {
+	AccountId    *openapi_types.UUID `json:"accountId,omitempty"`
+	AccountLast4 *string             `json:"accountLast4,omitempty"`
+	AccountName  *string             `json:"accountName,omitempty"`
+
+	// Amount Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Amount             Money               `json:"amount"`
+	AppliedOrderId     *openapi_types.UUID `json:"appliedOrderId,omitempty"`
+	AppliedOrderNumber *string             `json:"appliedOrderNumber,omitempty"`
+	Cancel             *DepositCancel      `json:"cancel,omitempty"`
+	CreatedAt          time.Time           `json:"createdAt"`
+	CreatedBy          openapi_types.UUID  `json:"createdBy"`
+	CreatedByName      string              `json:"createdByName"`
+
+	// Customer Tên và SĐT khách lúc bán (snapshot), in trên hóa đơn (M5 Q14).
+	Customer    OrderCustomer      `json:"customer"`
+	Id          openapi_types.UUID `json:"id"`
+	Method      CollectionMethod   `json:"method"`
+	ProductId   openapi_types.UUID `json:"productId"`
+	ProductName string             `json:"productName"`
+
+	// SellPrice Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	SellPrice    Money              `json:"sellPrice"`
+	Serial       string             `json:"serial"`
+	SerialUnitId openapi_types.UUID `json:"serialUnitId"`
+
+	// Status ACTIVE: đang giữ máy. APPLIED: đã trừ vào đơn. CANCELLED: đã hủy.
+	Status DepositStatus `json:"status"`
+
+	// Store Phần đầu hóa đơn.
+	Store OrderStore `json:"store"`
+}
+
+// DepositCancel defines model for DepositCancel.
+type DepositCancel struct {
+	CancelledAt        time.Time         `json:"cancelledAt"`
+	CancelledByName    string            `json:"cancelledByName"`
+	Mode               CancelMode        `json:"mode"`
+	Reason             string            `json:"reason"`
+	RefundAccountLast4 *string           `json:"refundAccountLast4,omitempty"`
+	RefundAccountName  *string           `json:"refundAccountName,omitempty"`
+	RefundMethod       *CollectionMethod `json:"refundMethod,omitempty"`
+}
+
+// DepositInput defines model for DepositInput.
+type DepositInput struct {
+	// AccountId Tài khoản/ví nhận; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4).
+	AccountId *openapi_types.UUID `json:"accountId,omitempty"`
+
+	// Amount Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Amount     Money              `json:"amount"`
+	CustomerId openapi_types.UUID `json:"customerId"`
+
+	// Id UUID v7 do client sinh (BR-17).
+	Id           openapi_types.UUID `json:"id"`
+	Method       CollectionMethod   `json:"method"`
+	SerialUnitId openapi_types.UUID `json:"serialUnitId"`
+}
+
+// DepositItem defines model for DepositItem.
+type DepositItem struct {
+	// Amount Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Amount         Money               `json:"amount"`
+	AppliedOrderId *openapi_types.UUID `json:"appliedOrderId,omitempty"`
+	CreatedAt      time.Time           `json:"createdAt"`
+	CustomerId     openapi_types.UUID  `json:"customerId"`
+	CustomerName   string              `json:"customerName"`
+	CustomerPhone  *string             `json:"customerPhone,omitempty"`
+	Id             openapi_types.UUID  `json:"id"`
+	ProductName    string              `json:"productName"`
+	Serial         string              `json:"serial"`
+	SerialUnitId   openapi_types.UUID  `json:"serialUnitId"`
+
+	// Status ACTIVE: đang giữ máy. APPLIED: đã trừ vào đơn. CANCELLED: đã hủy.
+	Status DepositStatus `json:"status"`
+}
+
+// DepositPage defines model for DepositPage.
+type DepositPage struct {
+	Items []DepositItem `json:"items"`
+
+	// NextCursor Không có khi đã hết.
+	NextCursor *openapi_types.UUID `json:"nextCursor,omitempty"`
+}
+
+// DepositStatus ACTIVE: đang giữ máy. APPLIED: đã trừ vào đơn. CANCELLED: đã hủy.
+type DepositStatus string
+
+// DepositSummary defines model for DepositSummary.
+type DepositSummary struct {
+	DepositCount int `json:"depositCount"`
+
+	// Total Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	Total Money `json:"total"`
+}
+
 // DiscountType defines model for DiscountType.
 type DiscountType string
 
@@ -1179,7 +1338,8 @@ type OrderPayment struct {
 	// Change Số tiền nguyên, đơn vị đồng.
 	//
 	// Example: 25000
-	Change Money `json:"change"`
+	Change    Money               `json:"change"`
+	DepositId *openapi_types.UUID `json:"depositId,omitempty"`
 
 	// Method DEBT (ghi nợ) cần khách hàng (BR-19); DEPOSIT cần phiếu cọc (M6), hiện bị từ chối.
 	Method SalePaymentMethod `json:"method"`
@@ -1199,6 +1359,9 @@ type OrderPaymentInput struct {
 	//
 	// Example: 25000
 	Amount Money `json:"amount"`
+
+	// DepositId Phiếu cọc khoản DEPOSIT trừ (UC-19): đang giữ máy có trong đơn, đúng số tiền, đúng khách; khác đi → 422 BR-18.
+	DepositId *openapi_types.UUID `json:"depositId,omitempty"`
 
 	// Method DEBT (ghi nợ) cần khách hàng (BR-19); DEPOSIT cần phiếu cọc (M6), hiện bị từ chối.
 	Method SalePaymentMethod `json:"method"`
@@ -1897,6 +2060,15 @@ type ListCustomerOrdersParams struct {
 	Cursor *openapi_types.UUID `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListDepositsParams defines parameters for ListDeposits.
+type ListDepositsParams struct {
+	Status *DepositStatus `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int           `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor của trang trước.
+	Cursor *openapi_types.UUID `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListOrdersParams defines parameters for ListOrders.
 type ListOrdersParams struct {
 	// Date Ngày nghiệp vụ; mặc định hôm nay theo giờ Việt Nam.
@@ -2039,6 +2211,12 @@ type UpdateCustomerJSONRequestBody = CustomerInput
 
 // CollectDebtJSONRequestBody defines body for CollectDebt for application/json ContentType.
 type CollectDebtJSONRequestBody = DebtCollectionInput
+
+// CreateDepositJSONRequestBody defines body for CreateDeposit for application/json ContentType.
+type CreateDepositJSONRequestBody = DepositInput
+
+// CancelDepositJSONRequestBody defines body for CancelDeposit for application/json ContentType.
+type CancelDepositJSONRequestBody = CancelDepositInput
 
 // CreateOrderJSONRequestBody defines body for CreateOrder for application/json ContentType.
 type CreateOrderJSONRequestBody = OrderInput
@@ -2216,6 +2394,21 @@ type ServerInterface interface {
 	// GetDebtCollection Một biên nhận thu nợ với đủ dữ liệu để in lại (M5 plan Q3).
 	// (GET /stores/{storeId}/debt-collections/{collectionId})
 	GetDebtCollection(c *gin.Context, storeId openapi_types.UUID, collectionId openapi_types.UUID)
+	// ListDeposits Phiếu cọc của cửa hàng, mới nhất trước (UC-19)
+	// (GET /stores/{storeId}/deposits)
+	ListDeposits(c *gin.Context, storeId openapi_types.UUID, params ListDepositsParams)
+	// CreateDeposit Nhận cọc giữ một máy (UC-19); gửi lại cùng id trả phiếu đã có (200)
+	// (POST /stores/{storeId}/deposits)
+	CreateDeposit(c *gin.Context, storeId openapi_types.UUID)
+	// GetDepositSummary Đang giữ cọc, cho Trang chủ (M6 Q2)
+	// (GET /stores/{storeId}/deposits/summary)
+	GetDepositSummary(c *gin.Context, storeId openapi_types.UUID)
+	// GetDeposit Một phiếu cọc, đủ để in phiếu nhận cọc
+	// (GET /stores/{storeId}/deposits/{depositId})
+	GetDeposit(c *gin.Context, storeId openapi_types.UUID, depositId openapi_types.UUID)
+	// CancelDeposit Hủy cọc, hoàn hoặc giữ tiền (UC-19, Quản lý trở lên)
+	// (POST /stores/{storeId}/deposits/{depositId}/cancel)
+	CancelDeposit(c *gin.Context, storeId openapi_types.UUID, depositId openapi_types.UUID)
 	// ListOrders Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2)
 	// (GET /stores/{storeId}/orders)
 	ListOrders(c *gin.Context, storeId openapi_types.UUID, params ListOrdersParams)
@@ -3757,6 +3950,176 @@ func (siw *ServerInterfaceWrapper) GetDebtCollection(c *gin.Context) {
 	siw.Handler.GetDebtCollection(c, storeId, collectionId)
 }
 
+// ListDeposits operation middleware
+func (siw *ServerInterfaceWrapper) ListDeposits(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDepositsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", c.Request.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListDeposits(c, storeId, params)
+}
+
+// CreateDeposit operation middleware
+func (siw *ServerInterfaceWrapper) CreateDeposit(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateDeposit(c, storeId)
+}
+
+// GetDepositSummary operation middleware
+func (siw *ServerInterfaceWrapper) GetDepositSummary(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetDepositSummary(c, storeId)
+}
+
+// GetDeposit operation middleware
+func (siw *ServerInterfaceWrapper) GetDeposit(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "depositId" -------------
+	var depositId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "depositId", c.Param("depositId"), &depositId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter depositId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetDeposit(c, storeId, depositId)
+}
+
+// CancelDeposit operation middleware
+func (siw *ServerInterfaceWrapper) CancelDeposit(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "depositId" -------------
+	var depositId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "depositId", c.Param("depositId"), &depositId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter depositId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CancelDeposit(c, storeId, depositId)
+}
+
 // ListOrders operation middleware
 func (siw *ServerInterfaceWrapper) ListOrders(c *gin.Context) {
 
@@ -4842,6 +5205,11 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/stores/:storeId/stock-counts/:countId", wrapper.GetStockCount)
 	router.GET(options.BaseURL+"/stores/:storeId/stock", wrapper.ListStock)
 	router.GET(options.BaseURL+"/stores/:storeId/stock/summary", wrapper.GetStockSummary)
+	router.GET(options.BaseURL+"/stores/:storeId/deposits", wrapper.ListDeposits)
+	router.POST(options.BaseURL+"/stores/:storeId/deposits", wrapper.CreateDeposit)
+	router.GET(options.BaseURL+"/stores/:storeId/deposits/summary", wrapper.GetDepositSummary)
+	router.GET(options.BaseURL+"/stores/:storeId/deposits/:depositId", wrapper.GetDeposit)
+	router.POST(options.BaseURL+"/stores/:storeId/deposits/:depositId/cancel", wrapper.CancelDeposit)
 	router.GET(options.BaseURL+"/stores/:storeId/orders", wrapper.ListOrders)
 	router.POST(options.BaseURL+"/stores/:storeId/orders", wrapper.CreateOrder)
 	router.GET(options.BaseURL+"/stores/:storeId/orders/:orderId", wrapper.GetOrder)
@@ -6926,6 +7294,220 @@ func (response GetDebtCollectiondefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type ListDepositsRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Params  ListDepositsParams
+}
+
+type ListDepositsResponseObject interface {
+	VisitListDepositsResponse(w http.ResponseWriter) error
+}
+
+type ListDeposits200JSONResponse DepositPage
+
+func (response ListDeposits200JSONResponse) VisitListDepositsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDepositsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListDepositsdefaultApplicationProblemPlusJSONResponse) VisitListDepositsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDepositRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Body    *CreateDepositJSONRequestBody
+}
+
+type CreateDepositResponseObject interface {
+	VisitCreateDepositResponse(w http.ResponseWriter) error
+}
+
+type CreateDeposit200JSONResponse Deposit
+
+func (response CreateDeposit200JSONResponse) VisitCreateDepositResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeposit201JSONResponse Deposit
+
+func (response CreateDeposit201JSONResponse) VisitCreateDepositResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDepositdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateDepositdefaultApplicationProblemPlusJSONResponse) VisitCreateDepositResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDepositSummaryRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+}
+
+type GetDepositSummaryResponseObject interface {
+	VisitGetDepositSummaryResponse(w http.ResponseWriter) error
+}
+
+type GetDepositSummary200JSONResponse DepositSummary
+
+func (response GetDepositSummary200JSONResponse) VisitGetDepositSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDepositSummarydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDepositSummarydefaultApplicationProblemPlusJSONResponse) VisitGetDepositSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDepositRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	DepositId openapi_types.UUID `json:"depositId"`
+}
+
+type GetDepositResponseObject interface {
+	VisitGetDepositResponse(w http.ResponseWriter) error
+}
+
+type GetDeposit200JSONResponse Deposit
+
+func (response GetDeposit200JSONResponse) VisitGetDepositResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDepositdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDepositdefaultApplicationProblemPlusJSONResponse) VisitGetDepositResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelDepositRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	DepositId openapi_types.UUID `json:"depositId"`
+	Body      *CancelDepositJSONRequestBody
+}
+
+type CancelDepositResponseObject interface {
+	VisitCancelDepositResponse(w http.ResponseWriter) error
+}
+
+type CancelDeposit200JSONResponse Deposit
+
+func (response CancelDeposit200JSONResponse) VisitCancelDepositResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelDepositdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CancelDepositdefaultApplicationProblemPlusJSONResponse) VisitCancelDepositResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrdersRequestObject struct {
 	StoreId openapi_types.UUID `json:"storeId"`
 	Params  ListOrdersParams
@@ -8309,6 +8891,21 @@ type StrictServerInterface interface {
 	// GetDebtCollection Một biên nhận thu nợ với đủ dữ liệu để in lại (M5 plan Q3).
 	// (GET /stores/{storeId}/debt-collections/{collectionId})
 	GetDebtCollection(ctx context.Context, request GetDebtCollectionRequestObject) (GetDebtCollectionResponseObject, error)
+	// ListDeposits Phiếu cọc của cửa hàng, mới nhất trước (UC-19)
+	// (GET /stores/{storeId}/deposits)
+	ListDeposits(ctx context.Context, request ListDepositsRequestObject) (ListDepositsResponseObject, error)
+	// CreateDeposit Nhận cọc giữ một máy (UC-19); gửi lại cùng id trả phiếu đã có (200)
+	// (POST /stores/{storeId}/deposits)
+	CreateDeposit(ctx context.Context, request CreateDepositRequestObject) (CreateDepositResponseObject, error)
+	// GetDepositSummary Đang giữ cọc, cho Trang chủ (M6 Q2)
+	// (GET /stores/{storeId}/deposits/summary)
+	GetDepositSummary(ctx context.Context, request GetDepositSummaryRequestObject) (GetDepositSummaryResponseObject, error)
+	// GetDeposit Một phiếu cọc, đủ để in phiếu nhận cọc
+	// (GET /stores/{storeId}/deposits/{depositId})
+	GetDeposit(ctx context.Context, request GetDepositRequestObject) (GetDepositResponseObject, error)
+	// CancelDeposit Hủy cọc, hoàn hoặc giữ tiền (UC-19, Quản lý trở lên)
+	// (POST /stores/{storeId}/deposits/{depositId}/cancel)
+	CancelDeposit(ctx context.Context, request CancelDepositRequestObject) (CancelDepositResponseObject, error)
 	// ListOrders Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2)
 	// (GET /stores/{storeId}/orders)
 	ListOrders(ctx context.Context, request ListOrdersRequestObject) (ListOrdersResponseObject, error)
@@ -10210,6 +10807,175 @@ func (sh *strictHandler) GetDebtCollection(ctx *gin.Context, storeId openapi_typ
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(GetDebtCollectionResponseObject); ok {
 		if err := validResponse.VisitGetDebtCollectionResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDeposits operation middleware
+func (sh *strictHandler) ListDeposits(ctx *gin.Context, storeId openapi_types.UUID, params ListDepositsParams) {
+	var request ListDepositsRequestObject
+
+	request.StoreId = storeId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListDeposits(ctx, request.(ListDepositsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDeposits")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListDepositsResponseObject); ok {
+		if err := validResponse.VisitListDepositsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDeposit operation middleware
+func (sh *strictHandler) CreateDeposit(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request CreateDepositRequestObject
+
+	request.StoreId = storeId
+
+	var body CreateDepositJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreateDeposit(ctx, request.(CreateDepositRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDeposit")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateDepositResponseObject); ok {
+		if err := validResponse.VisitCreateDepositResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDepositSummary operation middleware
+func (sh *strictHandler) GetDepositSummary(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request GetDepositSummaryRequestObject
+
+	request.StoreId = storeId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetDepositSummary(ctx, request.(GetDepositSummaryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDepositSummary")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetDepositSummaryResponseObject); ok {
+		if err := validResponse.VisitGetDepositSummaryResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDeposit operation middleware
+func (sh *strictHandler) GetDeposit(ctx *gin.Context, storeId openapi_types.UUID, depositId openapi_types.UUID) {
+	var request GetDepositRequestObject
+
+	request.StoreId = storeId
+	request.DepositId = depositId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetDeposit(ctx, request.(GetDepositRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDeposit")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetDepositResponseObject); ok {
+		if err := validResponse.VisitGetDepositResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelDeposit operation middleware
+func (sh *strictHandler) CancelDeposit(ctx *gin.Context, storeId openapi_types.UUID, depositId openapi_types.UUID) {
+	var request CancelDepositRequestObject
+
+	request.StoreId = storeId
+	request.DepositId = depositId
+
+	var body CancelDepositJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CancelDeposit(ctx, request.(CancelDepositRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelDeposit")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CancelDepositResponseObject); ok {
+		if err := validResponse.VisitCancelDepositResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

@@ -319,10 +319,11 @@ func (q *Queries) InsertOrderLines(ctx context.Context, arg InsertOrderLinesPara
 }
 
 const insertPayments = `-- name: InsertPayments :exec
-INSERT INTO sales_payments (household_id, store_id, order_id, payment_no, method, account_id, amount, tendered)
+INSERT INTO sales_payments (household_id, store_id, order_id, payment_no, method, account_id, amount, tendered, deposit_id)
 SELECT $1, $2, $3, unnest($4::int[]), unnest($5::text[]),
     nullif(unnest($6::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
-    unnest($7::bigint[]), nullif(unnest($8::bigint[]), -1)
+    unnest($7::bigint[]), nullif(unnest($8::bigint[]), -1),
+    nullif(unnest($9::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid)
 `
 
 type InsertPaymentsParams struct {
@@ -334,10 +335,11 @@ type InsertPaymentsParams struct {
 	AccountIds  []uuid.UUID
 	Amounts     []int64
 	Tendered    []int64
+	DepositIds  []uuid.UUID
 }
 
-// account_ids and tendered carry the nil UUID and -1 for "none": arrays
-// passed through unnest cannot hold NULL from Go.
+// account_ids, deposit_ids and tendered carry the nil UUID and -1 for
+// "none": arrays passed through unnest cannot hold NULL from Go.
 func (q *Queries) InsertPayments(ctx context.Context, arg InsertPaymentsParams) error {
 	_, err := q.db.Exec(ctx, insertPayments,
 		arg.HouseholdID,
@@ -348,6 +350,7 @@ func (q *Queries) InsertPayments(ctx context.Context, arg InsertPaymentsParams) 
 		arg.AccountIds,
 		arg.Amounts,
 		arg.Tendered,
+		arg.DepositIds,
 	)
 	return err
 }
