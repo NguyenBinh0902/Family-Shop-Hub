@@ -318,6 +318,40 @@
       "updatedAt": "2026-12-26"
     },
     {
+      "slug": "uc-25-tra-bao-hanh-ca-ho",
+      "name": "Tra bảo hành theo IMEI, cả hộ",
+      "summary": "Chủ hộ tra một IMEI/số khung trong mọi cửa hàng của hộ, mỗi máy kèm tên cửa hàng.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/households/{householdId}/serial-units/lookup",
+        "operationId": "lookupHouseholdSerialUnit"
+      },
+      "useCases": [
+        "UC-25"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 11,
+      "updatedAt": "2026-12-26"
+    },
+    {
+      "slug": "uc-25-tra-bao-hanh",
+      "name": "Tra bảo hành theo IMEI",
+      "summary": "Tra một IMEI/số khung ở cửa hàng đang xem: sản phẩm, trạng thái kho, ngày bán, số đơn, khách mua, hạn bảo hành và còn hay hết; máy bán ở tiệm khác không hiện.",
+      "entrypoint": {
+        "method": "GET",
+        "path": "/api/v1/stores/{storeId}/serial-units/lookup",
+        "operationId": "lookupSerialUnit"
+      },
+      "useCases": [
+        "UC-25"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 11,
+      "updatedAt": "2026-12-26"
+    },
+    {
       "slug": "uc-26-chi-tiet-phieu",
       "name": "Chi tiết phiếu thu chi",
       "summary": "Một phiếu kèm các phiếu điều chỉnh và tổng sau điều chỉnh; phiếu hệ thống có ref_type, ref_id để mở chứng từ gốc.",

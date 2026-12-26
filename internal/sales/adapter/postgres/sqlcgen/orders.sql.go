@@ -454,6 +454,54 @@ func (q *Queries) ListCustomerOrders(ctx context.Context, arg ListCustomerOrders
 	return items, nil
 }
 
+const listOrderLabels = `-- name: ListOrderLabels :many
+SELECT id, number, customer_name, customer_phone, completed_at, status FROM sales_orders
+WHERE household_id = $1 AND id = ANY($2::uuid[])
+`
+
+type ListOrderLabelsParams struct {
+	HouseholdID uuid.UUID
+	Ids         []uuid.UUID
+}
+
+type ListOrderLabelsRow struct {
+	ID            uuid.UUID
+	Number        string
+	CustomerName  *string
+	CustomerPhone *string
+	CompletedAt   *time.Time
+	Status        string
+}
+
+// UC-25: the number and customer of orders that sold units, for the
+// warranty lookup. Any store of the household.
+func (q *Queries) ListOrderLabels(ctx context.Context, arg ListOrderLabelsParams) ([]ListOrderLabelsRow, error) {
+	rows, err := q.db.Query(ctx, listOrderLabels, arg.HouseholdID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOrderLabelsRow
+	for rows.Next() {
+		var i ListOrderLabelsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.CustomerName,
+			&i.CustomerPhone,
+			&i.CompletedAt,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrderLines = `-- name: ListOrderLines :many
 SELECT household_id, store_id, order_id, line_no, product_id, product_name, unit, options, quantity, unit_price, line_total, unit_cost, cost_missing, serial_unit_id, serial, warranty_until FROM sales_order_lines
 WHERE household_id = $1 AND store_id = $2 AND order_id = $3

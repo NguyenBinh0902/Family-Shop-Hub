@@ -179,3 +179,25 @@ func (r Serials) Stock(ctx context.Context, householdID, storeID uuid.UUID) ([]a
 	}
 	return out, nil
 }
+
+// Lookup implements app.SerialRepository.
+func (r Serials) Lookup(ctx context.Context, householdID uuid.UUID, serial kernel.Serial, storeID *uuid.UUID) ([]app.LookupUnit, error) {
+	rows, err := r.q.LookupSerial(ctx, sqlcgen.LookupSerialParams{HouseholdID: householdID, Serial: serial.String(), StoreID: storeID})
+	if err != nil {
+		return nil, wrap("lookup serial", err)
+	}
+	out := make([]app.LookupUnit, 0, len(rows))
+	for _, row := range rows {
+		u, err := unitOf(sqlcgen.SerialUnit{
+			ID: row.ID, HouseholdID: row.HouseholdID, StoreID: row.StoreID, ProductID: row.ProductID, Serial: row.Serial,
+			UnitCost: row.UnitCost, Status: row.Status, ReceiptID: row.ReceiptID, SoldOrderID: row.SoldOrderID,
+			SoldLineNo: row.SoldLineNo, SoldAt: row.SoldAt, WarrantyUntil: row.WarrantyUntil,
+			ReservedDepositID: row.ReservedDepositID, CreatedAt: row.CreatedAt,
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, app.LookupUnit{SerialUnitState: u.State(), ProductName: row.ProductName, StoreName: row.StoreName})
+	}
+	return out, nil
+}

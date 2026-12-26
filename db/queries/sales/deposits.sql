@@ -66,7 +66,7 @@ FROM deposits
 WHERE household_id = @household_id AND store_id = @store_id AND status = 'ACTIVE';
 
 -- name: ListDepositsByUnit :many
--- The deposits that held these units, for the warranty lookup (UC-25).
+-- The deposits holding these units now, for the warranty lookup (UC-25).
 SELECT d.id, d.serial_unit_id, d.status, d.amount, c.name AS customer_name, c.phone AS customer_phone
 FROM deposits d
 JOIN customers c ON c.id = d.customer_id

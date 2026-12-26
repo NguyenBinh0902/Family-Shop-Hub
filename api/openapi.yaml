@@ -868,6 +868,38 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/SerialUnit" } }
         default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/serial-units/lookup:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: lookupSerialUnit
+      tags: [inventory]
+      summary: Tra bảo hành theo IMEI ở cửa hàng này (UC-25)
+      parameters:
+        - { name: serial, in: query, required: true, schema: { type: string }, description: "IMEI/số khung như gõ hoặc quét." }
+      responses:
+        "200":
+          description: Mọi máy từng mang serial này, mới nhất trước; rỗng khi không có
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/WarrantyLookup" } }
+        default: { $ref: "#/components/responses/Error" }
+  /households/{householdId}/serial-units/lookup:
+    parameters:
+      - { name: householdId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: lookupHouseholdSerialUnit
+      tags: [inventory]
+      summary: Tra bảo hành theo IMEI trong cả hộ (UC-25, Chủ hộ)
+      parameters:
+        - { name: serial, in: query, required: true, schema: { type: string }, description: "IMEI/số khung như gõ hoặc quét." }
+      responses:
+        "200":
+          description: Mọi máy từng mang serial này, mới nhất trước; rỗng khi không có
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/WarrantyLookup" } }
+        default: { $ref: "#/components/responses/Error" }
   /stores/{storeId}/serial-units/check:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -2120,6 +2152,26 @@ components:
         warrantyUntil: { type: string, format: date }
         reservedDepositId: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
+    CustomerLabel:
+      type: object
+      description: Khách mua (snapshot của đơn), hoặc khách đang cọc.
+      required: [name]
+      properties:
+        name: { type: string }
+        phone: { type: string }
+    WarrantyLookup:
+      type: object
+      required: [unit, productName, storeId, storeName, underWarranty]
+      properties:
+        unit: { $ref: "#/components/schemas/SerialUnit" }
+        productName: { type: string }
+        storeId: { type: string, format: uuid }
+        storeName: { type: string }
+        orderNumber: { type: string, description: Đơn đã bán máy, khi đang SOLD. }
+        customer: { $ref: "#/components/schemas/CustomerLabel" }
+        depositId: { type: string, format: uuid, description: Phiếu cọc đang giữ máy, khi RESERVED. }
+        depositAmount: { $ref: "#/components/schemas/Money" }
+        underWarranty: { type: boolean, description: "Đã bán và hạn bảo hành ≥ hôm nay (giờ VN, BR-12)." }
     SerialCheck:
       type: object
       required: [input, result]

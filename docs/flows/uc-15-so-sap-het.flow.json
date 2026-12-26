@@ -52,7 +52,7 @@
       "label": "GetStockSummary",
       "symbol": "internal/inventory/adapter/http.(*Handler).GetStockSummary",
       "file": "internal/inventory/adapter/http/stock.go",
-      "line": 61,
+      "line": 62,
       "signature": "func (h *Handler) GetStockSummary(ctx context.Context, _ httpapi.GetStockSummaryRequestObject) (httpapi.GetStockSummaryResponseObject, error)",
       "description": "Trả 200 {lowStockCount}.",
       "status": "implemented"
@@ -97,7 +97,7 @@
       "label": "StoreInfo",
       "symbol": "internal/inventory/app.StoreInfo",
       "file": "internal/inventory/app/ports.go",
-      "line": 61,
+      "line": 62,
       "description": "hỏi setup về cửa hàng, đánh dấu cửa hàng đã có giao dịch.",
       "status": "implemented"
     },
@@ -109,7 +109,7 @@
       "label": "StockRepository",
       "symbol": "internal/inventory/app.StockRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 110,
+      "line": 111,
       "description": "Lock, Save, AddMovements. List và CountLow phục vụ UC-15.",
       "status": "implemented"
     },

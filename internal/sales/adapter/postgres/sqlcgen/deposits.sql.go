@@ -260,7 +260,7 @@ type ListDepositsByUnitRow struct {
 	CustomerPhone *string
 }
 
-// The deposits that held these units, for the warranty lookup (UC-25).
+// The deposits holding these units now, for the warranty lookup (UC-25).
 func (q *Queries) ListDepositsByUnit(ctx context.Context, arg ListDepositsByUnitParams) ([]ListDepositsByUnitRow, error) {
 	rows, err := q.db.Query(ctx, listDepositsByUnit, arg.HouseholdID, arg.UnitIds)
 	if err != nil {

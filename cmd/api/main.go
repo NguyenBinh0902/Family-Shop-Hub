@@ -45,6 +45,7 @@ import (
 	inventorycatalog "familyshop-hub/internal/inventory/adapter/catalog"
 	inventoryhttp "familyshop-hub/internal/inventory/adapter/http"
 	inventorypg "familyshop-hub/internal/inventory/adapter/postgres"
+	inventorysales "familyshop-hub/internal/inventory/adapter/sales"
 	inventorysetup "familyshop-hub/internal/inventory/adapter/setup"
 	inventoryapp "familyshop-hub/internal/inventory/app"
 	"familyshop-hub/internal/kernel"
@@ -282,6 +283,7 @@ func (b builders) inventory(tx pgx.Tx) inventoryapp.Repos {
 		Products:  inventorycatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx))),
 		Stores:    inventorysetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
 		Cash:      inventorycash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
+		Sales:     inventorysales.New(salesapp.NewSaleInfo(salespg.NewLabels(tx))),
 		Audit:     audit.NewWriter(tx, b.clock),
 	}
 }

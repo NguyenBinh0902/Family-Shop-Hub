@@ -107,3 +107,9 @@ FROM sales_orders o
 WHERE o.household_id = @household_id AND o.customer_id = @customer_id AND o.status = 'COMPLETED'
   AND (sqlc.narg(store_id)::uuid IS NULL OR o.store_id = sqlc.narg(store_id))
 GROUP BY o.store_id;
+
+-- name: ListOrderLabels :many
+-- UC-25: the number and customer of orders that sold units, for the
+-- warranty lookup. Any store of the household.
+SELECT id, number, customer_name, customer_phone, completed_at, status FROM sales_orders
+WHERE household_id = @household_id AND id = ANY(@ids::uuid[]);

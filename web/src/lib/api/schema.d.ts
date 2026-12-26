@@ -780,6 +780,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/serial-units/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Tra bảo hành theo IMEI ở cửa hàng này (UC-25) */
+        get: operations["lookupSerialUnit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/serial-units/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+            };
+            cookie?: never;
+        };
+        /** Tra bảo hành theo IMEI trong cả hộ (UC-25, Chủ hộ) */
+        get: operations["lookupHouseholdSerialUnit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stores/{storeId}/serial-units/check": {
         parameters: {
             query?: never;
@@ -1914,6 +1952,29 @@ export interface components {
             reservedDepositId?: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        /** @description Khách mua (snapshot của đơn), hoặc khách đang cọc. */
+        CustomerLabel: {
+            name: string;
+            phone?: string;
+        };
+        WarrantyLookup: {
+            unit: components["schemas"]["SerialUnit"];
+            productName: string;
+            /** Format: uuid */
+            storeId: string;
+            storeName: string;
+            /** @description Đơn đã bán máy */
+            orderNumber?: string;
+            customer?: components["schemas"]["CustomerLabel"];
+            /**
+             * Format: uuid
+             * @description Phiếu cọc đang giữ máy
+             */
+            depositId?: string;
+            depositAmount?: components["schemas"]["Money"];
+            /** @description Đã bán và hạn bảo hành ≥ hôm nay (giờ VN, BR-12). */
+            underWarranty: boolean;
         };
         SerialCheck: {
             input: string;
@@ -3802,6 +3863,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SerialUnit"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    lookupSerialUnit: {
+        parameters: {
+            query: {
+                /** @description IMEI/số khung như gõ hoặc quét. */
+                serial: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mọi máy từng mang serial này, mới nhất trước; rỗng khi không có */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarrantyLookup"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    lookupHouseholdSerialUnit: {
+        parameters: {
+            query: {
+                /** @description IMEI/số khung như gõ hoặc quét. */
+                serial: string;
+            };
+            header?: never;
+            path: {
+                householdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mọi máy từng mang serial này, mới nhất trước; rỗng khi không có */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarrantyLookup"][];
                 };
             };
             default: components["responses"]["Error"];

@@ -121,3 +121,80 @@ func (s *Service) SerialUnits(ctx context.Context, scope tenant.Scope, productID
 	})
 	return out, err
 }
+
+// WarrantyLookup is one unit found by serial (UC-25): what it is, where,
+// and its warranty when sold.
+type WarrantyLookup struct {
+	LookupUnit
+	Order *SoldOrder // while sold
+	Hold  *Hold      // while held by a deposit
+	// UnderWarranty: sold, with a warranty end on or after today in
+	// Vietnam (BR-12). The last day still counts.
+	UnderWarranty bool
+}
+
+// LookupSerial finds every unit that held a serial (UC-25, M6 plan Q12),
+// newest first: at the scope's store, or in the whole household for its
+// owner (household true). A serial sold and received again has two units.
+func (s *Service) LookupSerial(ctx context.Context, scope tenant.Scope, input string, household bool) ([]WarrantyLookup, error) {
+	switch {
+	case household && !permission.Can(scope, permission.ReportHousehold): // a household scope has no store
+		return nil, tenant.ErrForbidden
+	case !household:
+		if err := require(scope, permission.StockView); err != nil {
+			return nil, err
+		}
+	}
+	serial, err := kernel.ParseSerial(input)
+	if err != nil {
+		return nil, kernel.NewValidationError(kernel.FieldError{Field: "serial", Message: "IMEI/số khung gồm 4–40 chữ và số"})
+	}
+	today := kernel.BusinessDate(s.clock.Now())
+	var out []WarrantyLookup
+	err = s.tx.InReadTx(ctx, scope.HouseholdID, func(ctx context.Context, r Repos) error {
+		var storeID *uuid.UUID
+		if !household {
+			if _, err := capableStore(ctx, r, scope, func(st Store) bool { return st.SerialStock }); err != nil {
+				return err
+			}
+			storeID = &scope.StoreID
+		}
+		units, err := r.Serials.Lookup(ctx, scope.HouseholdID, serial, storeID)
+		if err != nil || len(units) == 0 {
+			return err
+		}
+		var orderIDs, held []uuid.UUID
+		for _, u := range units {
+			if u.SoldOrderID != nil {
+				orderIDs = append(orderIDs, *u.SoldOrderID)
+			}
+			if u.Status == domain.SerialReserved {
+				held = append(held, u.ID)
+			}
+		}
+		orders, err := r.Sales.Orders(ctx, scope.HouseholdID, orderIDs)
+		if err != nil {
+			return err
+		}
+		holds, err := r.Sales.Holds(ctx, scope.HouseholdID, held)
+		if err != nil {
+			return err
+		}
+		for _, u := range units {
+			w := WarrantyLookup{LookupUnit: u}
+			if u.SoldOrderID != nil {
+				if o, ok := orders[*u.SoldOrderID]; ok {
+					w.Order = &o
+				}
+			}
+			if h, ok := holds[u.ID]; ok {
+				w.Hold = &h
+			}
+			// Only a sold unit has a warranty end (a check of serial_units).
+			w.UnderWarranty = u.WarrantyUntil != nil && u.WarrantyUntil.Compare(today) >= 0
+			out = append(out, w)
+		}
+		return nil
+	})
+	return out, err
+}

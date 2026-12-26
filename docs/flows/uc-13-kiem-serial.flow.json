@@ -109,7 +109,7 @@
       "label": "StoreInfo",
       "symbol": "internal/inventory/app.StoreInfo",
       "file": "internal/inventory/app/ports.go",
-      "line": 61,
+      "line": 62,
       "description": "Cửa hàng và capability, từ setup.",
       "status": "implemented"
     },
@@ -121,7 +121,7 @@
       "label": "SerialRepository",
       "symbol": "internal/inventory/app.SerialRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 132,
+      "line": 133,
       "description": "Tìm máy theo serial trong cả hộ.",
       "status": "implemented"
     },

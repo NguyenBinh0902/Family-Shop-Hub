@@ -849,6 +849,12 @@ type CustomerInput struct {
 	Phone *string `json:"phone,omitempty"`
 }
 
+// CustomerLabel Khách mua (snapshot của đơn), hoặc khách đang cọc.
+type CustomerLabel struct {
+	Name  string  `json:"name"`
+	Phone *string `json:"phone,omitempty"`
+}
+
 // CustomerPage defines model for CustomerPage.
 type CustomerPage struct {
 	Items []CustomerHit `json:"items"`
@@ -2023,11 +2029,41 @@ type WalletInfo struct {
 	Provider string `json:"provider"`
 }
 
+// WarrantyLookup defines model for WarrantyLookup.
+type WarrantyLookup struct {
+	// Customer Khách mua (snapshot của đơn), hoặc khách đang cọc.
+	Customer *CustomerLabel `json:"customer,omitempty"`
+
+	// DepositAmount Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	DepositAmount *Money `json:"depositAmount,omitempty"`
+
+	// DepositId Phiếu cọc đang giữ máy
+	DepositId *openapi_types.UUID `json:"depositId,omitempty"`
+
+	// OrderNumber Đơn đã bán máy
+	OrderNumber *string            `json:"orderNumber,omitempty"`
+	ProductName string             `json:"productName"`
+	StoreId     openapi_types.UUID `json:"storeId"`
+	StoreName   string             `json:"storeName"`
+
+	// UnderWarranty Đã bán và hạn bảo hành ≥ hôm nay (giờ VN, BR-12).
+	UnderWarranty bool       `json:"underWarranty"`
+	Unit          SerialUnit `json:"unit"`
+}
+
 // Error Problem Details (RFC 9457) kèm hai trường mở rộng `code` và `errors`.
 type Error = Problem
 
 // ServiceUnavailable Problem Details (RFC 9457) kèm hai trường mở rộng `code` và `errors`.
 type ServiceUnavailable = Problem
+
+// LookupHouseholdSerialUnitParams defines parameters for LookupHouseholdSerialUnit.
+type LookupHouseholdSerialUnitParams struct {
+	// Serial IMEI/số khung như gõ hoặc quét.
+	Serial string `form:"serial" json:"serial"`
+}
 
 // ListCashEntriesParams defines parameters for ListCashEntries.
 type ListCashEntriesParams struct {
@@ -2112,6 +2148,12 @@ type ListPurchaseReceiptsParams struct {
 // CheckSerialUnitsJSONBody defines body for CheckSerialUnits for application/json ContentType.
 type CheckSerialUnitsJSONBody struct {
 	Serials []string `json:"serials"`
+}
+
+// LookupSerialUnitParams defines parameters for LookupSerialUnit.
+type LookupSerialUnitParams struct {
+	// Serial IMEI/số khung như gõ hoặc quét.
+	Serial string `form:"serial" json:"serial"`
 }
 
 // ListStockParams defines parameters for ListStock.
@@ -2322,6 +2364,9 @@ type ServerInterface interface {
 	// RevokeMembership Thu hồi một vai trò, giữ lại bản ghi (UC-04)
 	// (DELETE /households/{householdId}/memberships/{membershipId})
 	RevokeMembership(c *gin.Context, householdId openapi_types.UUID, membershipId openapi_types.UUID)
+	// LookupHouseholdSerialUnit Tra bảo hành theo IMEI trong cả hộ (UC-25, Chủ hộ)
+	// (GET /households/{householdId}/serial-units/lookup)
+	LookupHouseholdSerialUnit(c *gin.Context, householdId openapi_types.UUID, params LookupHouseholdSerialUnitParams)
 	// CreateStore Tạo cửa hàng theo loại hình, nạp dữ liệu mẫu (UC-06)
 	// (POST /households/{householdId}/stores)
 	CreateStore(c *gin.Context, householdId openapi_types.UUID)
@@ -2475,6 +2520,9 @@ type ServerInterface interface {
 	// CheckSerialUnits Kiểm tra IMEI/số khung khi gõ hoặc quét ở phiếu nhập (UC-13, M6 Q7)
 	// (POST /stores/{storeId}/serial-units/check)
 	CheckSerialUnits(c *gin.Context, storeId openapi_types.UUID)
+	// LookupSerialUnit Tra bảo hành theo IMEI ở cửa hàng này (UC-25)
+	// (GET /stores/{storeId}/serial-units/lookup)
+	LookupSerialUnit(c *gin.Context, storeId openapi_types.UUID, params LookupSerialUnitParams)
 	// ListStock Tồn kho các sản phẩm theo số lượng (UC-15); avgCost chỉ có với quyền cost.view
 	// (GET /stores/{storeId}/stock)
 	ListStock(c *gin.Context, storeId openapi_types.UUID, params ListStockParams)
@@ -3227,6 +3275,42 @@ func (siw *ServerInterfaceWrapper) RevokeMembership(c *gin.Context) {
 	}
 
 	siw.Handler.RevokeMembership(c, householdId, membershipId)
+}
+
+// LookupHouseholdSerialUnit operation middleware
+func (siw *ServerInterfaceWrapper) LookupHouseholdSerialUnit(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params LookupHouseholdSerialUnitParams
+
+	// ------------- Required query parameter "serial" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "serial", c.Request.URL.Query(), &params.Serial, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter serial: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.LookupHouseholdSerialUnit(c, householdId, params)
 }
 
 // CreateStore operation middleware
@@ -4867,6 +4951,42 @@ func (siw *ServerInterfaceWrapper) CheckSerialUnits(c *gin.Context) {
 	siw.Handler.CheckSerialUnits(c, storeId)
 }
 
+// LookupSerialUnit operation middleware
+func (siw *ServerInterfaceWrapper) LookupSerialUnit(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params LookupSerialUnitParams
+
+	// ------------- Required query parameter "serial" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "serial", c.Request.URL.Query(), &params.Serial, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter serial: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.LookupSerialUnit(c, storeId, params)
+}
+
 // ListStock operation middleware
 func (siw *ServerInterfaceWrapper) ListStock(c *gin.Context) {
 
@@ -5198,6 +5318,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/stores/:storeId/purchase-receipts", wrapper.ListPurchaseReceipts)
 	router.POST(options.BaseURL+"/stores/:storeId/purchase-receipts", wrapper.CreatePurchaseReceipt)
 	router.GET(options.BaseURL+"/stores/:storeId/products/:productId/serial-units", wrapper.ListProductSerialUnits)
+	router.GET(options.BaseURL+"/stores/:storeId/serial-units/lookup", wrapper.LookupSerialUnit)
+	router.GET(options.BaseURL+"/households/:householdId/serial-units/lookup", wrapper.LookupHouseholdSerialUnit)
 	router.POST(options.BaseURL+"/stores/:storeId/serial-units/check", wrapper.CheckSerialUnits)
 	router.GET(options.BaseURL+"/stores/:storeId/purchase-receipts/:receiptId", wrapper.GetPurchaseReceipt)
 	router.GET(options.BaseURL+"/stores/:storeId/stock-counts", wrapper.ListStockCounts)
@@ -6277,6 +6399,46 @@ type RevokeMembershipdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeMembershipdefaultApplicationProblemPlusJSONResponse) VisitRevokeMembershipResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupHouseholdSerialUnitRequestObject struct {
+	HouseholdId openapi_types.UUID `json:"householdId"`
+	Params      LookupHouseholdSerialUnitParams
+}
+
+type LookupHouseholdSerialUnitResponseObject interface {
+	VisitLookupHouseholdSerialUnitResponse(w http.ResponseWriter) error
+}
+
+type LookupHouseholdSerialUnit200JSONResponse []WarrantyLookup
+
+func (response LookupHouseholdSerialUnit200JSONResponse) VisitLookupHouseholdSerialUnitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupHouseholdSerialUnitdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response LookupHouseholdSerialUnitdefaultApplicationProblemPlusJSONResponse) VisitLookupHouseholdSerialUnitResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -8407,6 +8569,46 @@ func (response CheckSerialUnitsdefaultApplicationProblemPlusJSONResponse) VisitC
 	return err
 }
 
+type LookupSerialUnitRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Params  LookupSerialUnitParams
+}
+
+type LookupSerialUnitResponseObject interface {
+	VisitLookupSerialUnitResponse(w http.ResponseWriter) error
+}
+
+type LookupSerialUnit200JSONResponse []WarrantyLookup
+
+func (response LookupSerialUnit200JSONResponse) VisitLookupSerialUnitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupSerialUnitdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response LookupSerialUnitdefaultApplicationProblemPlusJSONResponse) VisitLookupSerialUnitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListStockRequestObject struct {
 	StoreId openapi_types.UUID `json:"storeId"`
 	Params  ListStockParams
@@ -8819,6 +9021,9 @@ type StrictServerInterface interface {
 	// RevokeMembership Thu hồi một vai trò, giữ lại bản ghi (UC-04)
 	// (DELETE /households/{householdId}/memberships/{membershipId})
 	RevokeMembership(ctx context.Context, request RevokeMembershipRequestObject) (RevokeMembershipResponseObject, error)
+	// LookupHouseholdSerialUnit Tra bảo hành theo IMEI trong cả hộ (UC-25, Chủ hộ)
+	// (GET /households/{householdId}/serial-units/lookup)
+	LookupHouseholdSerialUnit(ctx context.Context, request LookupHouseholdSerialUnitRequestObject) (LookupHouseholdSerialUnitResponseObject, error)
 	// CreateStore Tạo cửa hàng theo loại hình, nạp dữ liệu mẫu (UC-06)
 	// (POST /households/{householdId}/stores)
 	CreateStore(ctx context.Context, request CreateStoreRequestObject) (CreateStoreResponseObject, error)
@@ -8972,6 +9177,9 @@ type StrictServerInterface interface {
 	// CheckSerialUnits Kiểm tra IMEI/số khung khi gõ hoặc quét ở phiếu nhập (UC-13, M6 Q7)
 	// (POST /stores/{storeId}/serial-units/check)
 	CheckSerialUnits(ctx context.Context, request CheckSerialUnitsRequestObject) (CheckSerialUnitsResponseObject, error)
+	// LookupSerialUnit Tra bảo hành theo IMEI ở cửa hàng này (UC-25)
+	// (GET /stores/{storeId}/serial-units/lookup)
+	LookupSerialUnit(ctx context.Context, request LookupSerialUnitRequestObject) (LookupSerialUnitResponseObject, error)
 	// ListStock Tồn kho các sản phẩm theo số lượng (UC-15); avgCost chỉ có với quyền cost.view
 	// (GET /stores/{storeId}/stock)
 	ListStock(ctx context.Context, request ListStockRequestObject) (ListStockResponseObject, error)
@@ -9946,6 +10154,33 @@ func (sh *strictHandler) RevokeMembership(ctx *gin.Context, householdId openapi_
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(RevokeMembershipResponseObject); ok {
 		if err := validResponse.VisitRevokeMembershipResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LookupHouseholdSerialUnit operation middleware
+func (sh *strictHandler) LookupHouseholdSerialUnit(ctx *gin.Context, householdId openapi_types.UUID, params LookupHouseholdSerialUnitParams) {
+	var request LookupHouseholdSerialUnitRequestObject
+
+	request.HouseholdId = householdId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.LookupHouseholdSerialUnit(ctx, request.(LookupHouseholdSerialUnitRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LookupHouseholdSerialUnit")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(LookupHouseholdSerialUnitResponseObject); ok {
+		if err := validResponse.VisitLookupHouseholdSerialUnitResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {
@@ -11669,6 +11904,33 @@ func (sh *strictHandler) CheckSerialUnits(ctx *gin.Context, storeId openapi_type
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(CheckSerialUnitsResponseObject); ok {
 		if err := validResponse.VisitCheckSerialUnitsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LookupSerialUnit operation middleware
+func (sh *strictHandler) LookupSerialUnit(ctx *gin.Context, storeId openapi_types.UUID, params LookupSerialUnitParams) {
+	var request LookupSerialUnitRequestObject
+
+	request.StoreId = storeId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.LookupSerialUnit(ctx, request.(LookupSerialUnitRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LookupSerialUnit")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(LookupSerialUnitResponseObject); ok {
+		if err := validResponse.VisitLookupSerialUnitResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

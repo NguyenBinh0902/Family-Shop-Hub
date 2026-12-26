@@ -1,0 +1,336 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-25-tra-bao-hanh",
+    "name": "Tra bảo hành theo IMEI",
+    "summary": "Tra một IMEI/số khung ở cửa hàng đang xem: sản phẩm, trạng thái kho, ngày bán, số đơn, khách mua, hạn bảo hành và còn hay hết; máy bán ở tiệm khác không hiện.",
+    "entrypoint": {
+      "method": "GET",
+      "path": "/api/v1/stores/{storeId}/serial-units/lookup",
+      "operationId": "lookupSerialUnit"
+    },
+    "useCases": [
+      "UC-25"
+    ],
+    "contexts": [
+      "inventory",
+      "kernel",
+      "platform",
+      "sales"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-26"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Màn Tra bảo hành.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò từ URL.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.lookup",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "inventory",
+      "label": "LookupSerialUnit",
+      "symbol": "internal/inventory/adapter/http.(*Handler).LookupSerialUnit",
+      "file": "internal/inventory/adapter/http/stock.go",
+      "line": 154,
+      "signature": "func (h *Handler) LookupSerialUnit(ctx context.Context, req httpapi.LookupSerialUnitRequestObject) (httpapi.LookupSerialUnitResponseObject, error)",
+      "description": "200 [WarrantyLookup]; giá nhập chỉ với cost.view.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.lookup",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "LookupSerial",
+      "symbol": "internal/inventory/app.(*Service).LookupSerial",
+      "file": "internal/inventory/app/serials.go",
+      "line": 139,
+      "signature": "func (s *Service) LookupSerial(ctx context.Context, scope tenant.Scope, input string, household bool) ([]WarrantyLookup, error)",
+      "description": "Chuẩn hóa serial; mọi đời của máy, mới nhất trước; còn bảo hành khi hạn ≥ hôm nay (giờ VN).",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.parse",
+      "kind": "domain-service",
+      "layer": "domain",
+      "context": "kernel",
+      "label": "ParseSerial",
+      "symbol": "internal/kernel.ParseSerial",
+      "file": "internal/kernel/serial.go",
+      "line": 20,
+      "signature": "func ParseSerial(s string) (Serial, error)",
+      "description": "Bỏ khoảng trắng và dấu -, viết hoa.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.serials",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "SerialRepository",
+      "symbol": "internal/inventory/app.SerialRepository",
+      "file": "internal/inventory/app/ports.go",
+      "line": 133,
+      "description": "Máy theo serial, kèm sản phẩm và cửa hàng.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.units",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "serial_units",
+      "symbol": "table:serial_units",
+      "file": "db/migrations/0011_serial.sql",
+      "line": 7,
+      "description": "Máy.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.sales",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "Sales",
+      "symbol": "internal/inventory/app.Sales",
+      "file": "internal/inventory/app/ports.go",
+      "line": 179,
+      "description": "Số đơn, khách mua; phiếu cọc đang giữ máy, từ sales.",
+      "status": "implemented"
+    },
+    {
+      "id": "x.sales",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "SaleInfo",
+      "symbol": "internal/sales/app.SaleInfo",
+      "file": "internal/sales/app/sale_info.go",
+      "line": 34,
+      "description": "Đọc đơn và phiếu cọc trên cùng transaction.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.orders",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "sales_orders",
+      "symbol": "table:sales_orders",
+      "file": "db/migrations/0009_sales.sql",
+      "line": 7,
+      "description": "Đơn bán: số đơn, khách (snapshot).",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.deposits",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "deposits",
+      "symbol": "table:deposits",
+      "file": "db/migrations/0011_serial.sql",
+      "line": 67,
+      "description": "Phiếu cọc.",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "GET /api/v1/stores/{storeId}/serial-units/lookup?serial=",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.lookup",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.lookup",
+      "to": "uc.lookup",
+      "label": "LookupSerial(scope, serial)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.lookup",
+      "to": "dom.parse",
+      "label": "ParseSerial(serial)",
+      "order": 4,
+      "path": "happy"
+    },
+    {
+      "id": "e5",
+      "from": "uc.lookup",
+      "to": "port.serials",
+      "label": "Lookup(serial)",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "port.serials",
+      "to": "tbl.units",
+      "label": "LookupSerial",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.lookup",
+      "to": "port.sales",
+      "label": "Orders(sold), Deposits(held)",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "port.sales",
+      "to": "x.sales",
+      "label": "SaleInfo",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "x.sales",
+      "to": "tbl.orders",
+      "label": "ListOrderLabels",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "x.sales",
+      "to": "tbl.deposits",
+      "label": "ListDepositsByUnit",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "uc.lookup",
+      "to": "h.lookup",
+      "label": "[]WarrantyLookup",
+      "order": 11,
+      "path": "happy"
+    },
+    {
+      "id": "e12",
+      "from": "h.lookup",
+      "to": "user",
+      "label": "200 [WarrantyLookup]",
+      "order": 12,
+      "path": "happy"
+    },
+    {
+      "id": "e13",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 1,
+      "path": "error",
+      "condition": "không phải thành viên của cửa hàng"
+    },
+    {
+      "id": "e14",
+      "from": "uc.lookup",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 4,
+      "path": "error",
+      "condition": "không phải 4–40 chữ và số"
+    },
+    {
+      "id": "e15",
+      "from": "uc.lookup",
+      "to": "user",
+      "label": "404 CAPABILITY_MISSING",
+      "order": 3,
+      "path": "error",
+      "condition": "không có inv.serial"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction đọc (InReadTx)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "không phải thành viên của cửa hàng",
+      "node": "h.tenant"
+    },
+    {
+      "id": "err.serial",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Serial không hợp lệ",
+      "condition": "không phải 4–40 chữ và số",
+      "node": "uc.lookup",
+      "symbol": "internal/inventory/app.(*Service).LookupSerial",
+      "file": "internal/inventory/app/serials.go",
+      "line": 139
+    },
+    {
+      "id": "err.capability",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không có kho serial",
+      "condition": "không có inv.serial",
+      "node": "uc.lookup",
+      "symbol": "internal/inventory/domain.ErrCapabilityMissing",
+      "file": "internal/inventory/domain/errors.go",
+      "line": 14
+    }
+  ],
+  "rules": [
+    {
+      "id": "BR-12",
+      "text": "Còn bảo hành khi hạn bảo hành ≥ ngày nghiệp vụ hôm nay (giờ VN).",
+      "symbol": "internal/inventory/app.(*Service).LookupSerial",
+      "file": "internal/inventory/app/serials.go",
+      "line": 139
+    }
+  ]
+}

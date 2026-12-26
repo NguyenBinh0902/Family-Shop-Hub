@@ -135,7 +135,7 @@
       "label": "StoreInfo",
       "symbol": "internal/inventory/app.StoreInfo",
       "file": "internal/inventory/app/ports.go",
-      "line": 61,
+      "line": 62,
       "description": "Port inventory khai để hỏi setup về cửa hàng và tài khoản trả tiền, và để đánh dấu cửa hàng đã có giao dịch.",
       "status": "implemented"
     },
@@ -147,7 +147,7 @@
       "label": "SupplierRepository",
       "symbol": "internal/inventory/app.SupplierRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 101,
+      "line": 102,
       "description": "Port lưu nhà cung cấp của hộ.",
       "status": "implemented"
     },
@@ -159,7 +159,7 @@
       "label": "ProductCatalog",
       "symbol": "internal/inventory/app.ProductCatalog",
       "file": "internal/inventory/app/ports.go",
-      "line": 79,
+      "line": 80,
       "description": "Port inventory khai để hỏi catalog về sản phẩm và đánh dấu sản phẩm đã có giao dịch.",
       "status": "implemented"
     },
@@ -171,7 +171,7 @@
       "label": "StockRepository",
       "symbol": "internal/inventory/app.StockRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 110,
+      "line": 111,
       "description": "Port lưu mức tồn và biến động kho; Lock khóa các mức tồn tới hết transaction.",
       "status": "implemented"
     },
@@ -183,7 +183,7 @@
       "label": "ReceiptRepository",
       "symbol": "internal/inventory/app.ReceiptRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 207,
+      "line": 237,
       "description": "Port lưu phiếu nhập; Create báo ErrDuplicate khi id đã có.",
       "status": "implemented"
     },
@@ -195,7 +195,7 @@
       "label": "CashRecorder",
       "symbol": "internal/inventory/app.CashRecorder",
       "file": "internal/inventory/app/ports.go",
-      "line": 96,
+      "line": 97,
       "description": "Port inventory khai để ghi khoản trả nhà cung cấp vào sổ thu chi.",
       "status": "implemented"
     },
@@ -527,7 +527,7 @@
       "label": "SerialRepository",
       "symbol": "internal/inventory/app.SerialRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 132,
+      "line": 133,
       "description": "Lưu và tìm máy theo serial.",
       "status": "implemented"
     },

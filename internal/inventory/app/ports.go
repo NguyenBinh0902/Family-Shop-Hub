@@ -31,6 +31,7 @@ type Repos struct {
 	Products  ProductCatalog
 	Stores    StoreInfo
 	Cash      CashRecorder
+	Sales     Sales
 	Audit     AuditLogger
 }
 
@@ -149,6 +150,35 @@ type SerialRepository interface {
 	// Stock returns every SERIAL product of the store with its units, by
 	// name, as stock items (M6 plan Q8).
 	Stock(ctx context.Context, householdID, storeID uuid.UUID) ([]StockItem, error)
+	// Lookup returns every unit of the household that held serial, newest
+	// first, of one store unless storeID is nil (UC-25).
+	Lookup(ctx context.Context, householdID uuid.UUID, serial kernel.Serial, storeID *uuid.UUID) ([]LookupUnit, error)
+}
+
+// LookupUnit is a unit found by the warranty lookup, with its product and
+// store named.
+type LookupUnit struct {
+	domain.SerialUnitState
+	ProductName, StoreName string
+}
+
+// SoldOrder names the order that sold a unit.
+type SoldOrder struct {
+	Number                      string
+	CustomerName, CustomerPhone string
+}
+
+// Hold is the active deposit holding a unit.
+type Hold struct {
+	DepositID                   uuid.UUID
+	Amount                      kernel.Money
+	CustomerName, CustomerPhone string
+}
+
+// Sales is implemented by sales, which owns orders and deposits.
+type Sales interface {
+	Orders(ctx context.Context, householdID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]SoldOrder, error)
+	Holds(ctx context.Context, householdID uuid.UUID, unitIDs []uuid.UUID) (map[uuid.UUID]Hold, error)
 }
 
 // SerialCount is the stock of a serial product: its units in stock, held

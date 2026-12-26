@@ -6,6 +6,7 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"familyshop-hub/internal/inventory/app"
 	"familyshop-hub/internal/inventory/domain"
 	"familyshop-hub/internal/kernel"
 	"familyshop-hub/internal/platform/httpapi"
@@ -117,4 +118,60 @@ func (h *Handler) ListProductSerialUnits(ctx context.Context, req httpapi.ListPr
 		out = append(out, toSerialUnit(u, withCost))
 	}
 	return out, nil
+}
+
+func toLookups(found []app.WarrantyLookup, withCost bool) []httpapi.WarrantyLookup {
+	out := make([]httpapi.WarrantyLookup, 0, len(found))
+	for _, w := range found {
+		item := httpapi.WarrantyLookup{
+			Unit: toSerialUnit(w.SerialUnitState, withCost), ProductName: w.ProductName, StoreId: w.StoreID,
+			StoreName: w.StoreName, UnderWarranty: w.UnderWarranty,
+		}
+		if o := w.Order; o != nil {
+			item.OrderNumber = &o.Number
+			if o.CustomerName != "" {
+				item.Customer = &httpapi.CustomerLabel{Name: o.CustomerName, Phone: nonEmpty(o.CustomerPhone)}
+			}
+		}
+		if h := w.Hold; h != nil {
+			amount := int64(h.Amount)
+			item.DepositId, item.DepositAmount = &h.DepositID, &amount
+			item.Customer = &httpapi.CustomerLabel{Name: h.CustomerName, Phone: nonEmpty(h.CustomerPhone)}
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// LookupSerialUnit implements UC-25 at the store.
+func (h *Handler) LookupSerialUnit(ctx context.Context, req httpapi.LookupSerialUnitRequestObject) (httpapi.LookupSerialUnitResponseObject, error) {
+	sc, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	found, err := h.svc.LookupSerial(ctx, sc, req.Params.Serial, false)
+	if err != nil {
+		return nil, err
+	}
+	return httpapi.LookupSerialUnit200JSONResponse(toLookups(found, permission.Can(sc, permission.CostView))), nil
+}
+
+// LookupHouseholdSerialUnit implements UC-25 for the whole household.
+func (h *Handler) LookupHouseholdSerialUnit(ctx context.Context, req httpapi.LookupHouseholdSerialUnitRequestObject) (httpapi.LookupHouseholdSerialUnitResponseObject, error) {
+	sc, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	found, err := h.svc.LookupSerial(ctx, sc, req.Params.Serial, true)
+	if err != nil {
+		return nil, err
+	}
+	return httpapi.LookupHouseholdSerialUnit200JSONResponse(toLookups(found, permission.Can(sc, permission.CostView))), nil
 }

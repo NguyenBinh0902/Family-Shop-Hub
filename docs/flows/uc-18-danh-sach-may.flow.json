@@ -54,7 +54,7 @@
       "label": "ListProductSerialUnits",
       "symbol": "internal/inventory/adapter/http.(*Handler).ListProductSerialUnits",
       "file": "internal/inventory/adapter/http/stock.go",
-      "line": 97,
+      "line": 98,
       "signature": "func (h *Handler) ListProductSerialUnits(ctx context.Context, req httpapi.ListProductSerialUnitsRequestObject) (httpapi.ListProductSerialUnitsResponseObject, error)",
       "description": "200 [SerialUnit].",
       "status": "implemented"
@@ -80,7 +80,7 @@
       "label": "ProductCatalog",
       "symbol": "internal/inventory/app.ProductCatalog",
       "file": "internal/inventory/app/ports.go",
-      "line": 79,
+      "line": 80,
       "description": "Sản phẩm của cửa hàng, từ catalog.",
       "status": "implemented"
     },
@@ -92,7 +92,7 @@
       "label": "SerialRepository",
       "symbol": "internal/inventory/app.SerialRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 132,
+      "line": 133,
       "description": "Máy theo sản phẩm.",
       "status": "implemented"
     },
