@@ -62,6 +62,10 @@ func toProduct(row sqlcgen.Product) (domain.Product, error) {
 		q := kernel.Quantity(*row.MinStock)
 		info.MinStock = &q
 	}
+	if row.WarrantyMonths != nil {
+		m := int(*row.WarrantyMonths)
+		info.WarrantyMonths = &m
+	}
 	return domain.RestoreProduct(domain.ProductState{
 		ID: row.ID, HouseholdID: row.HouseholdID, StoreID: row.StoreID, Info: info, StockTracking: tracking,
 		Status: status, HasTransactions: row.HasTransactions, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
@@ -69,29 +73,34 @@ func toProduct(row sqlcgen.Product) (domain.Product, error) {
 }
 
 // columns converts the editable fields to their column values.
-func columns(i domain.ProductInfo) (minStock *int64, attrs []byte, err error) {
+func columns(i domain.ProductInfo) (minStock *int64, warranty *int32, attrs []byte, err error) {
 	if i.MinStock != nil {
 		v := int64(*i.MinStock)
 		minStock = &v
+	}
+	if i.WarrantyMonths != nil {
+		v := int32(*i.WarrantyMonths) // 0 to 120 (BR-12)
+		warranty = &v
 	}
 	if i.Attributes == nil {
 		i.Attributes = domain.Attributes{}
 	}
 	attrs, err = json.Marshal(i.Attributes)
-	return minStock, attrs, err
+	return minStock, warranty, attrs, err
 }
 
 // Create implements app.ProductRepository.
 func (r Products) Create(ctx context.Context, p domain.Product) error {
 	s := p.State()
-	minStock, attrs, err := columns(s.Info)
+	minStock, warranty, attrs, err := columns(s.Info)
 	if err != nil {
 		return err
 	}
 	return wrap("create product", r.q.CreateProduct(ctx, sqlcgen.CreateProductParams{
 		ID: s.ID, HouseholdID: s.HouseholdID, StoreID: s.StoreID, CategoryID: s.Info.CategoryID, Name: s.Info.Name,
 		Sku: nullable(s.Info.SKU), Unit: s.Info.Unit, SellPrice: int64(s.Info.SellPrice), IsSellable: s.Info.IsSellable,
-		StockTracking: trackingCode[s.StockTracking], MinStock: minStock, Attributes: attrs, Status: statusCode[s.Status],
+		StockTracking: trackingCode[s.StockTracking], MinStock: minStock, WarrantyMonths: warranty, Attributes: attrs,
+		Status:          statusCode[s.Status],
 		HasTransactions: s.HasTransactions, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}))
 }
@@ -161,11 +170,10 @@ func (r Products) List(ctx context.Context, householdID, storeID uuid.UUID, f ap
 // Update implements app.ProductRepository.
 func (r Products) Update(ctx context.Context, p domain.Product) error {
 	s := p.State()
-	minStock, attrs, err := columns(s.Info)
+	minStock, warranty, attrs, err := columns(s.Info)
 	if err != nil {
 		return err
 	}
-	var warranty *int32 // serial warranty comes with M6
 	n, err := r.q.UpdateProduct(ctx, sqlcgen.UpdateProductParams{
 		HouseholdID: s.HouseholdID, StoreID: s.StoreID, ID: s.ID, CategoryID: s.Info.CategoryID, Name: s.Info.Name,
 		Sku: nullable(s.Info.SKU), Unit: s.Info.Unit, SellPrice: int64(s.Info.SellPrice), IsSellable: s.Info.IsSellable,

@@ -98,7 +98,7 @@
       "label": "StoreInfo",
       "symbol": "internal/inventory/app.StoreInfo",
       "file": "internal/inventory/app/ports.go",
-      "line": 59,
+      "line": 61,
       "description": "hỏi setup về cửa hàng, đánh dấu cửa hàng đã có giao dịch.",
       "status": "implemented"
     },
@@ -110,7 +110,7 @@
       "label": "StockRepository",
       "symbol": "internal/inventory/app.StockRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 107,
+      "line": 110,
       "description": "Lock, Save, AddMovements. List và CountLow phục vụ UC-15.",
       "status": "implemented"
     },
@@ -122,7 +122,7 @@
       "label": "StockItem",
       "symbol": "internal/inventory/app.StockItem",
       "file": "internal/inventory/app/ports.go",
-      "line": 123,
+      "line": 147,
       "description": "Kiểu đọc của app (không phải domain): một dòng màn Tồn kho — sản phẩm, đơn vị, nhóm, trạng thái, min_stock, tồn, giá vốn, cờ Sắp hết.",
       "status": "implemented"
     },
@@ -376,7 +376,7 @@
       "name": "StockItem",
       "symbol": "internal/inventory/app.StockItem",
       "file": "internal/inventory/app/ports.go",
-      "line": 123,
+      "line": 147,
       "description": "Một dòng màn Tồn kho (kiểu đọc của app).",
       "fields": [
         {
@@ -462,14 +462,14 @@
       "text": "Sắp hết: sản phẩm QUANTITY đang bán, có min_stock và tồn ≤ min_stock; không đặt min_stock hoặc ngừng bán thì không bao giờ xuất hiện.",
       "symbol": "query:ListStock",
       "file": "db/queries/inventory/stock.sql",
-      "line": 27
+      "line": 30
     },
     {
       "id": "Q22",
       "text": "Sản phẩm chưa có dòng stock_levels coi tồn = 0.",
       "symbol": "query:ListStock",
       "file": "db/queries/inventory/stock.sql",
-      "line": 27
+      "line": 30
     },
     {
       "id": "Q13",
@@ -483,7 +483,7 @@
       "text": "Danh sách tồn trả đủ, không phân trang; sắp theo tên.",
       "symbol": "query:ListStock",
       "file": "db/queries/inventory/stock.sql",
-      "line": 27
+      "line": 30
     }
   ]
 }

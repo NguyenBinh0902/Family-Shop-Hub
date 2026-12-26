@@ -57,9 +57,10 @@ func (q *Queries) EnsureStockLevels(ctx context.Context, arg EnsureStockLevelsPa
 
 const insertStockMovements = `-- name: InsertStockMovements :exec
 INSERT INTO stock_movements (id, household_id, store_id, product_id, type, quantity_delta, unit_cost,
-    ref_type, ref_id, occurred_at, created_by)
+    ref_type, ref_id, occurred_at, created_by, serial_unit_id)
 SELECT unnest($1::uuid[]), $2, $3, unnest($4::uuid[]), unnest($5::text[]),
-    unnest($6::bigint[]), unnest($7::bigint[]), $8, $9, $10, $11
+    unnest($6::bigint[]), unnest($7::bigint[]), $8, $9, $10, $11,
+    nullif(unnest($12::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid)
 `
 
 type InsertStockMovementsParams struct {
@@ -74,10 +75,13 @@ type InsertStockMovementsParams struct {
 	RefID          uuid.UUID
 	OccurredAt     time.Time
 	CreatedBy      uuid.UUID
+	SerialUnitIds  []uuid.UUID
 }
 
 // COPY is refused on tables with row-level security, so batches are
 // inserted from parallel arrays with unnest.
+// serial_unit_ids carries the nil UUID for "none": arrays passed through
+// unnest cannot hold NULL from Go.
 func (q *Queries) InsertStockMovements(ctx context.Context, arg InsertStockMovementsParams) error {
 	_, err := q.db.Exec(ctx, insertStockMovements,
 		arg.Ids,
@@ -91,6 +95,7 @@ func (q *Queries) InsertStockMovements(ctx context.Context, arg InsertStockMovem
 		arg.RefID,
 		arg.OccurredAt,
 		arg.CreatedBy,
+		arg.SerialUnitIds,
 	)
 	return err
 }

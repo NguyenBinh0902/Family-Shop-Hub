@@ -2,21 +2,38 @@
   "flows": [
     {
       "slug": "uc-12-nhap-hang",
-      "name": "Nhập hàng theo số lượng",
-      "summary": "Nhân viên trở lên ghi phiếu nhập: hàng vào kho, giá vốn bình quân tính lại từ thành tiền, tiền trả nhà cung cấp vào sổ thu chi, tất cả trong một transaction. Gửi lại cùng id không nhập lần hai.",
+      "name": "Nhập hàng theo số lượng và serial",
+      "summary": "Nhân viên trở lên ghi phiếu nhập: hàng số lượng vào kho, giá vốn bình quân tính lại từ thành tiền; hàng serial vào kho từng máy với giá nhập riêng, IMEI không trùng trong hộ; tiền trả nhà cung cấp vào sổ thu chi, tất cả trong một transaction. Gửi lại cùng id không nhập lần hai.",
       "entrypoint": {
         "method": "POST",
         "path": "/api/v1/stores/{storeId}/purchase-receipts",
         "operationId": "createPurchaseReceipt"
       },
       "useCases": [
-        "UC-12"
+        "UC-12",
+        "UC-13"
       ],
       "status": "implemented",
       "planned": 0,
-      "implemented": 37,
-      "updatedAt": "2026-12-14",
-      "commit": "077d5a6"
+      "implemented": 42,
+      "updatedAt": "2026-12-26"
+    },
+    {
+      "slug": "uc-13-kiem-serial",
+      "name": "Kiểm tra IMEI khi nhập",
+      "summary": "Form phiếu nhập gửi các IMEI/số khung vừa gõ hoặc quét; server chuẩn hóa từng cái và báo: dùng được, không hợp lệ, đang có trong kho của hộ (BR-11) hoặc từng bán (nhập lại được, có cảnh báo). Chỉ để cảnh báo; phiếu nhập kiểm lại khi ghi.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/serial-units/check",
+        "operationId": "checkSerialUnits"
+      },
+      "useCases": [
+        "UC-13"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 10,
+      "updatedAt": "2026-12-26"
     },
     {
       "slug": "uc-14-kiem-ke",

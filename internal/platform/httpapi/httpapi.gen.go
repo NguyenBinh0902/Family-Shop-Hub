@@ -316,6 +316,30 @@ func (e SalesTodayScope) Valid() bool {
 	}
 }
 
+// Defines values for SerialCheckResult.
+const (
+	FREE       SerialCheckResult = "FREE"
+	INVALID    SerialCheckResult = "INVALID"
+	SOLDBEFORE SerialCheckResult = "SOLD_BEFORE"
+	TAKEN      SerialCheckResult = "TAKEN"
+)
+
+// Valid indicates whether the value is a known member of the SerialCheckResult enum.
+func (e SerialCheckResult) Valid() bool {
+	switch e {
+	case FREE:
+		return true
+	case INVALID:
+		return true
+	case SOLDBEFORE:
+		return true
+	case TAKEN:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StockTracking.
 const (
 	StockTrackingNONE     StockTracking = "NONE"
@@ -1318,9 +1342,10 @@ type Product struct {
 	Status    ProductStatus `json:"status"`
 
 	// StockTracking Kiểu theo dõi tồn, chọn lúc tạo và không đổi được (BR-07).
-	StockTracking StockTracking `json:"stockTracking"`
-	Unit          string        `json:"unit"`
-	UpdatedAt     time.Time     `json:"updatedAt"`
+	StockTracking  StockTracking `json:"stockTracking"`
+	Unit           string        `json:"unit"`
+	UpdatedAt      time.Time     `json:"updatedAt"`
+	WarrantyMonths *int          `json:"warrantyMonths,omitempty"`
 }
 
 // ProductAttributes Giá trị trường động theo khóa của AttributeDefinition.
@@ -1352,6 +1377,9 @@ type ProductInput struct {
 
 	// Unit Example: ml
 	Unit string `json:"unit"`
+
+	// WarrantyMonths Số tháng bảo hành, chỉ hàng serial ở cửa hàng có serial.warranty (BR-12). Máy đã bán giữ hạn cũ.
+	WarrantyMonths *int `json:"warrantyMonths,omitempty"`
 }
 
 // ProductStatus defines model for ProductStatus.
@@ -1403,7 +1431,10 @@ type PurchaseReceiptLine struct {
 	//
 	// Example: 0.5
 	Quantity Quantity `json:"quantity"`
-	Unit     string   `json:"unit"`
+
+	// Serials Các máy của dòng hàng serial, theo serial.
+	Serials *[]ReceiptSerial `json:"serials,omitempty"`
+	Unit    string           `json:"unit"`
 
 	// UnitCost Số tiền nguyên, đơn vị đồng.
 	//
@@ -1411,18 +1442,19 @@ type PurchaseReceiptLine struct {
 	UnitCost Money `json:"unitCost"`
 }
 
-// PurchaseReceiptLineInput defines model for PurchaseReceiptLineInput.
+// PurchaseReceiptLineInput Hàng theo số lượng gửi `quantity` và `lineTotal`; hàng serial gửi `serials` (UC-13).
 type PurchaseReceiptLineInput struct {
 	// LineTotal Số tiền nguyên, đơn vị đồng.
 	//
 	// Example: 25000
-	LineTotal Money              `json:"lineTotal"`
+	LineTotal *Money             `json:"lineTotal,omitempty"`
 	ProductId openapi_types.UUID `json:"productId"`
 
 	// Quantity Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
 	//
 	// Example: 0.5
-	Quantity Quantity `json:"quantity"`
+	Quantity *Quantity        `json:"quantity,omitempty"`
+	Serials  *[]ReceiptSerial `json:"serials,omitempty"`
 }
 
 // PurchaseReceiptPage defines model for PurchaseReceiptPage.
@@ -1454,6 +1486,17 @@ type PurchaseReceiptSummary struct {
 //
 // Example: 0.5
 type Quantity = string
+
+// ReceiptSerial defines model for ReceiptSerial.
+type ReceiptSerial struct {
+	// Serial IMEI/số khung; server bỏ khoảng trắng, dấu - và viết hoa.
+	Serial string `json:"serial"`
+
+	// UnitCost Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	UnitCost Money `json:"unitCost"`
+}
 
 // Receivable defines model for Receivable.
 type Receivable struct {
@@ -1511,6 +1554,22 @@ type SalesToday struct {
 
 // SalesTodayScope STORE là cả cửa hàng; MINE là đơn người xem tạo (Q6).
 type SalesTodayScope string
+
+// SerialCheck defines model for SerialCheck.
+type SerialCheck struct {
+	// HereNow Với TAKEN: máy đang ở cửa hàng này.
+	HereNow *bool  `json:"hereNow,omitempty"`
+	Input   string `json:"input"`
+
+	// Result TAKEN: đang có trong kho của hộ (BR-11). SOLD_BEFORE: từng bán, nhập lại được.
+	Result SerialCheckResult `json:"result"`
+
+	// Serial Đã chuẩn hóa; không có khi không hợp lệ.
+	Serial *string `json:"serial,omitempty"`
+}
+
+// SerialCheckResult TAKEN: đang có trong kho của hộ (BR-11). SOLD_BEFORE: từng bán, nhập lại được.
+type SerialCheckResult string
 
 // StockCount defines model for StockCount.
 type StockCount struct {
@@ -1799,6 +1858,11 @@ type ListPurchaseReceiptsParams struct {
 	Cursor *openapi_types.UUID `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// CheckSerialUnitsJSONBody defines body for CheckSerialUnits for application/json ContentType.
+type CheckSerialUnitsJSONBody struct {
+	Serials []string `json:"serials"`
+}
+
 // ListStockParams defines parameters for ListStock.
 type ListStockParams struct {
 	// Filter low = chỉ sản phẩm Sắp hết.
@@ -1911,6 +1975,9 @@ type UpdateProductJSONRequestBody = ProductInput
 
 // CreatePurchaseReceiptJSONRequestBody defines body for CreatePurchaseReceipt for application/json ContentType.
 type CreatePurchaseReceiptJSONRequestBody = PurchaseReceiptInput
+
+// CheckSerialUnitsJSONRequestBody defines body for CheckSerialUnits for application/json ContentType.
+type CheckSerialUnitsJSONRequestBody CheckSerialUnitsJSONBody
 
 // CreateStockCountJSONRequestBody defines body for CreateStockCount for application/json ContentType.
 type CreateStockCountJSONRequestBody = StockCountInput
@@ -2115,7 +2182,7 @@ type ServerInterface interface {
 	// ListPurchaseReceipts Lịch sử nhập hàng, mới nhất trước; Nhân viên chỉ thấy phiếu mình tạo (Q25)
 	// (GET /stores/{storeId}/purchase-receipts)
 	ListPurchaseReceipts(c *gin.Context, storeId openapi_types.UUID, params ListPurchaseReceiptsParams)
-	// CreatePurchaseReceipt Nhập hàng (UC-12); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
+	// CreatePurchaseReceipt Nhập hàng (UC-12, UC-13); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
 	// (POST /stores/{storeId}/purchase-receipts)
 	CreatePurchaseReceipt(c *gin.Context, storeId openapi_types.UUID)
 	// GetPurchaseReceipt Một phiếu nhập với các dòng
@@ -2130,6 +2197,9 @@ type ServerInterface interface {
 	// GetSalesToday Doanh thu hôm nay theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày (BR-29). Người có report.store thấy cả cửa hàng; Nhân viên thấy đơn mình bán (Q6).
 	// (GET /stores/{storeId}/sales/today)
 	GetSalesToday(c *gin.Context, storeId openapi_types.UUID)
+	// CheckSerialUnits Kiểm tra IMEI/số khung khi gõ hoặc quét ở phiếu nhập (UC-13, M6 Q7)
+	// (POST /stores/{storeId}/serial-units/check)
+	CheckSerialUnits(c *gin.Context, storeId openapi_types.UUID)
 	// ListStock Tồn kho các sản phẩm theo số lượng (UC-15); avgCost chỉ có với quyền cost.view
 	// (GET /stores/{storeId}/stock)
 	ListStock(c *gin.Context, storeId openapi_types.UUID, params ListStockParams)
@@ -4282,6 +4352,31 @@ func (siw *ServerInterfaceWrapper) GetSalesToday(c *gin.Context) {
 	siw.Handler.GetSalesToday(c, storeId)
 }
 
+// CheckSerialUnits operation middleware
+func (siw *ServerInterfaceWrapper) CheckSerialUnits(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CheckSerialUnits(c, storeId)
+}
+
 // ListStock operation middleware
 func (siw *ServerInterfaceWrapper) ListStock(c *gin.Context) {
 
@@ -4612,6 +4707,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/stores/:storeId/payment-accounts", wrapper.ListPaymentAccounts)
 	router.GET(options.BaseURL+"/stores/:storeId/purchase-receipts", wrapper.ListPurchaseReceipts)
 	router.POST(options.BaseURL+"/stores/:storeId/purchase-receipts", wrapper.CreatePurchaseReceipt)
+	router.POST(options.BaseURL+"/stores/:storeId/serial-units/check", wrapper.CheckSerialUnits)
 	router.GET(options.BaseURL+"/stores/:storeId/purchase-receipts/:receiptId", wrapper.GetPurchaseReceipt)
 	router.GET(options.BaseURL+"/stores/:storeId/stock-counts", wrapper.ListStockCounts)
 	router.POST(options.BaseURL+"/stores/:storeId/stock-counts", wrapper.CreateStockCount)
@@ -7520,6 +7616,46 @@ func (response GetSalesTodaydefaultApplicationProblemPlusJSONResponse) VisitGetS
 	return err
 }
 
+type CheckSerialUnitsRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Body    *CheckSerialUnitsJSONRequestBody
+}
+
+type CheckSerialUnitsResponseObject interface {
+	VisitCheckSerialUnitsResponse(w http.ResponseWriter) error
+}
+
+type CheckSerialUnits200JSONResponse []SerialCheck
+
+func (response CheckSerialUnits200JSONResponse) VisitCheckSerialUnitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckSerialUnitsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CheckSerialUnitsdefaultApplicationProblemPlusJSONResponse) VisitCheckSerialUnitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListStockRequestObject struct {
 	StoreId openapi_types.UUID `json:"storeId"`
 	Params  ListStockParams
@@ -8049,7 +8185,7 @@ type StrictServerInterface interface {
 	// ListPurchaseReceipts Lịch sử nhập hàng, mới nhất trước; Nhân viên chỉ thấy phiếu mình tạo (Q25)
 	// (GET /stores/{storeId}/purchase-receipts)
 	ListPurchaseReceipts(ctx context.Context, request ListPurchaseReceiptsRequestObject) (ListPurchaseReceiptsResponseObject, error)
-	// CreatePurchaseReceipt Nhập hàng (UC-12); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
+	// CreatePurchaseReceipt Nhập hàng (UC-12, UC-13); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
 	// (POST /stores/{storeId}/purchase-receipts)
 	CreatePurchaseReceipt(ctx context.Context, request CreatePurchaseReceiptRequestObject) (CreatePurchaseReceiptResponseObject, error)
 	// GetPurchaseReceipt Một phiếu nhập với các dòng
@@ -8064,6 +8200,9 @@ type StrictServerInterface interface {
 	// GetSalesToday Doanh thu hôm nay theo giờ Việt Nam: đơn hoàn tất trong ngày trừ phiếu đảo ghi trong ngày (BR-29). Người có report.store thấy cả cửa hàng; Nhân viên thấy đơn mình bán (Q6).
 	// (GET /stores/{storeId}/sales/today)
 	GetSalesToday(ctx context.Context, request GetSalesTodayRequestObject) (GetSalesTodayResponseObject, error)
+	// CheckSerialUnits Kiểm tra IMEI/số khung khi gõ hoặc quét ở phiếu nhập (UC-13, M6 Q7)
+	// (POST /stores/{storeId}/serial-units/check)
+	CheckSerialUnits(ctx context.Context, request CheckSerialUnitsRequestObject) (CheckSerialUnitsResponseObject, error)
 	// ListStock Tồn kho các sản phẩm theo số lượng (UC-15); avgCost chỉ có với quyền cost.view
 	// (GET /stores/{storeId}/stock)
 	ListStock(ctx context.Context, request ListStockRequestObject) (ListStockResponseObject, error)
@@ -10520,6 +10659,50 @@ func (sh *strictHandler) GetSalesToday(ctx *gin.Context, storeId openapi_types.U
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(GetSalesTodayResponseObject); ok {
 		if err := validResponse.VisitGetSalesTodayResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckSerialUnits operation middleware
+func (sh *strictHandler) CheckSerialUnits(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request CheckSerialUnitsRequestObject
+
+	request.StoreId = storeId
+
+	var body CheckSerialUnitsJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CheckSerialUnits(ctx, request.(CheckSerialUnitsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckSerialUnits")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CheckSerialUnitsResponseObject); ok {
+		if err := validResponse.VisitCheckSerialUnitsResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

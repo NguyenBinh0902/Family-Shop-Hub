@@ -84,6 +84,11 @@ func (r Stock) AddMovements(ctx context.Context, householdID, storeID uuid.UUID,
 		p.Types = append(p.Types, movementCode[m.Type])
 		p.QuantityDeltas = append(p.QuantityDeltas, int64(m.QuantityDelta))
 		p.UnitCosts = append(p.UnitCosts, int64(m.UnitCost))
+		unit := uuid.Nil
+		if m.SerialUnitID != nil {
+			unit = *m.SerialUnitID
+		}
+		p.SerialUnitIds = append(p.SerialUnitIds, unit)
 	}
 	return wrap("insert stock movements", r.q.InsertStockMovements(ctx, p))
 }

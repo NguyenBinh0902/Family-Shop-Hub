@@ -248,3 +248,54 @@ func TestParseCategoryName(t *testing.T) {
 		}
 	}
 }
+
+// TestProduct_BR12_Warranty: months of warranty for serial products of a
+// store with serial.warranty only (M6 plan Q14).
+func TestProduct_BR12_Warranty(t *testing.T) {
+	warranty := domain.StoreRules{QuantityStock: true, SerialStock: true, Warranty: true}
+	// A phone: no low-stock threshold, which serial products cannot have.
+	plain := domain.ProductInput{Name: "iPhone", Unit: "máy", SellPrice: 21000000}
+	months := func(m int) domain.ProductInput {
+		in := plain
+		in.WarrantyMonths = &m
+		return in
+	}
+	p := newProduct(t, domain.StockTrackingSerial, months(12), warranty)
+	if got := p.State().Info.WarrantyMonths; got == nil || *got != 12 {
+		t.Fatalf("warranty = %v", got)
+	}
+	if got := p.Input().WarrantyMonths; got == nil || *got != 12 {
+		t.Errorf("input warranty = %v", got)
+	}
+	for name, c := range map[string]struct {
+		tracking domain.StockTracking
+		in       domain.ProductInput
+		rules    domain.StoreRules
+	}{
+		"no serial.warranty": {domain.StockTrackingSerial, months(12), phone},
+		"by quantity":        {domain.StockTrackingQuantity, months(12), warranty},
+		"negative":           {domain.StockTrackingSerial, months(-1), warranty},
+		"over 120":           {domain.StockTrackingSerial, months(121), warranty},
+	} {
+		_, err := domain.NewProduct(kernel.NewID(), kernel.NewID(), kernel.NewID(), c.tracking, c.in, c.rules, now)
+		var e *kernel.Error
+		if !errors.As(err, &e) || len(e.Fields) != 1 || e.Fields[0].Field != "warrantyMonths" {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	for _, m := range []int{0, 120} {
+		newProduct(t, domain.StockTrackingSerial, months(m), warranty)
+	}
+
+	// BR-26: the change is reported for the audit log; units sold keep theirs.
+	edit, err := p.Update(months(24), warranty, now)
+	if err != nil || !edit.Changed || !edit.WarrantyChanged() || *edit.WarrantyBefore != 12 || *edit.WarrantyAfter != 24 || edit.PriceChanged() {
+		t.Errorf("edit = %+v, %v", edit, err)
+	}
+	if edit, _ := p.Update(months(24), warranty, now); edit.Changed || edit.WarrantyChanged() {
+		t.Errorf("same warranty again = %+v", edit)
+	}
+	if edit, _ := p.Update(plain, warranty, now); !edit.Changed || !edit.WarrantyChanged() || edit.WarrantyAfter != nil {
+		t.Errorf("warranty removed = %+v", edit)
+	}
+}

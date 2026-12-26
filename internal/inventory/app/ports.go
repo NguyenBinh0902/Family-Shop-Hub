@@ -27,6 +27,7 @@ type Repos struct {
 	Receipts  ReceiptRepository
 	Counts    StockCountRepository
 	Stock     StockRepository
+	Serials   SerialRepository
 	Products  ProductCatalog
 	Stores    StoreInfo
 	Cash      CashRecorder
@@ -42,6 +43,7 @@ type TxRunner interface {
 // Store is what inventory needs to know about a store.
 type Store struct {
 	QuantityStock      bool  // capability inv.quantity
+	SerialStock        bool  // capability inv.serial (M6)
 	AllowNegativeStock bool  // BR-13
 	ReadOnly           error // why the store accepts no changes, or nil (BR-05)
 }
@@ -70,6 +72,7 @@ type Product struct {
 	Name          string
 	Unit          string
 	QuantityStock bool // stock tracking QUANTITY
+	SerialStock   bool // stock tracking SERIAL
 }
 
 // ProductCatalog is implemented by catalog, which owns products.
@@ -117,6 +120,27 @@ type StockRepository interface {
 	// CountLow counts the products List(lowOnly = true) returns.
 	CountLow(ctx context.Context, householdID, storeID uuid.UUID) (int, error)
 }
+
+// SerialMatch is a unit of the household that holds a serial.
+type SerialMatch struct {
+	Serial  kernel.Serial
+	Status  domain.SerialStatus
+	StoreID uuid.UUID
+}
+
+// SerialRepository stores serial units (UC-13, M6).
+type SerialRepository interface {
+	// Insert stores new units, or returns ErrSerialTaken when one of their
+	// serials is already in the household's stock (BR-11).
+	Insert(ctx context.Context, units []domain.SerialUnit) error
+	// Find returns every unit of the household with one of the serials, in
+	// stock or not, newest first for each serial.
+	Find(ctx context.Context, householdID uuid.UUID, serials []kernel.Serial) ([]SerialMatch, error)
+}
+
+// ErrSerialTaken reports a serial already in the household's stock
+// (BR-11), found by the unique index when two receipts raced.
+var ErrSerialTaken = errors.New("inventory: serial in stock")
 
 // StockItem is one line of the stock screen (UC-15). A product never
 // received has OnHand 0 and no AvgCost (Q22).

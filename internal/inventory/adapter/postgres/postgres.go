@@ -17,6 +17,7 @@ import (
 var constraintErrors = map[string]error{
 	"purchase_receipts_pkey": app.ErrDuplicate,
 	"stock_counts_pkey":      app.ErrDuplicate,
+	"serial_units_live":      app.ErrSerialTaken, // BR-11
 }
 
 func wrap(op string, err error) error {
@@ -36,6 +37,10 @@ func wrap(op string, err error) error {
 var (
 	paymentCode = map[domain.PaymentMethod]string{
 		domain.PaymentCash: "CASH", domain.PaymentBankTransfer: "BANK_TRANSFER", domain.PaymentEWallet: "EWALLET",
+	}
+	serialCode = map[domain.SerialStatus]string{
+		domain.SerialInStock: "IN_STOCK", domain.SerialReserved: "RESERVED", domain.SerialSold: "SOLD",
+		domain.SerialReturned: "RETURNED",
 	}
 	movementCode = map[domain.MovementType]string{
 		domain.MovementReceipt: "RECEIPT", domain.MovementSale: "SALE", domain.MovementRecipeConsumption: "RECIPE_CONSUMPTION",

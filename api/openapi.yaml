@@ -830,7 +830,10 @@ paths:
     post:
       operationId: createPurchaseReceipt
       tags: [inventory]
-      summary: Nhập hàng (UC-12); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
+      summary: Nhập hàng (UC-12, UC-13); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
+      description: >-
+        Dòng hàng serial gửi `serials` thay cho `quantity`, `lineTotal`. IMEI/số khung đang có trong kho của hộ,
+        hoặc trùng trong phiếu → 409 BR-11 kèm trường của từng serial; không ghi gì.
       requestBody:
         required: true
         content:
@@ -847,6 +850,30 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PurchaseReceipt" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/serial-units/check:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: checkSerialUnits
+      tags: [inventory]
+      summary: Kiểm tra IMEI/số khung khi gõ hoặc quét ở phiếu nhập (UC-13, M6 Q7)
+      description: Chỉ để cảnh báo trên form; phiếu nhập kiểm lại khi ghi. Tối đa 200 serial một lần.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [serials]
+              properties:
+                serials: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: Kết quả từng serial, đúng thứ tự gửi
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/SerialCheck" } }
         default: { $ref: "#/components/responses/Error" }
   /stores/{storeId}/purchase-receipts/{receiptId}:
     parameters:
@@ -1891,6 +1918,11 @@ components:
         sellPrice: { $ref: "#/components/schemas/Money" }
         isSellable: { type: boolean, description: "false cho nguyên liệu, không hiện ở POS." }
         minStock: { $ref: "#/components/schemas/Quantity" }
+        warrantyMonths:
+          type: integer
+          minimum: 0
+          maximum: 120
+          description: "Số tháng bảo hành, chỉ hàng serial ở cửa hàng có serial.warranty (BR-12). Máy đã bán giữ hạn cũ."
         attributes: { $ref: "#/components/schemas/ProductAttributes" }
     Product:
       type: object
@@ -1905,6 +1937,7 @@ components:
         isSellable: { type: boolean }
         stockTracking: { $ref: "#/components/schemas/StockTracking" }
         minStock: { $ref: "#/components/schemas/Quantity" }
+        warrantyMonths: { type: integer }
         attributes: { $ref: "#/components/schemas/ProductAttributes" }
         status: { $ref: "#/components/schemas/ProductStatus" }
         hasTransactions: { type: boolean, description: Đã có giao dịch thì không xóa được (BR-06) và không đổi đơn vị tính. }
@@ -1941,11 +1974,32 @@ components:
         last4: { type: string, description: 4 ký tự cuối của số tài khoản; không trả số đầy đủ. }
     PurchaseReceiptLineInput:
       type: object
-      required: [productId, quantity, lineTotal]
+      description: Hàng theo số lượng gửi `quantity` và `lineTotal`; hàng serial gửi `serials` (UC-13).
+      required: [productId]
       properties:
         productId: { type: string, format: uuid }
         quantity: { $ref: "#/components/schemas/Quantity" }
         lineTotal: { $ref: "#/components/schemas/Money" }
+        serials:
+          type: array
+          items: { $ref: "#/components/schemas/ReceiptSerial" }
+    ReceiptSerial:
+      type: object
+      required: [serial, unitCost]
+      properties:
+        serial: { type: string, description: "IMEI/số khung; server bỏ khoảng trắng, dấu - và viết hoa." }
+        unitCost: { $ref: "#/components/schemas/Money" }
+    SerialCheck:
+      type: object
+      required: [input, result]
+      properties:
+        input: { type: string }
+        serial: { type: string, description: Đã chuẩn hóa; không có khi không hợp lệ. }
+        result:
+          type: string
+          enum: [FREE, INVALID, TAKEN, SOLD_BEFORE]
+          description: "TAKEN: đang có trong kho của hộ (BR-11). SOLD_BEFORE: từng bán, nhập lại được."
+        hereNow: { type: boolean, description: "Với TAKEN: máy đang ở cửa hàng này." }
     PurchaseReceiptInput:
       type: object
       required: [id, paymentMethod, lines]
@@ -1969,6 +2023,10 @@ components:
         quantity: { $ref: "#/components/schemas/Quantity" }
         unitCost: { $ref: "#/components/schemas/Money", description: "Thành tiền chia số lượng, làm tròn tới đồng; chỉ để hiển thị." }
         lineTotal: { $ref: "#/components/schemas/Money" }
+        serials:
+          type: array
+          description: Các máy của dòng hàng serial, theo serial.
+          items: { $ref: "#/components/schemas/ReceiptSerial" }
     PurchaseReceiptSummary:
       type: object
       required: [id, receivedAt, createdBy, note, total, paymentMethod]

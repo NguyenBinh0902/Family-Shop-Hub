@@ -19,10 +19,13 @@ WHERE household_id = $1 AND store_id = $2 AND product_id = $3;
 -- name: InsertStockMovements :exec
 -- COPY is refused on tables with row-level security, so batches are
 -- inserted from parallel arrays with unnest.
+-- serial_unit_ids carries the nil UUID for "none": arrays passed through
+-- unnest cannot hold NULL from Go.
 INSERT INTO stock_movements (id, household_id, store_id, product_id, type, quantity_delta, unit_cost,
-    ref_type, ref_id, occurred_at, created_by)
+    ref_type, ref_id, occurred_at, created_by, serial_unit_id)
 SELECT unnest(@ids::uuid[]), @household_id, @store_id, unnest(@product_ids::uuid[]), unnest(@types::text[]),
-    unnest(@quantity_deltas::bigint[]), unnest(@unit_costs::bigint[]), @ref_type, @ref_id, @occurred_at, @created_by;
+    unnest(@quantity_deltas::bigint[]), unnest(@unit_costs::bigint[]), @ref_type, @ref_id, @occurred_at, @created_by,
+    nullif(unnest(@serial_unit_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid);
 
 -- name: ListStock :many
 -- UC-15: every QUANTITY product of the store with its stock; a product never

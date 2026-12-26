@@ -133,7 +133,7 @@
       "label": "StockCountRepository",
       "symbol": "internal/inventory/app.StockCountRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 177,
+      "line": 201,
       "description": "Create (ErrDuplicate khi id đã có), Get, List keyset như ReceiptRepository.",
       "status": "implemented"
     },
@@ -145,7 +145,7 @@
       "label": "StoreInfo",
       "symbol": "internal/inventory/app.StoreInfo",
       "file": "internal/inventory/app/ports.go",
-      "line": 59,
+      "line": 61,
       "description": "hỏi setup về cửa hàng, đánh dấu cửa hàng đã có giao dịch.",
       "status": "implemented"
     },
@@ -157,7 +157,7 @@
       "label": "ProductCatalog",
       "symbol": "internal/inventory/app.ProductCatalog",
       "file": "internal/inventory/app/ports.go",
-      "line": 76,
+      "line": 79,
       "description": "hỏi catalog về sản phẩm, đánh dấu sản phẩm đã có giao dịch.",
       "status": "implemented"
     },
@@ -169,7 +169,7 @@
       "label": "StockRepository",
       "symbol": "internal/inventory/app.StockRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 107,
+      "line": 110,
       "description": "Lock, Save, AddMovements. List và CountLow phục vụ UC-15.",
       "status": "implemented"
     },
@@ -181,7 +181,7 @@
       "label": "AuditLogger",
       "symbol": "internal/inventory/app.AuditLogger",
       "file": "internal/inventory/app/ports.go",
-      "line": 187,
+      "line": 211,
       "description": "ghi nhật ký thao tác nhạy cảm (BR-26). *audit.Writer hiện thực.",
       "rules": [
         "BR-26"
@@ -1155,7 +1155,7 @@
       "node": "uc.count",
       "symbol": "internal/inventory/app.checkDocumentID",
       "file": "internal/inventory/app/service.go",
-      "line": 65
+      "line": 75
     },
     {
       "id": "err.form",

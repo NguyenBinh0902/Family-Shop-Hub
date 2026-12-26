@@ -749,8 +749,33 @@ export interface paths {
         /** Lịch sử nhập hàng, mới nhất trước; Nhân viên chỉ thấy phiếu mình tạo (Q25) */
         get: operations["listPurchaseReceipts"];
         put?: never;
-        /** Nhập hàng (UC-12); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai */
+        /**
+         * Nhập hàng (UC-12, UC-13); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
+         * @description Dòng hàng serial gửi `serials` thay cho `quantity`, `lineTotal`. IMEI/số khung đang có trong kho của hộ, hoặc trùng trong phiếu → 409 BR-11 kèm trường của từng serial; không ghi gì.
+         */
         post: operations["createPurchaseReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/serial-units/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kiểm tra IMEI/số khung khi gõ hoặc quét ở phiếu nhập (UC-13, M6 Q7)
+         * @description Chỉ để cảnh báo trên form; phiếu nhập kiểm lại khi ghi. Tối đa 200 serial một lần.
+         */
+        post: operations["checkSerialUnits"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1692,6 +1717,8 @@ export interface components {
             /** @description false cho nguyên liệu, không hiện ở POS. */
             isSellable: boolean;
             minStock?: components["schemas"]["Quantity"];
+            /** @description Số tháng bảo hành, chỉ hàng serial ở cửa hàng có serial.warranty (BR-12). Máy đã bán giữ hạn cũ. */
+            warrantyMonths?: number;
             attributes?: components["schemas"]["ProductAttributes"];
         };
         Product: {
@@ -1706,6 +1733,7 @@ export interface components {
             isSellable: boolean;
             stockTracking: components["schemas"]["StockTracking"];
             minStock?: components["schemas"]["Quantity"];
+            warrantyMonths?: number;
             attributes: components["schemas"]["ProductAttributes"];
             status: components["schemas"]["ProductStatus"];
             /** @description Đã có giao dịch thì không xóa được (BR-06) và không đổi đơn vị tính. */
@@ -1742,11 +1770,30 @@ export interface components {
             /** @description 4 ký tự cuối của số tài khoản; không trả số đầy đủ. */
             last4: string;
         };
+        /** @description Hàng theo số lượng gửi `quantity` và `lineTotal`; hàng serial gửi `serials` (UC-13). */
         PurchaseReceiptLineInput: {
             /** Format: uuid */
             productId: string;
-            quantity: components["schemas"]["Quantity"];
-            lineTotal: components["schemas"]["Money"];
+            quantity?: components["schemas"]["Quantity"];
+            lineTotal?: components["schemas"]["Money"];
+            serials?: components["schemas"]["ReceiptSerial"][];
+        };
+        ReceiptSerial: {
+            /** @description IMEI/số khung; server bỏ khoảng trắng, dấu - và viết hoa. */
+            serial: string;
+            unitCost: components["schemas"]["Money"];
+        };
+        SerialCheck: {
+            input: string;
+            /** @description Đã chuẩn hóa; không có khi không hợp lệ. */
+            serial?: string;
+            /**
+             * @description TAKEN: đang có trong kho của hộ (BR-11). SOLD_BEFORE: từng bán, nhập lại được.
+             * @enum {string}
+             */
+            result: "FREE" | "INVALID" | "TAKEN" | "SOLD_BEFORE";
+            /** @description Với TAKEN: máy đang ở cửa hàng này. */
+            hereNow?: boolean;
         };
         PurchaseReceiptInput: {
             /**
@@ -1775,6 +1822,8 @@ export interface components {
             /** @description Thành tiền chia số lượng, làm tròn tới đồng; chỉ để hiển thị. */
             unitCost: components["schemas"]["Money"];
             lineTotal: components["schemas"]["Money"];
+            /** @description Các máy của dòng hàng serial, theo serial. */
+            serials?: components["schemas"]["ReceiptSerial"][];
         };
         PurchaseReceiptSummary: {
             /** Format: uuid */
@@ -3461,6 +3510,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurchaseReceipt"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    checkSerialUnits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    serials: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Kết quả từng serial, đúng thứ tự gửi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SerialCheck"][];
                 };
             };
             default: components["responses"]["Error"];

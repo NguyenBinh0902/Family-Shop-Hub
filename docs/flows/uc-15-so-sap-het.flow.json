@@ -97,7 +97,7 @@
       "label": "StoreInfo",
       "symbol": "internal/inventory/app.StoreInfo",
       "file": "internal/inventory/app/ports.go",
-      "line": 59,
+      "line": 61,
       "description": "hỏi setup về cửa hàng, đánh dấu cửa hàng đã có giao dịch.",
       "status": "implemented"
     },
@@ -109,7 +109,7 @@
       "label": "StockRepository",
       "symbol": "internal/inventory/app.StockRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 107,
+      "line": 110,
       "description": "Lock, Save, AddMovements. List và CountLow phục vụ UC-15.",
       "status": "implemented"
     },
@@ -360,7 +360,7 @@
       "text": "lowStockCount đếm đúng các sản phẩm mà lọc Sắp hết trả về (cùng điều kiện ACTIVE, min_stock, tồn ≤ min_stock).",
       "symbol": "query:CountLowStock",
       "file": "db/queries/inventory/stock.sql",
-      "line": 40
+      "line": 43
     }
   ]
 }

@@ -1,0 +1,334 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-13-kiem-serial",
+    "name": "Kiểm tra IMEI khi nhập",
+    "summary": "Form phiếu nhập gửi các IMEI/số khung vừa gõ hoặc quét; server chuẩn hóa từng cái và báo: dùng được, không hợp lệ, đang có trong kho của hộ (BR-11) hoặc từng bán (nhập lại được, có cảnh báo). Chỉ để cảnh báo; phiếu nhập kiểm lại khi ghi.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/serial-units/check",
+      "operationId": "checkSerialUnits"
+    },
+    "useCases": [
+      "UC-13"
+    ],
+    "contexts": [
+      "inventory",
+      "kernel",
+      "setup",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-26"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Màn Nhập hàng, dòng hàng serial.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.check",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "inventory",
+      "label": "CheckSerialUnits",
+      "symbol": "internal/inventory/adapter/http.(*Handler).CheckSerialUnits",
+      "file": "internal/inventory/adapter/http/receipts.go",
+      "line": 124,
+      "signature": "func (h *Handler) CheckSerialUnits(ctx context.Context, req httpapi.CheckSerialUnitsRequestObject) (httpapi.CheckSerialUnitsResponseObject, error)",
+      "description": "200: kết quả từng serial, đúng thứ tự gửi.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.check",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "CheckSerials",
+      "symbol": "internal/inventory/app.(*Service).CheckSerials",
+      "file": "internal/inventory/app/serials.go",
+      "line": 40,
+      "signature": "func (s *Service) CheckSerials(ctx context.Context, scope tenant.Scope, inputs []string) ([]SerialCheck, error)",
+      "description": "Quyền stock.receive; 1–200 serial; FREE, INVALID, TAKEN (kèm hereNow), SOLD_BEFORE.",
+      "rules": [
+        "BR-11"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.parse",
+      "kind": "domain-service",
+      "layer": "domain",
+      "context": "kernel",
+      "label": "ParseSerial",
+      "symbol": "internal/kernel.ParseSerial",
+      "file": "internal/kernel/serial.go",
+      "line": 20,
+      "signature": "func ParseSerial(s string) (Serial, error)",
+      "description": "Bỏ khoảng trắng và dấu -, viết hoa, 4–40 chữ và số (M6 Q6).",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.store",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "stockStore",
+      "symbol": "internal/inventory/app.stockStore",
+      "file": "internal/inventory/app/service.go",
+      "line": 57,
+      "signature": "func stockStore(ctx context.Context, r Repos, scope tenant.Scope) (Store, error)",
+      "description": "Cửa hàng có kho số lượng hoặc serial.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StoreInfo",
+      "symbol": "internal/inventory/app.StoreInfo",
+      "file": "internal/inventory/app/ports.go",
+      "line": 61,
+      "description": "Cửa hàng và capability, từ setup.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.serials",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "SerialRepository",
+      "symbol": "internal/inventory/app.SerialRepository",
+      "file": "internal/inventory/app/ports.go",
+      "line": 132,
+      "description": "Tìm máy theo serial trong cả hộ.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.serials",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "postgres.Serials",
+      "symbol": "internal/inventory/adapter/postgres.Serials",
+      "file": "internal/inventory/adapter/postgres/serials.go",
+      "line": 16,
+      "description": "FindSerials.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.units",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "serial_units",
+      "symbol": "table:serial_units",
+      "file": "db/migrations/0011_serial.sql",
+      "line": 7,
+      "description": "Mọi máy của hộ, đang trong kho hay đã bán.",
+      "rules": [
+        "BR-11"
+      ],
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST /api/v1/stores/{storeId}/serial-units/check",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.check",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.check",
+      "to": "uc.check",
+      "label": "CheckSerials(scope, serials)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.check",
+      "to": "dom.parse",
+      "label": "ParseSerial từng serial",
+      "order": 4,
+      "path": "happy"
+    },
+    {
+      "id": "e5",
+      "from": "uc.check",
+      "to": "uc.store",
+      "label": "stockStore",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.store",
+      "to": "port.stores",
+      "label": "Store(hộ, cửa hàng)",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.check",
+      "to": "port.serials",
+      "label": "Find(serial hợp lệ)",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "port.serials",
+      "to": "repo.serials",
+      "label": "Find",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "repo.serials",
+      "to": "tbl.units",
+      "label": "FindSerials",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "uc.check",
+      "to": "h.check",
+      "label": "[]SerialCheck",
+      "order": 10,
+      "path": "happy"
+    },
+    {
+      "id": "e11",
+      "from": "h.check",
+      "to": "user",
+      "label": "200 [SerialCheck]",
+      "order": 11,
+      "path": "happy"
+    },
+    {
+      "id": "e12",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 1,
+      "path": "error",
+      "condition": "không phải thành viên của cửa hàng"
+    },
+    {
+      "id": "e13",
+      "from": "uc.check",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 3,
+      "path": "error",
+      "condition": "không có serial nào hoặc quá 200"
+    },
+    {
+      "id": "e14",
+      "from": "uc.store",
+      "to": "user",
+      "label": "404 CAPABILITY_MISSING",
+      "order": 5,
+      "path": "error",
+      "condition": "không có inv.quantity lẫn inv.serial"
+    },
+    {
+      "id": "e15",
+      "from": "dom.parse",
+      "to": "uc.check",
+      "label": "INVALID",
+      "order": 4,
+      "path": "alt",
+      "condition": "không phải 4–40 chữ và số"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction đọc (InReadTx)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "không phải thành viên của cửa hàng",
+      "node": "h.tenant"
+    },
+    {
+      "id": "err.count",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Số serial",
+      "condition": "không có serial nào hoặc quá 200",
+      "node": "uc.check",
+      "symbol": "internal/inventory/app.(*Service).CheckSerials",
+      "file": "internal/inventory/app/serials.go",
+      "line": 40
+    },
+    {
+      "id": "err.capability",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không có kho",
+      "condition": "không có inv.quantity lẫn inv.serial",
+      "node": "uc.store",
+      "symbol": "internal/inventory/domain.ErrCapabilityMissing",
+      "file": "internal/inventory/domain/errors.go",
+      "line": 14
+    }
+  ],
+  "rules": [
+    {
+      "id": "BR-11",
+      "text": "Serial đang IN_STOCK/RESERVED ở bất kỳ cửa hàng nào của hộ là TAKEN; từng SOLD là SOLD_BEFORE, nhập lại được.",
+      "symbol": "internal/inventory/app.(*Service).CheckSerials",
+      "file": "internal/inventory/app/serials.go",
+      "line": 40
+    }
+  ]
+}
