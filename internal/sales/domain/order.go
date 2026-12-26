@@ -163,6 +163,16 @@ type Completion struct {
 	// Costs holds the cost of every QUANTITY line, by line number, and of
 	// no other line: a NONE product costs 0 and is not flagged (Q3).
 	Costs map[int]LineCost
+	// Customer is the draft's customer as they are now, nil without one.
+	Customer *Customer
+}
+
+// Customer is who bought, as the order keeps them: their name and phone
+// when sold, whatever they change to later (M5 plan Q14).
+type Customer struct {
+	ID    uuid.UUID
+	Name  string
+	Phone *kernel.Phone
 }
 
 // OrderNumber is the number printed on an order: yyMMdd-NNN, NNN counting
@@ -177,6 +187,10 @@ func (p PricedOrder) Complete(c Completion) (Order, error) {
 	if c.Seq <= 0 {
 		return Order{}, fmt.Errorf("sales: order sequence %d", c.Seq)
 	}
+	d := p.draft
+	if (d.customer == nil) != (c.Customer == nil) || (d.customer != nil && *d.customer != c.Customer.ID) {
+		return Order{}, fmt.Errorf("sales: customer %v given for draft customer %v", c.Customer, d.customer)
+	}
 	lines := make([]Line, len(p.lines))
 	for i, l := range p.lines {
 		cost, ok := c.Costs[l.LineNo]
@@ -190,11 +204,10 @@ func (p PricedOrder) Complete(c Completion) (Order, error) {
 		lines[i] = l
 	}
 	day := kernel.BusinessDate(c.At)
-	d := p.draft
 	return Order{OrderState{
 		ID: d.id, HouseholdID: c.HouseholdID, StoreID: c.StoreID, Number: OrderNumber(day, c.Seq),
 		BusinessDate: day, Status: StatusCompleted, Subtotal: p.subtotal, Discount: d.discount,
-		DiscountAmount: p.discountAmount, Total: p.Total(), Note: d.note, RequestHash: d.Hash(),
+		DiscountAmount: p.discountAmount, Total: p.Total(), Note: d.note, RequestHash: d.Hash(), Customer: c.Customer,
 		CreatedBy: c.By, CreatedAt: c.At, CompletedBy: &c.By, CompletedAt: &c.At,
 		Lines: lines, Payments: d.payments,
 	}}, nil
@@ -206,6 +219,7 @@ type OrderState struct {
 	Number                   string
 	BusinessDate             kernel.Date
 	Status                   Status
+	Customer                 *Customer // nil when sold to no one in particular
 	Subtotal                 kernel.Money
 	Discount                 DiscountInput
 	DiscountAmount           kernel.Money
@@ -220,6 +234,18 @@ type OrderState struct {
 	ReversalID               *uuid.UUID
 	Lines                    []Line
 	Payments                 []Payment
+}
+
+// Debt is what the customer still owes for the order when sold: the sum of
+// its DEBT payments (M5 plan Q1).
+func (s OrderState) Debt() kernel.Money {
+	var debt kernel.Money
+	for _, p := range s.Payments {
+		if p.Method == PaymentDebt {
+			debt += p.Amount
+		}
+	}
+	return debt
 }
 
 // Order is a sale. A completed order never changes: it can only be

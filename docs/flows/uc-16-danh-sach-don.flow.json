@@ -55,7 +55,7 @@
       "label": "ListOrders",
       "symbol": "internal/sales/adapter/http.(*Handler).ListOrders",
       "file": "internal/sales/adapter/http/orders.go",
-      "line": 119,
+      "line": 125,
       "signature": "func (h *Handler) ListOrders(ctx context.Context, req httpapi.ListOrdersRequestObject) (httpapi.ListOrdersResponseObject, error)",
       "description": "Đọc date (mặc định hôm nay), status, limit, cursor; trả trang đơn tóm tắt (không có dòng).",
       "status": "implemented"
@@ -99,7 +99,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 146,
+      "line": 162,
       "description": "Danh sách đơn theo ngày nghiệp vụ, mới nhất trước, keyset theo id.",
       "status": "implemented"
     },
@@ -111,7 +111,7 @@
       "label": "postgres.Orders",
       "symbol": "internal/sales/adapter/postgres.Orders.List",
       "file": "internal/sales/adapter/postgres/orders.go",
-      "line": 208,
+      "line": 228,
       "signature": "func (r Orders) List(ctx context.Context, householdID, storeID uuid.UUID, f app.OrderFilter) ([]app.OrderView, error)",
       "description": "Cài đặt bằng sqlc.",
       "status": "implemented"
@@ -289,7 +289,7 @@
       "node": "uc.store",
       "symbol": "internal/sales/domain.ErrCapabilityMissing",
       "file": "internal/sales/domain/errors.go",
-      "line": 22
+      "line": 29
     }
   ],
   "rules": [

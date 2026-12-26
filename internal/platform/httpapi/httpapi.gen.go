@@ -724,7 +724,10 @@ type Order struct {
 	CompletedAt  *time.Time         `json:"completedAt,omitempty"`
 	CreatedAt    time.Time          `json:"createdAt"`
 	CreatedBy    openapi_types.UUID `json:"createdBy"`
-	Discount     OrderDiscount      `json:"discount"`
+
+	// Customer Tên và SĐT khách lúc bán (snapshot), in trên hóa đơn (M5 Q14).
+	Customer *OrderCustomer `json:"customer,omitempty"`
+	Discount OrderDiscount  `json:"discount"`
 
 	// DiscountAmount Số tiền nguyên, đơn vị đồng.
 	//
@@ -757,6 +760,13 @@ type Order struct {
 	Total Money `json:"total"`
 }
 
+// OrderCustomer Tên và SĐT khách lúc bán (snapshot), in trên hóa đơn (M5 Q14).
+type OrderCustomer struct {
+	Id    openapi_types.UUID `json:"id"`
+	Name  string             `json:"name"`
+	Phone *string            `json:"phone,omitempty"`
+}
+
 // OrderDiscount defines model for OrderDiscount.
 type OrderDiscount struct {
 	Type DiscountType `json:"type"`
@@ -767,7 +777,9 @@ type OrderDiscount struct {
 
 // OrderInput defines model for OrderInput.
 type OrderInput struct {
-	Discount *OrderDiscount `json:"discount,omitempty"`
+	// CustomerId Khách mua; bắt buộc khi có khoản DEBT (BR-19).
+	CustomerId *openapi_types.UUID `json:"customerId,omitempty"`
+	Discount   *OrderDiscount      `json:"discount,omitempty"`
 
 	// Id UUID v7 do client sinh (BR-17).
 	Id       openapi_types.UUID  `json:"id"`
@@ -840,7 +852,7 @@ type OrderPayment struct {
 	// Example: 25000
 	Change Money `json:"change"`
 
-	// Method DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+	// Method DEBT (ghi nợ) cần khách hàng (BR-19); DEPOSIT cần phiếu cọc (M6), hiện bị từ chối.
 	Method SalePaymentMethod `json:"method"`
 
 	// Tendered Số tiền nguyên, đơn vị đồng.
@@ -859,7 +871,7 @@ type OrderPaymentInput struct {
 	// Example: 25000
 	Amount Money `json:"amount"`
 
-	// Method DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+	// Method DEBT (ghi nợ) cần khách hàng (BR-19); DEPOSIT cần phiếu cọc (M6), hiện bị từ chối.
 	Method SalePaymentMethod `json:"method"`
 
 	// Tendered Số tiền nguyên, đơn vị đồng.
@@ -897,6 +909,7 @@ type OrderSummary struct {
 	CompletedAt  *time.Time         `json:"completedAt,omitempty"`
 	CreatedAt    time.Time          `json:"createdAt"`
 	CreatedBy    openapi_types.UUID `json:"createdBy"`
+	CustomerName *string            `json:"customerName,omitempty"`
 	Id           openapi_types.UUID `json:"id"`
 	Number       string             `json:"number"`
 	SellerName   string             `json:"sellerName"`
@@ -941,7 +954,7 @@ type PosAccount struct {
 	Id    openapi_types.UUID `json:"id"`
 	Last4 *string            `json:"last4,omitempty"`
 
-	// Method DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+	// Method DEBT (ghi nợ) cần khách hàng (BR-19); DEPOSIT cần phiếu cọc (M6), hiện bị từ chối.
 	Method SalePaymentMethod `json:"method"`
 	Name   string            `json:"name"`
 }
@@ -1203,7 +1216,7 @@ type RegisterRequest struct {
 // Role defines model for Role.
 type Role string
 
-// SalePaymentMethod DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+// SalePaymentMethod DEBT (ghi nợ) cần khách hàng (BR-19); DEPOSIT cần phiếu cọc (M6), hiện bị từ chối.
 type SalePaymentMethod string
 
 // SalesToday defines model for SalesToday.
@@ -1751,13 +1764,13 @@ type ServerInterface interface {
 	// ListOrders Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2)
 	// (GET /stores/{storeId}/orders)
 	ListOrders(c *gin.Context, storeId openapi_types.UUID, params ListOrdersParams)
-	// CreateOrder Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18.
+	// CreateOrder Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18. Ghi nợ không chọn khách → 422 BR-19; khách không có trong hộ → 422 CUSTOMER_NOT_FOUND. Đơn có khoản DEBT mở một khoản nợ cho khách (M5 Q1).
 	// (POST /stores/{storeId}/orders)
 	CreateOrder(c *gin.Context, storeId openapi_types.UUID)
 	// GetOrder Một đơn với đủ dữ liệu để in (UC-21); Nhân viên chỉ xem được đơn mình tạo (Q2)
 	// (GET /stores/{storeId}/orders/{orderId})
 	GetOrder(c *gin.Context, storeId openapi_types.UUID, orderId openapi_types.UUID)
-	// CancelOrder Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED.
+	// CancelOrder Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED. Đơn nợ chưa thu đồng nào: khoản nợ thành VOIDED; đã thu một phần → 409 DEBT_COLLECTED, không đổi gì (M5 Q9).
 	// (POST /stores/{storeId}/orders/{orderId}/cancel)
 	CancelOrder(c *gin.Context, storeId openapi_types.UUID, orderId openapi_types.UUID)
 	// ListPaymentAccounts Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23)
@@ -7158,13 +7171,13 @@ type StrictServerInterface interface {
 	// ListOrders Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2)
 	// (GET /stores/{storeId}/orders)
 	ListOrders(ctx context.Context, request ListOrdersRequestObject) (ListOrdersResponseObject, error)
-	// CreateOrder Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18.
+	// CreateOrder Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18. Ghi nợ không chọn khách → 422 BR-19; khách không có trong hộ → 422 CUSTOMER_NOT_FOUND. Đơn có khoản DEBT mở một khoản nợ cho khách (M5 Q1).
 	// (POST /stores/{storeId}/orders)
 	CreateOrder(ctx context.Context, request CreateOrderRequestObject) (CreateOrderResponseObject, error)
 	// GetOrder Một đơn với đủ dữ liệu để in (UC-21); Nhân viên chỉ xem được đơn mình tạo (Q2)
 	// (GET /stores/{storeId}/orders/{orderId})
 	GetOrder(ctx context.Context, request GetOrderRequestObject) (GetOrderResponseObject, error)
-	// CancelOrder Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED.
+	// CancelOrder Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED. Đơn nợ chưa thu đồng nào: khoản nợ thành VOIDED; đã thu một phần → 409 DEBT_COLLECTED, không đổi gì (M5 Q9).
 	// (POST /stores/{storeId}/orders/{orderId}/cancel)
 	CancelOrder(ctx context.Context, request CancelOrderRequestObject) (CancelOrderResponseObject, error)
 	// ListPaymentAccounts Tài khoản, ví đang dùng của chủ thể của cửa hàng, để trả nhà cung cấp (Q23)

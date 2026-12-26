@@ -32,12 +32,21 @@ func (r Orders) NextNumber(ctx context.Context, householdID, storeID uuid.UUID, 
 // Insert implements app.OrderRepository.
 func (r Orders) Insert(ctx context.Context, o domain.Order) error {
 	s := o.State()
-	if err := r.q.InsertOrder(ctx, sqlcgen.InsertOrderParams{
+	header := sqlcgen.InsertOrderParams{
 		ID: s.ID, HouseholdID: s.HouseholdID, StoreID: s.StoreID, Number: s.Number, BusinessDate: pgDate(s.BusinessDate),
 		Subtotal: int64(s.Subtotal), DiscountType: discountCode[s.Discount.Type], DiscountValue: s.Discount.Value,
 		DiscountAmount: int64(s.DiscountAmount), Total: int64(s.Total), Note: s.Note, RequestHash: s.RequestHash,
 		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt,
-	}); err != nil {
+	}
+	if c := s.Customer; c != nil {
+		// The snapshot keeps the name and phone the customer had (Q14).
+		header.CustomerID, header.CustomerName = &c.ID, &c.Name
+		if c.Phone != nil {
+			phone := c.Phone.String()
+			header.CustomerPhone = &phone
+		}
+	}
+	if err := r.q.InsertOrder(ctx, header); err != nil {
 		return wrap("insert sales order", err)
 	}
 	lines := sqlcgen.InsertOrderLinesParams{HouseholdID: s.HouseholdID, StoreID: s.StoreID, OrderID: s.ID}
@@ -85,6 +94,7 @@ func (r Orders) Get(ctx context.Context, householdID, storeID, id uuid.UUID) (ap
 		DiscountAmount: row.DiscountAmount, Total: row.Total, Note: row.Note, RequestHash: row.RequestHash,
 		CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt, CompletedBy: row.CompletedBy, CompletedAt: row.CompletedAt,
 		CancelledAt: row.CancelledAt, ReversalID: row.ReversalID,
+		CustomerID: row.CustomerID, CustomerName: row.CustomerName, CustomerPhone: row.CustomerPhone,
 	})
 	if err != nil {
 		return app.OrderView{}, err
@@ -137,6 +147,8 @@ type orderHeader struct {
 	CompletedBy                          *uuid.UUID
 	CompletedAt, CancelledAt             *time.Time
 	ReversalID                           *uuid.UUID
+	CustomerID                           *uuid.UUID
+	CustomerName, CustomerPhone          *string
 }
 
 func toState(h orderHeader) (domain.OrderState, error) {
@@ -148,8 +160,16 @@ func toState(h orderHeader) (domain.OrderState, error) {
 	if err != nil {
 		return domain.OrderState{}, err
 	}
+	var customer *domain.Customer
+	if h.CustomerID != nil {
+		customer = &domain.Customer{ID: *h.CustomerID, Name: value(h.CustomerName)}
+		if h.CustomerPhone != nil {
+			phone := kernel.Phone(*h.CustomerPhone)
+			customer.Phone = &phone
+		}
+	}
 	return domain.OrderState{
-		ID: h.ID, HouseholdID: h.HouseholdID, StoreID: h.StoreID, Number: h.Number,
+		ID: h.ID, Customer: customer, HouseholdID: h.HouseholdID, StoreID: h.StoreID, Number: h.Number,
 		BusinessDate: kernel.DateOf(h.BusinessDate), Status: status, Subtotal: kernel.Money(h.Subtotal),
 		Discount: domain.DiscountInput{Type: discount, Value: h.DiscountValue}, DiscountAmount: kernel.Money(h.DiscountAmount),
 		Total: kernel.Money(h.Total), Note: h.Note, RequestHash: h.RequestHash, CreatedBy: h.CreatedBy, CreatedAt: h.CreatedAt,
@@ -226,6 +246,7 @@ func (r Orders) List(ctx context.Context, householdID, storeID uuid.UUID, f app.
 			DiscountAmount: row.DiscountAmount, Total: row.Total, Note: row.Note, RequestHash: row.RequestHash,
 			CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt, CompletedBy: row.CompletedBy, CompletedAt: row.CompletedAt,
 			CancelledAt: row.CancelledAt, ReversalID: row.ReversalID,
+			CustomerID: row.CustomerID, CustomerName: row.CustomerName, CustomerPhone: row.CustomerPhone,
 		})
 		if err != nil {
 			return nil, err
@@ -242,6 +263,7 @@ func header(o sqlcgen.SalesOrder) orderHeader {
 		DiscountAmount: o.DiscountAmount, Total: o.Total, Note: o.Note, RequestHash: o.RequestHash,
 		CreatedBy: o.CreatedBy, CreatedAt: o.CreatedAt, CompletedBy: o.CompletedBy, CompletedAt: o.CompletedAt,
 		CancelledAt: o.CancelledAt, ReversalID: o.ReversalID,
+		CustomerID: o.CustomerID, CustomerName: o.CustomerName, CustomerPhone: o.CustomerPhone,
 	}
 }
 
@@ -278,6 +300,7 @@ func (r Orders) ListByCustomer(ctx context.Context, householdID, storeID, custom
 			DiscountAmount: row.DiscountAmount, Total: row.Total, Note: row.Note, RequestHash: row.RequestHash,
 			CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt, CompletedBy: row.CompletedBy, CompletedAt: row.CompletedAt,
 			CancelledAt: row.CancelledAt, ReversalID: row.ReversalID,
+			CustomerID: row.CustomerID, CustomerName: row.CustomerName, CustomerPhone: row.CustomerPhone,
 		})
 		if err != nil {
 			return nil, err

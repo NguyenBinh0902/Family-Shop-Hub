@@ -55,7 +55,7 @@
       "label": "GetOrder",
       "symbol": "internal/sales/adapter/http.(*Handler).GetOrder",
       "file": "internal/sales/adapter/http/orders.go",
-      "line": 93,
+      "line": 99,
       "signature": "func (h *Handler) GetOrder(ctx context.Context, req httpapi.GetOrderRequestObject) (httpapi.GetOrderResponseObject, error)",
       "description": "Gọi Order rồi đổi OrderView sang JSON: số lượng dạng chuỗi, tiền thối của khoản tiền mặt, phiếu đảo nếu đã hủy. Không có giá vốn.",
       "status": "implemented"
@@ -68,7 +68,7 @@
       "label": "Order",
       "symbol": "internal/sales/app.(*Service).Order",
       "file": "internal/sales/app/orders.go",
-      "line": 207,
+      "line": 235,
       "signature": "func (s *Service) Order(ctx context.Context, scope tenant.Scope, id uuid.UUID) (OrderView, error)",
       "description": "Quyền sale.create; đọc cửa hàng (core.pos) và đơn trong InReadTx. Nhân viên chỉ xem đơn mình tạo, đơn khác như không tồn tại (Q2).",
       "rules": [
@@ -85,7 +85,7 @@
       "label": "StoreInfo",
       "symbol": "internal/sales/app.StoreInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 59,
+      "line": 60,
       "description": "Thông tin cửa hàng in trên hóa đơn: tên, địa chỉ, số điện thoại.",
       "status": "implemented"
     },
@@ -97,7 +97,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 146,
+      "line": 162,
       "description": "Đọc đơn kèm tên người bán, tài khoản nhận tiền, phiếu đảo.",
       "status": "implemented"
     },
@@ -109,7 +109,7 @@
       "label": "postgres.Orders",
       "symbol": "internal/sales/adapter/postgres.Orders.Get",
       "file": "internal/sales/adapter/postgres/orders.go",
-      "line": 77,
+      "line": 86,
       "signature": "func (r Orders) Get(ctx context.Context, householdID, storeID, id uuid.UUID) (app.OrderView, error)",
       "description": "Cài đặt bằng sqlc.",
       "status": "implemented"
@@ -327,7 +327,7 @@
       "node": "uc.order",
       "symbol": "internal/sales/domain.ErrCapabilityMissing",
       "file": "internal/sales/domain/errors.go",
-      "line": 22
+      "line": 29
     },
     {
       "id": "err.notFound",
@@ -338,7 +338,7 @@
       "node": "uc.order",
       "symbol": "internal/sales/domain.ErrOrderNotFound",
       "file": "internal/sales/domain/errors.go",
-      "line": 20
+      "line": 27
     }
   ],
   "rules": [
@@ -347,7 +347,7 @@
       "text": "Nhân viên chỉ xem đơn mình tạo; đơn khác trả 404 như không tồn tại.",
       "symbol": "internal/sales/app.(*Service).Order",
       "file": "internal/sales/app/orders.go",
-      "line": 207
+      "line": 235
     },
     {
       "id": "UC-04",

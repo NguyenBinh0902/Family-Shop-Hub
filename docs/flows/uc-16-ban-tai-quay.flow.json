@@ -4,7 +4,7 @@
   "meta": {
     "slug": "uc-16-ban-tai-quay",
     "name": "Bán tại quầy",
-    "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có.",
+    "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có. Có khách thì lưu snapshot tên, SĐT; có khoản DEBT thì mở khoản nợ cho khách tại cửa hàng (M5).",
     "entrypoint": {
       "method": "POST",
       "path": "/api/v1/stores/{storeId}/orders",
@@ -14,14 +14,15 @@
       "UC-16"
     ],
     "contexts": [
-      "sales",
-      "setup",
       "catalog",
+      "customer",
       "inventory",
-      "platform"
+      "platform",
+      "sales",
+      "setup"
     ],
     "status": "implemented",
-    "updatedAt": "2026-12-19",
+    "updatedAt": "2026-12-26",
     "commit": "b996702"
   },
   "nodes": [
@@ -56,7 +57,7 @@
       "label": "CreateOrder",
       "symbol": "internal/sales/adapter/http.(*Handler).CreateOrder",
       "file": "internal/sales/adapter/http/orders.go",
-      "line": 73,
+      "line": 79,
       "signature": "func (h *Handler) CreateOrder(ctx context.Context, req httpapi.CreateOrderRequestObject) (httpapi.CreateOrderResponseObject, error)",
       "description": "Đổi body sang domain.OrderInput (mã hình thức thanh toán, kiểu giảm giá, số lượng dạng chuỗi) rồi gọi CreateOrder. 201 khi đơn mới, 200 khi id đã được ghi với cùng nội dung.",
       "status": "implemented"
@@ -88,7 +89,7 @@
       "label": "NewOrderDraft",
       "symbol": "internal/sales/domain.NewOrderDraft",
       "file": "internal/sales/domain/draft.go",
-      "line": 122,
+      "line": 125,
       "signature": "func NewOrderDraft(id uuid.UUID, in OrderInput) (OrderDraft, error)",
       "description": "Kiểm tra hình thức form, báo mọi lỗi một lần: số lượng, một sản phẩm một dòng, giảm giá, thanh toán (một khoản tiền mặt, tiền khách đưa, tài khoản chỉ với CK/ví). DEBT → BR-19, DEPOSIT → lỗi trường. Tính dấu sha256 nội dung.",
       "rules": [
@@ -124,7 +125,7 @@
       "label": "Order.CheckResend",
       "symbol": "internal/sales/domain.Order.CheckResend",
       "file": "internal/sales/domain/order.go",
-      "line": 238,
+      "line": 264,
       "signature": "func (o Order) CheckResend(storeID uuid.UUID, d OrderDraft) error",
       "description": "Đơn đã có với cùng id: cùng cửa hàng và cùng dấu nội dung thì trả đơn đó; khác thì DOCUMENT_ID_TAKEN.",
       "rules": [
@@ -177,7 +178,7 @@
       "label": "checkAccounts",
       "symbol": "internal/sales/app.checkAccounts",
       "file": "internal/sales/app/orders.go",
-      "line": 178,
+      "line": 206,
       "signature": "func checkAccounts(payments []domain.Payment, accounts []PaymentAccount) error",
       "description": "Chuyển khoản/ví: có tài khoản (ví) đang dùng cùng loại thì bắt buộc chọn; đã chọn thì phải đúng loại và đang dùng.",
       "rules": [
@@ -193,7 +194,7 @@
       "label": "PricedOrder.Complete",
       "symbol": "internal/sales/domain.PricedOrder.Complete",
       "file": "internal/sales/domain/order.go",
-      "line": 176,
+      "line": 186,
       "signature": "func (p PricedOrder) Complete(c Completion) (Order, error)",
       "description": "Gắn giá vốn cho dòng QUANTITY (thiếu giá vốn → 0 và cost_missing), dòng NONE giá vốn 0 không cảnh báo; ngày nghiệp vụ theo giờ Việt Nam và số yyMMdd-NNN.",
       "rules": [
@@ -213,7 +214,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 146,
+      "line": 162,
       "description": "Port của sales để đọc và ghi đơn, cấp số đơn.",
       "status": "implemented"
     },
@@ -301,7 +302,7 @@
       "label": "StoreInfo",
       "symbol": "internal/sales/app.StoreInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 59,
+      "line": 60,
       "description": "Port sales khai để hỏi setup về cửa hàng và tài khoản nhận tiền, và đánh dấu cửa hàng đã có giao dịch.",
       "status": "implemented"
     },
@@ -338,7 +339,7 @@
       "label": "ProductInfo",
       "symbol": "internal/sales/app.ProductInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 67,
+      "line": 68,
       "description": "Port sales khai để đọc sản phẩm của cửa hàng và đánh dấu sản phẩm đã có giao dịch.",
       "status": "implemented"
     },
@@ -375,7 +376,7 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 104,
+      "line": 105,
       "description": "Port sales khai để trừ kho dòng QUANTITY và nhận giá vốn.",
       "status": "implemented"
     },
@@ -418,7 +419,7 @@
       "label": "InvoiceIssuer",
       "symbol": "internal/sales/app.InvoiceIssuer",
       "file": "internal/sales/app/ports.go",
-      "line": 190,
+      "line": 206,
       "description": "Port phát hóa đơn điện tử (TAX-04), gọi sau commit.",
       "rules": [
         "TAX-04"
@@ -435,6 +436,59 @@
       "file": "internal/sales/adapter/invoice/invoice.go",
       "line": 12,
       "description": "Cài đặt no-op trong MVP.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.customers",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "Customers",
+      "symbol": "internal/sales/app.Customers",
+      "file": "internal/sales/app/ports.go",
+      "line": 121,
+      "description": "Port sales khai để đọc khách (snapshot tên, SĐT) và mở/hủy khoản nợ của đơn, trên transaction của đơn (ADR-0004).",
+      "status": "implemented"
+    },
+    {
+      "id": "ad.customer",
+      "kind": "adapter",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "customer.Customers",
+      "symbol": "internal/sales/adapter/customer.Customers",
+      "file": "internal/sales/adapter/customer/customer.go",
+      "line": 20,
+      "description": "Chuyển lời gọi sang customer/app.Ledger và đổi lỗi của customer sang lỗi của sales.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.receivables",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "customer",
+      "label": "receivables",
+      "symbol": "table:receivables",
+      "file": "db/migrations/0010_customers_debt.sql",
+      "line": 38,
+      "description": "Khoản nợ mỗi đơn; chỉ giảm, OPEN → PAID hoặc VOIDED (Q13).",
+      "status": "implemented"
+    },
+    {
+      "id": "x.ledger",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "customer",
+      "label": "Ledger.RecordSale",
+      "symbol": "internal/customer/app.Ledger.RecordSale",
+      "file": "internal/customer/app/ledger.go",
+      "line": 44,
+      "signature": "func (l Ledger) RecordSale(ctx context.Context, s Sale) error",
+      "description": "Phía customer: Customer trả khách của hộ; RecordSale đánh dấu khách đã giao dịch và mở Receivable OPEN bằng Σ khoản DEBT (M5 Q1).",
+      "rules": [
+        "BR-19",
+        "Q1"
+      ],
       "status": "implemented"
     }
   ],
@@ -558,7 +612,7 @@
       "from": "uc.createTx",
       "to": "port.products",
       "label": "Products(ids)",
-      "order": 13,
+      "order": 14,
       "path": "happy",
       "group": "tx"
     },
@@ -567,7 +621,7 @@
       "from": "port.products",
       "to": "ad.catalog",
       "label": "Products",
-      "order": 14,
+      "order": 15,
       "path": "happy",
       "group": "tx"
     },
@@ -576,7 +630,7 @@
       "from": "ad.catalog",
       "to": "x.catalog",
       "label": "Products",
-      "order": 15,
+      "order": 16,
       "path": "happy",
       "group": "tx"
     },
@@ -585,7 +639,7 @@
       "from": "uc.createTx",
       "to": "dom.price",
       "label": "Price(products, mức trần)",
-      "order": 16,
+      "order": 17,
       "path": "happy",
       "group": "tx"
     },
@@ -594,7 +648,7 @@
       "from": "uc.createTx",
       "to": "uc.accounts",
       "label": "checkAccounts(payments)",
-      "order": 17,
+      "order": 18,
       "path": "happy",
       "group": "tx"
     },
@@ -603,7 +657,7 @@
       "from": "uc.accounts",
       "to": "port.stores",
       "label": "PaymentAccounts",
-      "order": 18,
+      "order": 19,
       "path": "happy",
       "group": "tx"
     },
@@ -612,7 +666,7 @@
       "from": "uc.createTx",
       "to": "port.stock",
       "label": "Consume(dòng QUANTITY)",
-      "order": 22,
+      "order": 23,
       "path": "happy",
       "group": "tx"
     },
@@ -621,7 +675,7 @@
       "from": "port.stock",
       "to": "ad.inventory",
       "label": "Consume",
-      "order": 23,
+      "order": 24,
       "path": "happy",
       "group": "tx"
     },
@@ -630,7 +684,7 @@
       "from": "ad.inventory",
       "to": "x.stock",
       "label": "StockService.Consume",
-      "order": 24,
+      "order": 25,
       "path": "happy",
       "group": "tx"
     },
@@ -639,7 +693,7 @@
       "from": "uc.createTx",
       "to": "port.orders",
       "label": "Get(id) lại sau khóa bộ đếm: request trùng đã commit?",
-      "order": 21,
+      "order": 22,
       "path": "happy",
       "group": "tx"
     },
@@ -648,7 +702,7 @@
       "from": "uc.createTx",
       "to": "port.orders",
       "label": "NextNumber(ngày nghiệp vụ)",
-      "order": 19,
+      "order": 20,
       "path": "happy",
       "group": "tx"
     },
@@ -657,7 +711,7 @@
       "from": "repo.orders",
       "to": "tbl.counters",
       "label": "NextOrderNumber (upsert … RETURNING)",
-      "order": 20,
+      "order": 21,
       "path": "happy",
       "group": "tx"
     },
@@ -666,7 +720,7 @@
       "from": "uc.createTx",
       "to": "dom.complete",
       "label": "Complete(giá vốn, số, thời điểm)",
-      "order": 25,
+      "order": 26,
       "path": "happy",
       "group": "tx"
     },
@@ -675,7 +729,7 @@
       "from": "uc.createTx",
       "to": "port.orders",
       "label": "Insert(order)",
-      "order": 26,
+      "order": 27,
       "path": "happy",
       "group": "tx"
     },
@@ -684,7 +738,7 @@
       "from": "port.orders",
       "to": "repo.orders",
       "label": "Insert",
-      "order": 27,
+      "order": 28,
       "path": "happy",
       "group": "tx"
     },
@@ -693,7 +747,7 @@
       "from": "repo.orders",
       "to": "tbl.orders",
       "label": "InsertOrder",
-      "order": 28,
+      "order": 29,
       "path": "happy",
       "group": "tx"
     },
@@ -702,7 +756,7 @@
       "from": "repo.orders",
       "to": "tbl.lines",
       "label": "InsertOrderLines (unnest)",
-      "order": 29,
+      "order": 30,
       "path": "happy",
       "group": "tx"
     },
@@ -711,7 +765,7 @@
       "from": "repo.orders",
       "to": "tbl.payments",
       "label": "InsertPayments (unnest)",
-      "order": 30,
+      "order": 31,
       "path": "happy",
       "group": "tx"
     },
@@ -720,7 +774,7 @@
       "from": "uc.createTx",
       "to": "port.stores",
       "label": "MarkHasTransactions(store)",
-      "order": 31,
+      "order": 32,
       "path": "happy",
       "group": "tx"
     },
@@ -729,7 +783,7 @@
       "from": "uc.createTx",
       "to": "port.products",
       "label": "MarkHaveTransactions(ids)",
-      "order": 32,
+      "order": 33,
       "path": "happy",
       "group": "tx"
     },
@@ -738,7 +792,7 @@
       "from": "uc.create",
       "to": "port.invoices",
       "label": "Issue(order) sau commit",
-      "order": 33,
+      "order": 37,
       "path": "happy"
     },
     {
@@ -746,7 +800,7 @@
       "from": "port.invoices",
       "to": "ad.invoices",
       "label": "Issue",
-      "order": 34,
+      "order": 38,
       "path": "happy"
     },
     {
@@ -754,7 +808,7 @@
       "from": "uc.create",
       "to": "port.orders",
       "label": "Get(id) trong InReadTx: đọc lại để trả",
-      "order": 35,
+      "order": 39,
       "path": "happy"
     },
     {
@@ -762,7 +816,7 @@
       "from": "uc.create",
       "to": "h.create",
       "label": "OrderView, created",
-      "order": 36,
+      "order": 40,
       "path": "happy"
     },
     {
@@ -770,7 +824,7 @@
       "from": "h.create",
       "to": "user",
       "label": "201 Order (200 khi gửi lại)",
-      "order": 37,
+      "order": 41,
       "path": "happy"
     },
     {
@@ -778,7 +832,7 @@
       "from": "repo.orders",
       "to": "uc.create",
       "label": "ErrDuplicate: request khác cùng id đã commit",
-      "order": 27,
+      "order": 28,
       "path": "alt",
       "condition": "trùng khóa chính sales_orders",
       "group": "tx"
@@ -788,7 +842,7 @@
       "from": "uc.create",
       "to": "port.orders",
       "label": "InReadTx: Get(id) + CheckResend",
-      "order": 27,
+      "order": 28,
       "path": "alt",
       "condition": "sau ErrDuplicate"
     },
@@ -835,7 +889,7 @@
       "label": "422 BR-19",
       "order": 4,
       "path": "error",
-      "condition": "có khoản DEBT (M4 chưa gắn khách)"
+      "condition": "có khoản DEBT mà không chọn khách"
     },
     {
       "id": "e46",
@@ -869,7 +923,7 @@
       "from": "dom.price",
       "to": "user",
       "label": "422 VALIDATION",
-      "order": 16,
+      "order": 17,
       "path": "error",
       "condition": "sản phẩm không bán được, hàng serial, thành tiền quá lớn"
     },
@@ -878,7 +932,7 @@
       "from": "dom.price",
       "to": "user",
       "label": "409 PRICE_CHANGED",
-      "order": 16,
+      "order": 17,
       "path": "error",
       "condition": "giá POS gửi khác giá hiện tại"
     },
@@ -887,7 +941,7 @@
       "from": "dom.price",
       "to": "user",
       "label": "403 DISCOUNT_CAP",
-      "order": 16,
+      "order": 17,
       "path": "error",
       "condition": "Nhân viên giảm vượt mức trần"
     },
@@ -896,7 +950,7 @@
       "from": "dom.price",
       "to": "user",
       "label": "422 BR-18",
-      "order": 16,
+      "order": 17,
       "path": "error",
       "condition": "tổng thanh toán khác tiền đơn"
     },
@@ -905,7 +959,7 @@
       "from": "uc.accounts",
       "to": "user",
       "label": "422 VALIDATION",
-      "order": 17,
+      "order": 18,
       "path": "error",
       "condition": "thiếu tài khoản khi chủ thể có, sai loại hoặc ngưng dùng"
     },
@@ -914,7 +968,7 @@
       "from": "x.stock",
       "to": "user",
       "label": "409 BR-13",
-      "order": 24,
+      "order": 25,
       "path": "error",
       "condition": "cửa hàng chặn bán âm và thiếu hàng"
     },
@@ -923,7 +977,7 @@
       "from": "port.orders",
       "to": "repo.orders",
       "label": "NextNumber",
-      "order": 20,
+      "order": 21,
       "path": "happy",
       "group": "tx"
     },
@@ -932,9 +986,64 @@
       "from": "uc.createTx",
       "to": "uc.create",
       "label": "ErrDuplicate: request trùng đã commit trước",
-      "order": 21,
+      "order": 22,
       "path": "alt",
       "condition": "Get(id) sau khóa bộ đếm thấy đơn",
+      "group": "tx"
+    },
+    {
+      "id": "e57",
+      "from": "uc.createTx",
+      "to": "port.customers",
+      "label": "Customer(customerId): khách thuộc hộ, lấy tên và SĐT",
+      "order": 13,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e58",
+      "from": "port.customers",
+      "to": "user",
+      "label": "422 CUSTOMER_NOT_FOUND",
+      "order": 13,
+      "path": "error",
+      "condition": "customerId không phải khách của hộ"
+    },
+    {
+      "id": "e59",
+      "from": "uc.createTx",
+      "to": "port.customers",
+      "label": "RecordSale(đơn, nợ = Σ DEBT)",
+      "order": 34,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e60",
+      "from": "port.customers",
+      "to": "ad.customer",
+      "label": "RecordSale",
+      "order": 35,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e61",
+      "from": "ad.customer",
+      "to": "x.ledger",
+      "label": "Ledger.RecordSale",
+      "order": 36,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e62",
+      "from": "x.ledger",
+      "to": "tbl.receivables",
+      "label": "InsertReceivable khi nợ > 0",
+      "order": 36,
+      "path": "alt",
+      "condition": "đơn có khoản DEBT",
       "group": "tx"
     }
   ],
@@ -949,7 +1058,7 @@
       "name": "SalesOrder",
       "symbol": "internal/sales/domain.OrderState",
       "file": "internal/sales/domain/order.go",
-      "line": 204,
+      "line": 217,
       "description": "Đơn bán; bán tại quầy tạo thẳng COMPLETED.",
       "fields": [
         {
@@ -1067,7 +1176,7 @@
       "name": "Payment",
       "symbol": "internal/sales/domain.Payment",
       "file": "internal/sales/domain/draft.go",
-      "line": 93,
+      "line": 95,
       "description": "Một khoản thanh toán của đơn (TAX-02).",
       "fields": [
         {
@@ -1143,7 +1252,7 @@
       "code": "BR-19",
       "status": 422,
       "title": "Bán nợ phải chọn khách",
-      "condition": "có khoản DEBT (M4 chưa gắn khách)",
+      "condition": "có khoản DEBT mà không chọn khách",
       "node": "dom.draft",
       "symbol": "internal/sales/domain.ErrDebtNeedsCustomer",
       "file": "internal/sales/domain/errors.go",
@@ -1158,7 +1267,7 @@
       "node": "dom.resend",
       "symbol": "internal/sales/domain.ErrDocumentIDTaken",
       "file": "internal/sales/domain/errors.go",
-      "line": 26
+      "line": 33
     },
     {
       "id": "err.capability",
@@ -1169,7 +1278,7 @@
       "node": "uc.store",
       "symbol": "internal/sales/domain.ErrCapabilityMissing",
       "file": "internal/sales/domain/errors.go",
-      "line": 22
+      "line": 29
     },
     {
       "id": "err.suspended",
@@ -1238,6 +1347,17 @@
       "symbol": "internal/inventory/domain.ErrInsufficientStock",
       "file": "internal/inventory/domain/errors.go",
       "line": 7
+    },
+    {
+      "id": "err.customer",
+      "code": "CUSTOMER_NOT_FOUND",
+      "status": 422,
+      "title": "Không tìm thấy khách",
+      "condition": "customerId không phải khách của hộ",
+      "node": "port.customers",
+      "symbol": "internal/sales/domain.ErrCustomerNotFound",
+      "file": "internal/sales/domain/errors.go",
+      "line": 19
     }
   ],
   "rules": [
@@ -1246,7 +1366,7 @@
       "text": "Gửi lại cùng id trả đơn đã có, không tạo trùng; cùng id khác nội dung → 409 DOCUMENT_ID_TAKEN.",
       "symbol": "internal/sales/domain.Order.CheckResend",
       "file": "internal/sales/domain/order.go",
-      "line": 238
+      "line": 264
     },
     {
       "id": "Q1",
@@ -1267,7 +1387,7 @@
       "text": "Chuyển khoản/ví bắt buộc chọn tài khoản nếu chủ thể có tài khoản đang dùng cùng loại.",
       "symbol": "internal/sales/app.checkAccounts",
       "file": "internal/sales/app/orders.go",
-      "line": 178
+      "line": 206
     },
     {
       "id": "BR-13",
@@ -1281,21 +1401,28 @@
       "text": "Sản phẩm không theo dõi tồn: giá vốn 0, không cảnh báo, không gọi Inventory.",
       "symbol": "internal/sales/domain.PricedOrder.Complete",
       "file": "internal/sales/domain/order.go",
-      "line": 176
+      "line": 186
     },
     {
       "id": "Q11",
       "text": "Số đơn yyMMdd-NNN cấp trong transaction của đơn; đơn lỗi không làm nhảy số.",
       "symbol": "internal/sales/domain.OrderNumber",
       "file": "internal/sales/domain/order.go",
-      "line": 170
+      "line": 180
     },
     {
       "id": "Q19",
       "text": "Sau commit gọi InvoiceIssuer (no-op); lỗi chỉ ghi log, không làm hỏng đơn.",
       "symbol": "internal/sales/app.InvoiceIssuer",
       "file": "internal/sales/app/ports.go",
-      "line": 190
+      "line": 206
+    },
+    {
+      "id": "BR-19",
+      "text": "Có khoản DEBT thì phải có khách; nợ của đơn = Σ khoản DEBT, mở đúng một Receivable (M5 Q1).",
+      "symbol": "internal/sales/domain.NewOrderDraft",
+      "file": "internal/sales/domain/draft.go",
+      "line": 125
     }
   ]
 }

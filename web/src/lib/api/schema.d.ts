@@ -867,7 +867,7 @@ export interface paths {
         /** Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2) */
         get: operations["listOrders"];
         put?: never;
-        /** Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18. */
+        /** Bán tại quầy (UC-16). Gửi lại cùng id với cùng nội dung trả đơn đã có (200); khác nội dung → 409 DOCUMENT_ID_TAKEN. Giá đã đổi → 409 PRICE_CHANGED; giảm quá mức trần → 403 DISCOUNT_CAP; thiếu hàng → 409 BR-13; tổng thanh toán lệch → 422 BR-18. Ghi nợ không chọn khách → 422 BR-19; khách không có trong hộ → 422 CUSTOMER_NOT_FOUND. Đơn có khoản DEBT mở một khoản nợ cho khách (M5 Q1). */
         post: operations["createOrder"];
         delete?: never;
         options?: never;
@@ -945,7 +945,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED. */
+        /** Hủy đơn đã hoàn tất (UC-20): phiếu đảo ghi vào ngày hủy, hàng về kho. Đơn đã hủy → 409 ORDER_NOT_COMPLETED. Đơn nợ chưa thu đồng nào: khoản nợ thành VOIDED; đã thu một phần → 409 DEBT_COLLECTED, không đổi gì (M5 Q9). */
         post: operations["cancelOrder"];
         delete?: never;
         options?: never;
@@ -1654,7 +1654,7 @@ export interface components {
             message: string;
         };
         /**
-         * @description DEBT cần khách hàng (M5), DEPOSIT cần phiếu cọc (M6); M4 từ chối cả hai.
+         * @description DEBT (ghi nợ) cần khách hàng (BR-19); DEPOSIT cần phiếu cọc (M6), hiện bị từ chối.
          * @enum {string}
          */
         SalePaymentMethod: "CASH" | "BANK_TRANSFER" | "EWALLET" | "DEBT" | "DEPOSIT";
@@ -1694,6 +1694,11 @@ export interface components {
              * @description UUID v7 do client sinh (BR-17).
              */
             id: string;
+            /**
+             * Format: uuid
+             * @description Khách mua; bắt buộc khi có khoản DEBT (BR-19).
+             */
+            customerId?: string;
             note?: string;
             discount?: components["schemas"]["OrderDiscount"];
             lines: components["schemas"]["OrderLineInput"][];
@@ -1735,6 +1740,13 @@ export interface components {
             cancelledAt: string;
             cancelledByName: string;
         };
+        /** @description Tên và SĐT khách lúc bán (snapshot), in trên hóa đơn (M5 Q14). */
+        OrderCustomer: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone?: string;
+        };
         Order: {
             /** Format: uuid */
             id: string;
@@ -1756,6 +1768,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             completedAt?: string;
+            customer?: components["schemas"]["OrderCustomer"];
             store: components["schemas"]["OrderStore"];
             lines: components["schemas"]["OrderLine"][];
             payments: components["schemas"]["OrderPayment"][];
@@ -1776,6 +1789,7 @@ export interface components {
             /** Format: uuid */
             createdBy: string;
             sellerName: string;
+            customerName?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */

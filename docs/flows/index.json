@@ -72,7 +72,7 @@
     {
       "slug": "uc-16-ban-tai-quay",
       "name": "Bán tại quầy",
-      "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có.",
+      "summary": "Người bán gửi giỏ hàng kèm giá đã thấy và các khoản thanh toán; server kiểm giá, giảm giá, thanh toán, trừ kho lấy giá vốn, cấp số đơn và ghi đơn COMPLETED trong một transaction. Gửi lại cùng id trả đơn đã có. Có khách thì lưu snapshot tên, SĐT; có khoản DEBT thì mở khoản nợ cho khách tại cửa hàng (M5).",
       "entrypoint": {
         "method": "POST",
         "path": "/api/v1/stores/{storeId}/orders",
@@ -83,8 +83,8 @@
       ],
       "status": "implemented",
       "planned": 0,
-      "implemented": 28,
-      "updatedAt": "2026-12-19",
+      "implemented": 32,
+      "updatedAt": "2026-12-26",
       "commit": "b996702"
     },
     {
@@ -127,7 +127,7 @@
     {
       "slug": "uc-20-huy-don",
       "name": "Hủy đơn",
-      "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction.",
+      "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction. Đơn nợ chưa thu thì khoản nợ thành VOIDED; đã thu một phần thì từ chối (M5).",
       "entrypoint": {
         "method": "POST",
         "path": "/api/v1/stores/{storeId}/orders/{orderId}/cancel",
@@ -138,8 +138,8 @@
       ],
       "status": "implemented",
       "planned": 0,
-      "implemented": 18,
-      "updatedAt": "2026-12-19",
+      "implemented": 22,
+      "updatedAt": "2026-12-26",
       "commit": "f45e0d5"
     },
     {

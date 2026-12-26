@@ -23,11 +23,12 @@ var (
 
 // Repos are the repositories of one transaction (ADR-0004).
 type Repos struct {
-	Orders   OrderRepository
-	Stores   StoreInfo
-	Products ProductInfo
-	Stock    Stock
-	Audit    AuditLogger
+	Orders    OrderRepository
+	Stores    StoreInfo
+	Products  ProductInfo
+	Stock     Stock
+	Customers Customers
+	Audit     AuditLogger
 }
 
 // TxRunner opens transactions. *db.TxRunner[Repos] implements it.
@@ -112,6 +113,21 @@ type Stock interface {
 	Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []RestoreLine) error
 	// Levels returns the stock of the store's QUANTITY products.
 	Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)
+}
+
+// Customers is implemented by the customer context, which owns customers
+// and their debts. It runs on the order's transaction, so the debt and the
+// order commit together (ADR-0004).
+type Customers interface {
+	// Customer returns a customer of the household, or ErrNotFound.
+	Customer(ctx context.Context, householdID, id uuid.UUID) (domain.Customer, error)
+	// RecordSale records that the order's customer bought it and opens its
+	// debt when debt > 0 (M5 plan Q1).
+	RecordSale(ctx context.Context, o domain.OrderState, debt kernel.Money) error
+	// VoidSale voids the debt of a cancelled order, if it has one. Once
+	// part of it was collected it returns domain.ErrDebtCollected and
+	// changes nothing (M5 plan Q9).
+	VoidSale(ctx context.Context, householdID, storeID, orderID uuid.UUID) error
 }
 
 // RestoreLine is a cancelled order line going back to counted stock.
