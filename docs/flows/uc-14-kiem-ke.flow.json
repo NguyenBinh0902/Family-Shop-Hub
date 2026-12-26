@@ -1229,7 +1229,7 @@
       "node": "uc.count",
       "symbol": "internal/inventory/domain.ErrDocumentIDTaken",
       "file": "internal/inventory/domain/errors.go",
-      "line": 29
+      "line": 37
     }
   ],
   "rules": [

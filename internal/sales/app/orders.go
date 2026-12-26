@@ -97,6 +97,9 @@ func stored(ctx context.Context, r Repos, scope tenant.Scope, draft domain.Order
 
 // create is the write part of CreateOrder, inside its transaction.
 func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft domain.OrderDraft) (OrderView, error) {
+	if err := notYetSerial(draft); err != nil {
+		return OrderView{}, err
+	}
 	st, err := posStore(ctx, r, scope)
 	if err != nil {
 		return OrderView{}, err
@@ -253,4 +256,22 @@ func (s *Service) Order(ctx context.Context, scope tenant.Scope, id uuid.UUID) (
 		return nil
 	})
 	return view, err
+}
+
+// notYetSerial refuses units and deposits until the use case sells them
+// (M6 steps 4 and 5): the domain accepts them already.
+func notYetSerial(draft domain.OrderDraft) error {
+	var f []kernel.FieldError
+	for i, p := range draft.Payments() {
+		if p.DepositID != nil {
+			f = append(f, kernel.FieldError{Field: fmt.Sprintf("payments[%d].depositId", i), Message: "Chưa trừ tiền cọc được ở đây"})
+		}
+	}
+	if len(draft.SerialUnitIDs()) > 0 {
+		f = append(f, kernel.FieldError{Field: "lines", Message: "Hàng có số serial chưa bán được ở màn này"})
+	}
+	if f != nil {
+		return kernel.NewValidationError(f...)
+	}
+	return nil
 }

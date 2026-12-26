@@ -42,4 +42,7 @@ type Movement struct {
 	RefID         uuid.UUID
 	OccurredAt    time.Time
 	CreatedBy     uuid.UUID
+	// SerialUnitID is the unit received, sold or put back: such a movement
+	// is ±1 at the unit's cost (M6 plan Q8).
+	SerialUnitID *uuid.UUID
 }

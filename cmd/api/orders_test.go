@@ -374,7 +374,8 @@ func TestOrders_UC16_Refused(t *testing.T) {
 
 	wantField(t, e.postOrder(boss, st, orderBody(nil, cash, orderLine(flour, "1", 0))), "lines[0].productId")
 	wantField(t, e.postOrder(boss, st, orderBody(nil, cash, orderLine(tea, "1", 15000))), "lines[0].productId")
-	wantField(t, e.postOrder(boss, shop, orderBody(nil, cash, orderLine(iphone, "1", 15000))), "lines[0].productId")
+	// M6: a serial product is sold by the unit (UC-18).
+	wantField(t, e.postOrder(boss, shop, orderBody(nil, cash, orderLine(iphone, "1", 15000))), "lines[0].serialUnitId")
 	wantField(t, e.postOrder(boss, st, orderBody(map[string]any{"id": uuid.New()}, cash, orderLine(bread, "1", 15000))), "id")
 	wantField(t, e.postOrder(boss, st, orderBody(nil, cash, orderLine(bread, "0.0005", 15000))), "lines[0].quantity")
 	wantField(t, e.postOrder(boss, st, orderBody(nil, cash, orderLine(bread, "1", 15000), orderLine(bread, "1", 15000))),
@@ -383,8 +384,9 @@ func TestOrders_UC16_Refused(t *testing.T) {
 		orderLine(bread, "1", 15000))), "payments[0].method")
 	wantField(t, e.postOrder(boss, st, orderBody(nil, []map[string]any{cashPaid(15000, 10000)}, orderLine(bread, "1", 15000))),
 		"payments[0].tendered")
+	// M6: a DEPOSIT payment names its deposit (UC-19).
 	wantField(t, e.postOrder(boss, st, orderBody(nil, []map[string]any{{"method": "DEPOSIT", "amount": 15000}},
-		orderLine(bread, "1", 15000))), "payments[0].method")
+		orderLine(bread, "1", 15000))), "payments[0].depositId")
 	wantField(t, e.postOrder(boss, st, orderBody(map[string]any{"discount": map[string]any{"type": "HALF", "value": 1}}, cash,
 		orderLine(bread, "1", 15000))), "discount.type")
 	e.postOrder(boss, st, orderBody(nil, []map[string]any{{"method": "DEBT", "amount": 15000}}, orderLine(bread, "1", 15000))).

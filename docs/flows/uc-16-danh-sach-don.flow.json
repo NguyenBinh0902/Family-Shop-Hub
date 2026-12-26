@@ -289,7 +289,7 @@
       "node": "uc.store",
       "symbol": "internal/sales/domain.ErrCapabilityMissing",
       "file": "internal/sales/domain/errors.go",
-      "line": 29
+      "line": 39
     }
   ],
   "rules": [

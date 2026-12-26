@@ -89,7 +89,7 @@
       "label": "NewOrderDraft",
       "symbol": "internal/sales/domain.NewOrderDraft",
       "file": "internal/sales/domain/draft.go",
-      "line": 125,
+      "line": 132,
       "signature": "func NewOrderDraft(id uuid.UUID, in OrderInput) (OrderDraft, error)",
       "description": "Kiểm tra hình thức form, báo mọi lỗi một lần: số lượng, một sản phẩm một dòng, giảm giá, thanh toán (một khoản tiền mặt, tiền khách đưa, tài khoản chỉ với CK/ví). DEBT → BR-19, DEPOSIT → lỗi trường. Tính dấu sha256 nội dung.",
       "rules": [
@@ -125,7 +125,7 @@
       "label": "Order.CheckResend",
       "symbol": "internal/sales/domain.Order.CheckResend",
       "file": "internal/sales/domain/order.go",
-      "line": 264,
+      "line": 384,
       "signature": "func (o Order) CheckResend(storeID uuid.UUID, d OrderDraft) error",
       "description": "Đơn đã có với cùng id: cùng cửa hàng và cùng dấu nội dung thì trả đơn đó; khác thì DOCUMENT_ID_TAKEN.",
       "rules": [
@@ -158,7 +158,7 @@
       "label": "OrderDraft.Price",
       "symbol": "internal/sales/domain.OrderDraft.Price",
       "file": "internal/sales/domain/order.go",
-      "line": 79,
+      "line": 91,
       "signature": "func (d OrderDraft) Price(products map[uuid.UUID]Product, limit DiscountLimit) (PricedOrder, error)",
       "description": "Đối chiếu danh mục: sản phẩm của cửa hàng, đang bán, không phải serial; giá POS gửi phải bằng giá hiện tại (Q1); thành tiền, giảm giá làm tròn BR-33; trần giảm giá của Nhân viên (Q8); tổng thanh toán bằng tiền đơn (BR-18).",
       "rules": [
@@ -178,7 +178,7 @@
       "label": "checkAccounts",
       "symbol": "internal/sales/app.checkAccounts",
       "file": "internal/sales/app/orders.go",
-      "line": 206,
+      "line": 209,
       "signature": "func checkAccounts(payments []domain.Payment, accounts []PaymentAccount) error",
       "description": "Chuyển khoản/ví: có tài khoản (ví) đang dùng cùng loại thì bắt buộc chọn; đã chọn thì phải đúng loại và đang dùng.",
       "rules": [
@@ -194,7 +194,7 @@
       "label": "PricedOrder.Complete",
       "symbol": "internal/sales/domain.PricedOrder.Complete",
       "file": "internal/sales/domain/order.go",
-      "line": 186,
+      "line": 270,
       "signature": "func (p PricedOrder) Complete(c Completion) (Order, error)",
       "description": "Gắn giá vốn cho dòng QUANTITY (thiếu giá vốn → 0 và cost_missing), dòng NONE giá vốn 0 không cảnh báo; ngày nghiệp vụ theo giờ Việt Nam và số yyMMdd-NNN.",
       "rules": [
@@ -1058,7 +1058,7 @@
       "name": "SalesOrder",
       "symbol": "internal/sales/domain.OrderState",
       "file": "internal/sales/domain/order.go",
-      "line": 217,
+      "line": 315,
       "description": "Đơn bán; bán tại quầy tạo thẳng COMPLETED.",
       "fields": [
         {
@@ -1132,7 +1132,7 @@
       "name": "OrderLine",
       "symbol": "internal/sales/domain.Line",
       "file": "internal/sales/domain/order.go",
-      "line": 53,
+      "line": 56,
       "description": "Dòng đơn, snapshot lúc bán.",
       "fields": [
         {
@@ -1176,7 +1176,7 @@
       "name": "Payment",
       "symbol": "internal/sales/domain.Payment",
       "file": "internal/sales/domain/draft.go",
-      "line": 95,
+      "line": 101,
       "description": "Một khoản thanh toán của đơn (TAX-02).",
       "fields": [
         {
@@ -1256,7 +1256,7 @@
       "node": "dom.draft",
       "symbol": "internal/sales/domain.ErrDebtNeedsCustomer",
       "file": "internal/sales/domain/errors.go",
-      "line": 16
+      "line": 20
     },
     {
       "id": "err.taken",
@@ -1267,7 +1267,7 @@
       "node": "dom.resend",
       "symbol": "internal/sales/domain.ErrDocumentIDTaken",
       "file": "internal/sales/domain/errors.go",
-      "line": 33
+      "line": 43
     },
     {
       "id": "err.capability",
@@ -1278,7 +1278,7 @@
       "node": "uc.store",
       "symbol": "internal/sales/domain.ErrCapabilityMissing",
       "file": "internal/sales/domain/errors.go",
-      "line": 29
+      "line": 39
     },
     {
       "id": "err.suspended",
@@ -1357,7 +1357,7 @@
       "node": "port.customers",
       "symbol": "internal/sales/domain.ErrCustomerNotFound",
       "file": "internal/sales/domain/errors.go",
-      "line": 19
+      "line": 23
     }
   ],
   "rules": [
@@ -1366,28 +1366,28 @@
       "text": "Gửi lại cùng id trả đơn đã có, không tạo trùng; cùng id khác nội dung → 409 DOCUMENT_ID_TAKEN.",
       "symbol": "internal/sales/domain.Order.CheckResend",
       "file": "internal/sales/domain/order.go",
-      "line": 264
+      "line": 384
     },
     {
       "id": "Q1",
       "text": "Mỗi dòng gửi giá POS đã thấy; khác giá hiện tại → 409 PRICE_CHANGED kèm giá mới, không ghi gì.",
       "symbol": "internal/sales/domain.OrderDraft.Price",
       "file": "internal/sales/domain/order.go",
-      "line": 79
+      "line": 91
     },
     {
       "id": "Q8",
       "text": "Nhân viên: tiền giảm × 100 ≤ mức trần × tạm tính; Quản lý, Chủ hộ giảm tới tạm tính.",
       "symbol": "internal/sales/domain.OrderDraft.Price",
       "file": "internal/sales/domain/order.go",
-      "line": 79
+      "line": 91
     },
     {
       "id": "Q4",
       "text": "Chuyển khoản/ví bắt buộc chọn tài khoản nếu chủ thể có tài khoản đang dùng cùng loại.",
       "symbol": "internal/sales/app.checkAccounts",
       "file": "internal/sales/app/orders.go",
-      "line": 206
+      "line": 209
     },
     {
       "id": "BR-13",
@@ -1401,14 +1401,14 @@
       "text": "Sản phẩm không theo dõi tồn: giá vốn 0, không cảnh báo, không gọi Inventory.",
       "symbol": "internal/sales/domain.PricedOrder.Complete",
       "file": "internal/sales/domain/order.go",
-      "line": 186
+      "line": 270
     },
     {
       "id": "Q11",
       "text": "Số đơn yyMMdd-NNN cấp trong transaction của đơn; đơn lỗi không làm nhảy số.",
       "symbol": "internal/sales/domain.OrderNumber",
       "file": "internal/sales/domain/order.go",
-      "line": 180
+      "line": 264
     },
     {
       "id": "Q19",
@@ -1422,7 +1422,7 @@
       "text": "Có khoản DEBT thì phải có khách; nợ của đơn = Σ khoản DEBT, mở đúng một Receivable (M5 Q1).",
       "symbol": "internal/sales/domain.NewOrderDraft",
       "file": "internal/sales/domain/draft.go",
-      "line": 125
+      "line": 132
     }
   ]
 }

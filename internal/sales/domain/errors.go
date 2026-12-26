@@ -13,6 +13,10 @@ var (
 		Message: "Giảm giá vượt mức cho phép."}
 	ErrPaymentMismatch = &kernel.Error{Code: "BR-18", Kind: kernel.ErrorKindInvalid,
 		Message: "Tổng các khoản thanh toán phải bằng tiền đơn."}
+	// ErrDepositMismatch: a DEPOSIT payment does not match the deposit it
+	// names (BR-18, UC-19). The fields say what to fix.
+	ErrDepositMismatch = &kernel.Error{Code: "BR-18", Kind: kernel.ErrorKindInvalid,
+		Message: "Khoản trừ cọc không khớp phiếu cọc."}
 	ErrDebtNeedsCustomer = &kernel.Error{Code: "BR-19", Kind: kernel.ErrorKindInvalid,
 		Message: "Bán nợ phải chọn khách hàng."}
 	// ErrCustomerNotFound: the order names no customer of the household.
@@ -22,6 +26,12 @@ var (
 	// can no longer be cancelled (UC-20, M5 plan Q9).
 	ErrDebtCollected = &kernel.Error{Code: "DEBT_COLLECTED", Kind: kernel.ErrorKindConflict,
 		Message: "Khách đã trả một phần nợ của đơn này nên không hủy được đơn."}
+	ErrDepositNotFound = &kernel.Error{Code: "DEPOSIT_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
+		Message: "Không tìm thấy phiếu cọc."}
+	// ErrDepositNotActive: the deposit was already taken off an order or
+	// cancelled (UC-19).
+	ErrDepositNotActive = &kernel.Error{Code: "DEPOSIT_NOT_ACTIVE", Kind: kernel.ErrorKindConflict,
+		Message: "Phiếu cọc đã được trừ vào đơn hoặc đã hủy."}
 	ErrOrderNotCompleted = &kernel.Error{Code: "ORDER_NOT_COMPLETED", Kind: kernel.ErrorKindConflict,
 		Message: "Chỉ hủy được đơn đã hoàn tất."}
 	ErrOrderNotFound = &kernel.Error{Code: "ORDER_NOT_FOUND", Kind: kernel.ErrorKindNotFound,

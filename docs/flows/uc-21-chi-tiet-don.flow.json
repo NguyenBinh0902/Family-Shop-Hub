@@ -68,7 +68,7 @@
       "label": "Order",
       "symbol": "internal/sales/app.(*Service).Order",
       "file": "internal/sales/app/orders.go",
-      "line": 235,
+      "line": 238,
       "signature": "func (s *Service) Order(ctx context.Context, scope tenant.Scope, id uuid.UUID) (OrderView, error)",
       "description": "Quyền sale.create; đọc cửa hàng (core.pos) và đơn trong InReadTx. Nhân viên chỉ xem đơn mình tạo, đơn khác như không tồn tại (Q2).",
       "rules": [
@@ -327,7 +327,7 @@
       "node": "uc.order",
       "symbol": "internal/sales/domain.ErrCapabilityMissing",
       "file": "internal/sales/domain/errors.go",
-      "line": 29
+      "line": 39
     },
     {
       "id": "err.notFound",
@@ -338,7 +338,7 @@
       "node": "uc.order",
       "symbol": "internal/sales/domain.ErrOrderNotFound",
       "file": "internal/sales/domain/errors.go",
-      "line": 27
+      "line": 37
     }
   ],
   "rules": [
@@ -347,7 +347,7 @@
       "text": "Nhân viên chỉ xem đơn mình tạo; đơn khác trả 404 như không tồn tại.",
       "symbol": "internal/sales/app.(*Service).Order",
       "file": "internal/sales/app/orders.go",
-      "line": 235
+      "line": 238
     },
     {
       "id": "UC-04",

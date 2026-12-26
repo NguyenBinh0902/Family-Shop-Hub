@@ -207,7 +207,7 @@
       "label": "NewPurchaseReceipt",
       "symbol": "internal/inventory/domain.NewPurchaseReceipt",
       "file": "internal/inventory/domain/receipt.go",
-      "line": 67,
+      "line": 89,
       "signature": "func NewPurchaseReceipt(id, householdID, storeID, createdBy uuid.UUID, in ReceiptInput, receivedAt time.Time) (PurchaseReceipt, error)",
       "description": "Kiểm tra form: hình thức trả tiền, 1–200 dòng, mỗi sản phẩm một dòng, số lượng > 0 tối đa 3 chữ số lẻ, thành tiền 0–100 tỷ. Tính đơn giá hiển thị và tổng phiếu.",
       "rules": [
@@ -224,7 +224,7 @@
       "label": "PurchaseReceipt.Apply",
       "symbol": "internal/inventory/domain.PurchaseReceipt.Apply",
       "file": "internal/inventory/domain/receipt.go",
-      "line": 139,
+      "line": 247,
       "signature": "func (r PurchaseReceipt) Apply(levels map[uuid.UUID]*StockLevel) ([]Movement, error)",
       "description": "Cộng từng dòng vào mức tồn đã khóa và sinh đúng một movement RECEIPT cho mỗi dòng.",
       "rules": [
@@ -1172,7 +1172,7 @@
       "name": "PurchaseReceipt",
       "symbol": "internal/inventory/domain.ReceiptState",
       "file": "internal/inventory/domain/receipt.go",
-      "line": 46,
+      "line": 68,
       "fields": [
         {
           "name": "ID",
@@ -1254,7 +1254,7 @@
       "name": "ReceiptLine",
       "symbol": "internal/inventory/domain.ReceiptLine",
       "file": "internal/inventory/domain/receipt.go",
-      "line": 37,
+      "line": 54,
       "fields": [
         {
           "name": "LineNo",
@@ -1479,7 +1479,7 @@
       "node": "dom.newReceipt",
       "symbol": "internal/inventory/domain.NewPurchaseReceipt",
       "file": "internal/inventory/domain/receipt.go",
-      "line": 67
+      "line": 89
     },
     {
       "id": "err.capability",
@@ -1534,7 +1534,7 @@
       "node": "dom.receive",
       "symbol": "internal/inventory/domain.ErrStockOverflow",
       "file": "internal/inventory/domain/errors.go",
-      "line": 22
+      "line": 30
     },
     {
       "id": "err.idTaken",
@@ -1545,7 +1545,7 @@
       "node": "uc.receive",
       "symbol": "internal/inventory/domain.ErrDocumentIDTaken",
       "file": "internal/inventory/domain/errors.go",
-      "line": 29
+      "line": 37
     }
   ],
   "rules": [
@@ -1575,7 +1575,7 @@
       "text": "Mỗi dòng phiếu sinh đúng một movement RECEIPT; on_hand luôn bằng tổng các movement.",
       "symbol": "internal/inventory/domain.PurchaseReceipt.Apply",
       "file": "internal/inventory/domain/receipt.go",
-      "line": 139
+      "line": 247
     },
     {
       "id": "BR-32",

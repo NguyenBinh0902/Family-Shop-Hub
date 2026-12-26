@@ -50,11 +50,13 @@ const (
 )
 
 // LineInput is one line of the till: a product, a quantity as decimal text,
-// and the unit price the till showed (Q1).
+// and the unit price the till showed (Q1). A serial product's line names
+// the unit sold, with quantity 1 (UC-18).
 type LineInput struct {
-	ProductID uuid.UUID
-	Quantity  string
-	UnitPrice int64
+	ProductID    uuid.UUID
+	Quantity     string
+	UnitPrice    int64
+	SerialUnitID *uuid.UUID
 }
 
 // PaymentInput is one way the customer paid. Tendered is what they handed
@@ -64,6 +66,8 @@ type PaymentInput struct {
 	AccountID *uuid.UUID
 	Amount    int64
 	Tendered  *int64
+	// DepositID is the deposit a DEPOSIT payment takes off (UC-19, BR-18).
+	DepositID *uuid.UUID
 }
 
 // DiscountInput is the order-level discount: an amount in VND or a
@@ -83,12 +87,14 @@ type OrderInput struct {
 	Payments   []PaymentInput
 }
 
-// DraftLine is a checked line, not yet priced.
+// DraftLine is a checked line, not yet priced. Fields added after M4 are
+// left out of the hash when empty, so an order of M4 hashes as it did.
 type DraftLine struct {
-	LineNo    int
-	ProductID uuid.UUID
-	Quantity  kernel.Quantity
-	UnitPrice kernel.Money
+	LineNo       int
+	ProductID    uuid.UUID
+	Quantity     kernel.Quantity
+	UnitPrice    kernel.Money
+	SerialUnitID *uuid.UUID `json:",omitempty"`
 }
 
 // Payment is a checked payment.
@@ -98,6 +104,7 @@ type Payment struct {
 	AccountID *uuid.UUID
 	Amount    kernel.Money
 	Tendered  *kernel.Money
+	DepositID *uuid.UUID `json:",omitempty"`
 }
 
 // Change is what the cashier hands back: zero unless cash was overpaid.
@@ -149,20 +156,29 @@ func NewOrderDraft(id uuid.UUID, in OrderInput) (OrderDraft, error) {
 	case len(in.Lines) > maxOrderLines:
 		f.add("lines", fmt.Sprintf("Một đơn tối đa %d dòng", maxOrderLines))
 	}
-	seen := map[uuid.UUID]bool{}
+	seen, units := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
 	for i, l := range in.Lines {
 		field := fmt.Sprintf("lines[%d].", i)
-		line := DraftLine{LineNo: i + 1, ProductID: l.ProductID, UnitPrice: kernel.Money(l.UnitPrice)}
-		if seen[l.ProductID] {
+		line := DraftLine{LineNo: i + 1, ProductID: l.ProductID, UnitPrice: kernel.Money(l.UnitPrice), SerialUnitID: l.SerialUnitID}
+		// One line per product, but a serial product has a line per unit.
+		switch {
+		case l.SerialUnitID != nil && units[*l.SerialUnitID]:
+			f.add(field+"serialUnitId", "Máy này đã có ở dòng khác")
+		case l.SerialUnitID != nil:
+			units[*l.SerialUnitID] = true
+		case seen[l.ProductID]:
 			f.add(field+"productId", "Sản phẩm đã có ở dòng khác")
+		default:
+			seen[l.ProductID] = true
 		}
-		seen[l.ProductID] = true
 		q, err := kernel.ParseQuantity(l.Quantity)
 		switch {
 		case err != nil:
 			f.add(field+"quantity", "Số lượng tối đa 3 chữ số thập phân")
 		case q <= 0:
 			f.add(field+"quantity", "Số lượng phải lớn hơn 0")
+		case l.SerialUnitID != nil && q != kernel.QuantityOf(1):
+			f.add(field+"quantity", "Mỗi máy một dòng, số lượng 1")
 		default:
 			line.Quantity = q
 		}
@@ -178,10 +194,11 @@ func NewOrderDraft(id uuid.UUID, in OrderInput) (OrderDraft, error) {
 	case len(in.Payments) > maxPayments:
 		f.add("payments", fmt.Sprintf("Tối đa %d khoản thanh toán", maxPayments))
 	}
-	cash, debt := 0, []kernel.FieldError(nil)
+	cash, debt, deposits := 0, []kernel.FieldError(nil), map[uuid.UUID]bool{}
 	for i, p := range in.Payments {
 		field := fmt.Sprintf("payments[%d].", i)
-		pay := Payment{PaymentNo: i + 1, Method: p.Method, AccountID: p.AccountID, Amount: kernel.Money(p.Amount)}
+		pay := Payment{PaymentNo: i + 1, Method: p.Method, AccountID: p.AccountID, Amount: kernel.Money(p.Amount),
+			DepositID: p.DepositID}
 		if pay.Amount <= 0 || pay.Amount > maxAmount {
 			f.add(field+"amount", "Số tiền phải lớn hơn 0")
 		}
@@ -197,9 +214,21 @@ func NewOrderDraft(id uuid.UUID, in OrderInput) (OrderDraft, error) {
 				debt = append(debt, kernel.FieldError{Field: field + "method", Message: "Bán nợ cần chọn khách hàng"})
 			}
 		case PaymentDeposit:
-			f.add(field+"method", "Chưa trừ tiền cọc được ở đây")
+			// Which deposit, and whether it matches, is checked by
+			// TakeDeposits (BR-18).
+			switch {
+			case p.DepositID == nil:
+				f.add(field+"depositId", "Hãy chọn phiếu cọc")
+			case deposits[*p.DepositID]:
+				f.add(field+"depositId", "Phiếu cọc đã trừ ở khoản khác")
+			default:
+				deposits[*p.DepositID] = true
+			}
 		default:
 			f.add(field+"method", "Hình thức thanh toán không hợp lệ")
+		}
+		if p.DepositID != nil && p.Method != PaymentDeposit {
+			f.add(field+"depositId", "Chỉ khoản trừ tiền cọc mới có phiếu cọc")
 		}
 		if p.AccountID != nil && !p.Method.NeedsAccount() {
 			f.add(field+"accountId", "Chỉ chọn tài khoản khi chuyển khoản hoặc ví điện tử")
@@ -262,6 +291,28 @@ func (d OrderDraft) ProductIDs() []uuid.UUID {
 
 // Payments returns the checked payments.
 func (d OrderDraft) Payments() []Payment { return d.payments }
+
+// SerialUnitIDs lists the units the order sells, in line order.
+func (d OrderDraft) SerialUnitIDs() []uuid.UUID {
+	var ids []uuid.UUID
+	for _, l := range d.lines {
+		if l.SerialUnitID != nil {
+			ids = append(ids, *l.SerialUnitID)
+		}
+	}
+	return ids
+}
+
+// DepositIDs lists the deposits the order takes off, in payment order.
+func (d OrderDraft) DepositIDs() []uuid.UUID {
+	var ids []uuid.UUID
+	for _, p := range d.payments {
+		if p.DepositID != nil {
+			ids = append(ids, *p.DepositID)
+		}
+	}
+	return ids
+}
 
 // CustomerID returns who bought, or nil.
 func (d OrderDraft) CustomerID() *uuid.UUID { return d.customer }

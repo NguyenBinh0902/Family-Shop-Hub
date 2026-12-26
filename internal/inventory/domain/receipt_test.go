@@ -3,6 +3,7 @@ package domain_test
 import (
 	"errors"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -39,13 +40,13 @@ func TestNewPurchaseReceipt_UC12(t *testing.T) {
 		{LineNo: 1, ProductID: milk, Quantity: 5000_000, UnitCost: 36, LineTotal: 180000},
 		{LineNo: 2, ProductID: sugar, Quantity: 300, UnitCost: 3333, LineTotal: 1000}, // BR-34
 	}
-	if !slices.Equal(s.Lines, want) {
+	if !reflect.DeepEqual(s.Lines, want) {
 		t.Errorf("lines = %+v", s.Lines)
 	}
 	if !slices.Equal(r.ProductIDs(), []uuid.UUID{milk, sugar}) {
 		t.Errorf("product ids = %v", r.ProductIDs())
 	}
-	if got := domain.RestoreReceipt(s).State(); got.ID != id || !slices.Equal(got.Lines, want) {
+	if got := domain.RestoreReceipt(s).State(); got.ID != id || !reflect.DeepEqual(got.Lines, want) {
 		t.Errorf("restore = %+v", got)
 	}
 }
