@@ -5,21 +5,27 @@ import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { isOwnerOf, type Me } from '@/features/auth/session'
+import type { Store } from '@/features/stores/api'
+import { can } from '@/lib/permissions'
 
 type Props = {
   me: Me
   householdId: string | undefined
-  storeId: string | undefined
+  store: Store | undefined
   onLogout: () => void
 }
 
 /** The ☰ menu: what the user may do from here, by role (roles-permissions.md). */
-export function AppMenu({ me, householdId, storeId, onLogout }: Props) {
+export function AppMenu({ me, householdId, store, onLogout }: Props) {
   const [open, setOpen] = useState(false)
   const owner = householdId !== undefined && isOwnerOf(me, householdId)
   const links: { to: string; label: string }[] = []
+  // The store's own screens first (M5 Q5).
+  if (store?.capabilities.includes('core.customer') && can(store.role, 'customer.view')) {
+    links.push({ to: `/stores/${store.id}/customers`, label: 'Khách hàng' })
+  }
   if (owner) {
-    if (storeId) links.push({ to: `/stores/${storeId}/settings`, label: 'Cài đặt cửa hàng' })
+    if (store) links.push({ to: `/stores/${store.id}/settings`, label: 'Cài đặt cửa hàng' })
     links.push(
       { to: `/households/${householdId}/overview`, label: 'Toàn hộ' },
       { to: `/households/${householdId}/stores/new`, label: 'Thêm cửa hàng' },

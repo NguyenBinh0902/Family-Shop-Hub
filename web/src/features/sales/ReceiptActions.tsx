@@ -4,25 +4,25 @@ import { createPortal } from 'react-dom'
 
 import { Button } from '@/components/ui/button'
 
-import type { Order } from './api'
 import {
-  receiptRows,
   savePaper,
   savedPaper,
   shareReceipt,
   type Paper,
+  type Receipt,
   type ReceiptRow,
 } from './receipt'
 
 /**
- * "In" and "Chia sẻ" for an order (UC-21), with the paper width of this
- * device. The receipt sits outside the app's root, shown only when printing.
+ * "In" and "Chia sẻ" for a receipt: an order's (UC-21) or a debt
+ * collection's (M5 Q3), with the paper width of this device. The receipt
+ * sits outside the app's root, shown only when printing.
  */
 export function ReceiptActions({
-  order,
+  receipt,
   showPaper = false,
 }: {
-  order: Order
+  receipt: Receipt
   showPaper?: boolean
 }) {
   const [paper, setPaper] = useState<Paper>(savedPaper)
@@ -44,8 +44,8 @@ export function ReceiptActions({
           className="h-12 text-base"
           onClick={() => {
             setShareError(undefined)
-            shareReceipt(order).catch(() => {
-              setShareError('Không tạo được ảnh hóa đơn, vui lòng thử lại.')
+            shareReceipt(receipt).catch(() => {
+              setShareError('Không tạo được ảnh, vui lòng thử lại.')
             })
           }}
         >
@@ -73,7 +73,7 @@ export function ReceiptActions({
           ))}
         </div>
       )}
-      {createPortal(<PrintedReceipt rows={receiptRows(order)} paper={paper} />, document.body)}
+      {createPortal(<PrintedReceipt rows={receipt.rows} paper={paper} />, document.body)}
     </div>
   )
 }

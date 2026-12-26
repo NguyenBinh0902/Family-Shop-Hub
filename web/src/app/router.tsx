@@ -30,6 +30,9 @@ import { ReceiptFormPage } from '@/features/inventory/ReceiptFormPage'
 import { StockPage } from '@/features/inventory/StockPage'
 import { OrderPage, OrdersPage } from '@/features/sales/OrderPages'
 import { PosPage } from '@/features/sales/PosPage'
+import { CollectionPage } from '@/features/customers/CollectionPage'
+import { CustomerPage } from '@/features/customers/CustomerPage'
+import { CustomersPage } from '@/features/customers/CustomersPage'
 import { HomePage } from '@/routes/HomePage'
 
 import { AppLayout } from './AppLayout'
@@ -75,6 +78,12 @@ export const router = createBrowserRouter([
           { path: 'stores/:storeId/counts', element: <CountsPage /> },
           { path: 'stores/:storeId/counts/new', element: <CountPage /> },
           { path: 'stores/:storeId/counts/:countId', element: <CountDetailPage /> },
+          { path: 'stores/:storeId/customers', element: <CustomersPage /> },
+          { path: 'stores/:storeId/customers/:customerId', element: <CustomerPage /> },
+          {
+            path: 'stores/:storeId/debt-collections/:collectionId',
+            element: <CollectionPage />,
+          },
         ],
       },
     ],

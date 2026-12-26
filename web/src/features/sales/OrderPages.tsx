@@ -21,6 +21,7 @@ import { charCount } from '@/lib/text'
 
 import { useCancelOrder, useOrder, useOrders, type OrderStatus } from './api'
 import { orderStatusLabel, payLabel } from './labels'
+import { orderReceipt } from './receipt'
 import { ReceiptActions } from './ReceiptActions'
 
 const rowClass = 'hover:bg-muted flex min-h-14 items-center justify-between gap-3 px-3 py-2'
@@ -90,7 +91,10 @@ export function OrdersPage() {
                   <span className="font-medium">
                     {o.number} · {formatTime(o.completedAt ?? o.createdAt)}
                   </span>
-                  <span className="text-muted-foreground truncate text-sm">{o.sellerName}</span>
+                  <span className="text-muted-foreground truncate text-sm">
+                    {o.sellerName}
+                    {o.customerName && ` · ${o.customerName}`}
+                  </span>
                 </span>
                 <span className="flex flex-col items-end">
                   <span
@@ -144,6 +148,16 @@ export function OrderPage() {
         <p className="text-muted-foreground text-sm">
           {formatDateTime(o.completedAt ?? o.createdAt)} · {o.sellerName}
         </p>
+        {o.customer && (
+          // M5 Q14: the customer as at the sale; the link opens them as they are now.
+          <Link
+            to={`/stores/${storeId}/customers/${o.customer.id}`}
+            className="text-primary flex min-h-11 items-center text-sm"
+          >
+            Khách: {o.customer.name}
+            {o.customer.phone && ` · ${o.customer.phone}`}
+          </Link>
+        )}
       </div>
       {o.reversal && (
         <div className="border-destructive/40 rounded-xl border p-3 text-sm" role="status">
@@ -203,7 +217,7 @@ export function OrderPage() {
         ))}
       </dl>
       {o.note && <p className="text-sm">Ghi chú: {o.note}</p>}
-      <ReceiptActions order={o} showPaper />
+      <ReceiptActions receipt={orderReceipt(o)} showPaper />
       {canCancel && (
         <Button
           variant="outline"
@@ -226,7 +240,11 @@ export function OrderPage() {
   )
 }
 
-/** UC-20: the reason is required; stock goes back and today's revenue drops. */
+/**
+ * UC-20: the reason is required; stock goes back and today's revenue drops.
+ * A debt not yet collected is dropped with it; once some is collected the
+ * server refuses with DEBT_COLLECTED and says why (M5 Q9).
+ */
 function CancelSheet(props: {
   storeId: string
   orderId: string
