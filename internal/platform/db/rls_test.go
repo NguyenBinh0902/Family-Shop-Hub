@@ -581,6 +581,63 @@ func TestMigrations_DownWithStoreRoles(t *testing.T) {
 	}
 }
 
+// TestMigrations_DownWithCustomers: rolling back 0010 drops customers, so
+// orders must forget theirs (as every M4 order was), or applying it again
+// fails on the foreign key it adds; the order guard allows no other UPDATE,
+// so the rollback lifts it for that. Manual cash entries lose their
+// request hash, which 0010 requires of them, and collections their
+// document, so both go.
+func TestMigrations_DownWithCustomers(t *testing.T) {
+	d := dbtest.NewDB(t)
+	a := seedHousehold(t, d, "0901111111")
+	mustExec(t, d, orderSQL(a, map[string]string{
+		"number": "'261201-010'", "customer_id": lit(a.customer), "customer_name": "'Chị Lan'",
+	}))
+	// A manual entry with its adjustment, and the entry of a collection (M5).
+	rent, fix := kernel.NewID(), kernel.NewID()
+	mustExec(t, d, `INSERT INTO cash_entries (id, household_id, store_id, direction, category, amount, method, occurred_on, source,
+		request_hash, created_by, created_at) VALUES ($1, $2, $3, 'EXPENSE', 'RENT', 5000000, 'CASH', '2026-12-01', 'MANUAL',
+		sha256('a'), $4, now())`, rent, a.household, a.store, a.user)
+	mustExec(t, d, `INSERT INTO cash_entries (id, household_id, store_id, direction, category, amount, method, occurred_on, source,
+		request_hash, adjusts_entry_id, note, created_by, created_at) VALUES ($1, $2, $3, 'EXPENSE', 'RENT', -500000, 'CASH',
+		'2026-12-02', 'MANUAL', sha256('b'), $4, 'Ghi nhầm', $5, now())`, fix, a.household, a.store, rent, a.user)
+	mustExec(t, d, `INSERT INTO cash_entries (id, household_id, store_id, direction, category, amount, method, occurred_on, source,
+		ref_type, ref_id, created_by, created_at) VALUES (gen_random_uuid(), $1, $2, 'INCOME', 'DEBT_COLLECTION', 50000, 'CASH',
+		'2026-12-02', 'SYSTEM', 'debt_collection', $3, $4, now())`, a.household, a.store, a.collection, a.user)
+	systemBefore := count(t, d, "cash_entries WHERE ref_type IS DISTINCT FROM 'debt_collection'")
+
+	ctx := context.Background()
+	sqlDB, err := migrations.OpenDB(d.OwnerURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sqlDB.Close() }()
+	p, err := migrations.NewProvider(sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, 9); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	if n := count(t, d, "sales_orders WHERE customer_id IS NOT NULL"); n != 0 {
+		t.Errorf("%d orders keep a customer that is gone", n)
+	}
+	if n := count(t, d, "sales_orders"); n != 2 {
+		t.Errorf("orders = %d, want 2 (rolling back keeps the sales)", n)
+	}
+	// Manual entries and collections are M5's and go with it; the rest stay.
+	if n := count(t, d, "cash_entries"); n != systemBefore-2 {
+		t.Errorf("cash entries = %d, want %d", n, systemBefore-2)
+	}
+	// The guard is back: an order still cannot be edited.
+	if _, err := d.Owner.Exec(ctx, "UPDATE sales_orders SET total = 1"); err == nil {
+		t.Error("the order guard is off after the rollback")
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+}
+
 func TestMigrations_DownThenUp(t *testing.T) {
 	d := dbtest.NewDB(t)
 	ctx := context.Background()

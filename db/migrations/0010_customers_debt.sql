@@ -142,6 +142,10 @@ REVOKE UPDATE, DELETE, TRUNCATE ON receivables, debt_collections, debt_collectio
 GRANT UPDATE (remaining_amount, status, closed_at) ON receivables TO familyshop_app;
 
 -- +goose Down
+-- Manual entries and adjustments are M5's (UC-26) and lose the request hash
+-- that 0010 requires of them; collection entries lose their document. They
+-- go with the rollback; one statement, so adjustments go with their entry.
+DELETE FROM cash_entries WHERE source = 'MANUAL' OR ref_type = 'debt_collection';
 DROP INDEX cash_entries_adjusts;
 ALTER TABLE cash_entries DROP CONSTRAINT cash_entries_manual_hash;
 ALTER TABLE cash_entries DROP COLUMN request_hash;
@@ -153,4 +157,10 @@ DROP INDEX sales_orders_customer;
 ALTER TABLE sales_orders DROP CONSTRAINT sales_orders_customer_snapshot;
 ALTER TABLE sales_orders DROP COLUMN customer_name, DROP COLUMN customer_phone;
 ALTER TABLE sales_orders DROP CONSTRAINT sales_orders_household_id_customer_id_fkey;
+-- The customers go, so the orders forget theirs, as every M4 order had none;
+-- otherwise applying 0010 again fails on its foreign key. The guard allows
+-- no other UPDATE of an order, so it is lifted for this one statement.
+ALTER TABLE sales_orders DISABLE TRIGGER sales_orders_guard;
+UPDATE sales_orders SET customer_id = NULL WHERE customer_id IS NOT NULL;
+ALTER TABLE sales_orders ENABLE TRIGGER sales_orders_guard;
 DROP TABLE customers;
