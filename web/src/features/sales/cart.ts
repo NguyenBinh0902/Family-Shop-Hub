@@ -4,7 +4,8 @@ import type { DiscountType, PosProduct } from './api'
 
 /**
  * The till's cart. Quantities are API strings ("2", "0.5"); each line keeps
- * the price shown when it was added, which the server checks (Q1).
+ * the price shown when it was added, which the server checks (Q1). A
+ * serial product has a line per unit, of quantity 1 (UC-18).
  */
 export type CartLine = {
   productId: string
@@ -12,6 +13,13 @@ export type CartLine = {
   unit: string
   unitPrice: number
   quantity: string
+  serialUnitId?: string
+  serial?: string
+}
+
+/** What tells cart lines apart: the unit of a serial line, else the product. */
+export function lineKey(l: CartLine): string {
+  return l.serialUnitId ?? l.productId
 }
 
 export type Discount = { type: DiscountType; value: number }
@@ -44,7 +52,28 @@ export function discountAmount(sub: number, d: Discount): number {
 
 /** How many of a product are in the cart, as a number for the tile badge. */
 export function countOf(lines: CartLine[], productId: string): number {
-  return Number(lines.find((l) => l.productId === productId)?.quantity ?? 0)
+  return lines.filter((l) => l.productId === productId).reduce((n, l) => n + Number(l.quantity), 0)
+}
+
+/** Adds a unit of a serial product, once (UC-18). */
+export function addUnit(
+  lines: CartLine[],
+  p: PosProduct,
+  unit: { id: string; serial: string },
+): CartLine[] {
+  if (lines.some((l) => l.serialUnitId === unit.id)) return lines
+  return [
+    ...lines,
+    {
+      productId: p.id,
+      name: p.name,
+      unit: p.unit,
+      unitPrice: p.sellPrice,
+      quantity: '1',
+      serialUnitId: unit.id,
+      serial: unit.serial,
+    },
+  ]
 }
 
 /** Adds one, as a tap on a tile does. */
@@ -59,12 +88,14 @@ export function addOne(lines: CartLine[], p: PosProduct): CartLine[] {
   return setQuantity(lines, p.id, String(Math.floor(Number(lines[i].quantity)) + 1))
 }
 
-export function setQuantity(lines: CartLine[], productId: string, quantity: string): CartLine[] {
-  return lines.map((l) => (l.productId === productId ? { ...l, quantity } : l))
+/** Sets the quantity of the line with key (lineKey). */
+export function setQuantity(lines: CartLine[], key: string, quantity: string): CartLine[] {
+  return lines.map((l) => (lineKey(l) === key ? { ...l, quantity } : l))
 }
 
-export function remove(lines: CartLine[], productId: string): CartLine[] {
-  return lines.filter((l) => l.productId !== productId)
+/** Removes the line with key (lineKey). */
+export function remove(lines: CartLine[], key: string): CartLine[] {
+  return lines.filter((l) => lineKey(l) !== key)
 }
 
 /** Takes the catalog's current prices, after the server answered PRICE_CHANGED (Q1). */

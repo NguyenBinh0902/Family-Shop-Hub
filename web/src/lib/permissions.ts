@@ -12,6 +12,8 @@ export type Permission =
   | 'customer.history.store'
   | 'customer.view'
   | 'debt.collect'
+  | 'deposit.cancel'
+  | 'deposit.create'
   | 'sale.create'
   | 'sale.cancel'
   | 'stock.receive'
@@ -26,6 +28,8 @@ const minimum: Record<Permission, Role> = {
   'customer.history.store': 'STAFF',
   'customer.view': 'STAFF',
   'debt.collect': 'STAFF',
+  'deposit.cancel': 'MANAGER',
+  'deposit.create': 'STAFF',
   'sale.create': 'STAFF',
   'sale.cancel': 'MANAGER',
   'stock.receive': 'STAFF',

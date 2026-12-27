@@ -25,6 +25,7 @@ func toProduct(p domain.ProductState) httpapi.Product {
 		s := i.MinStock.String()
 		out.MinStock = &s
 	}
+	out.WarrantyMonths = i.WarrantyMonths
 	return out
 }
 
@@ -46,6 +47,7 @@ func productInput(b *httpapi.ProductInput) (domain.StockTracking, domain.Product
 	if b.Attributes != nil {
 		in.Attributes = domain.Attributes(*b.Attributes)
 	}
+	in.WarrantyMonths = b.WarrantyMonths
 	return tracking, in, nil
 }
 

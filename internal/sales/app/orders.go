@@ -141,10 +141,29 @@ func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft
 		return OrderView{}, err
 	}
 
+	// UC-19: the deposits the order takes off, locked before their units,
+	// as cancelling a deposit does, and checked against them (BR-18).
+	deposits, err := takeDeposits(ctx, r, scope, draft, &priced)
+	if err != nil {
+		return OrderView{}, err
+	}
 	var lines []StockLine
+	var units []SerialLine
 	for _, l := range priced.Lines() {
-		if l.Tracking == domain.TrackingQuantity {
+		switch {
+		case l.Tracking == domain.TrackingQuantity:
 			lines = append(lines, StockLine{LineNo: l.LineNo, ProductID: l.ProductID, Quantity: l.Quantity})
+		case l.SerialUnitID != nil:
+			units = append(units, SerialLine{LineNo: l.LineNo, ProductID: l.ProductID, UnitID: *l.SerialUnitID,
+				DepositID: priced.DepositFor(*l.SerialUnitID)})
+		}
+	}
+	// UC-18: the units are locked and checked first, so a phone sold by
+	// someone else refuses the order before any counted stock is taken.
+	serials := map[int]domain.SerialCost{}
+	if len(units) > 0 {
+		if serials, err = r.Stock.TakeSerials(ctx, scope, units); err != nil {
+			return OrderView{}, err
 		}
 	}
 	costs := map[int]domain.LineCost{}
@@ -155,13 +174,31 @@ func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft
 	}
 	order, err := priced.Complete(domain.Completion{
 		HouseholdID: scope.HouseholdID, StoreID: scope.StoreID, By: scope.UserID, At: now, Seq: seq, Costs: costs,
-		Customer: customer,
+		Serials: serials, Customer: customer,
 	})
 	if err != nil {
 		return OrderView{}, err
 	}
 	if err := r.Orders.Insert(ctx, order); err != nil {
 		return OrderView{}, err
+	}
+	if len(units) > 0 {
+		sold := make([]SoldSerial, 0, len(units))
+		for _, l := range order.State().SerialLines() {
+			sold = append(sold, SoldSerial{SerialLine: SerialLine{LineNo: l.LineNo, ProductID: l.ProductID,
+				UnitID: *l.SerialUnitID, DepositID: priced.DepositFor(*l.SerialUnitID)}, WarrantyUntil: l.WarrantyUntil})
+		}
+		if err := r.Stock.SellSerials(ctx, scope, order.State().ID, sold); err != nil {
+			return OrderView{}, err
+		}
+	}
+	for _, d := range deposits {
+		if err := d.Apply(order.State().ID); err != nil {
+			return OrderView{}, err
+		}
+		if err := r.Deposits.Update(ctx, *d); err != nil {
+			return OrderView{}, err
+		}
 	}
 	if err := r.Stores.MarkHasTransactions(ctx, scope.HouseholdID, scope.StoreID); err != nil {
 		return OrderView{}, err
@@ -253,4 +290,29 @@ func (s *Service) Order(ctx context.Context, scope tenant.Scope, id uuid.UUID) (
 		return nil
 	})
 	return view, err
+}
+
+// takeDeposits locks the deposits the draft's DEPOSIT payments name and
+// checks them against the order (BR-18, UC-19). It returns them, to apply
+// once the order is written.
+func takeDeposits(ctx context.Context, r Repos, scope tenant.Scope, draft domain.OrderDraft, priced *domain.PricedOrder) ([]*domain.Deposit, error) {
+	ids := draft.DepositIDs()
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	locked, err := r.Deposits.Lock(ctx, scope.HouseholdID, scope.StoreID, ids)
+	if err != nil {
+		return nil, err
+	}
+	refs := make(map[uuid.UUID]domain.DepositRef, len(locked))
+	out := make([]*domain.Deposit, 0, len(locked))
+	for id := range locked {
+		d := locked[id]
+		refs[id] = d.Ref()
+		out = append(out, &d)
+	}
+	if err := priced.TakeDeposits(refs); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

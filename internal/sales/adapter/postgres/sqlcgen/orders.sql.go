@@ -267,29 +267,36 @@ func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) error 
 
 const insertOrderLines = `-- name: InsertOrderLines :exec
 INSERT INTO sales_order_lines (household_id, store_id, order_id, line_no, product_id, product_name, unit, quantity,
-    unit_price, line_total, unit_cost, cost_missing)
+    unit_price, line_total, unit_cost, cost_missing, serial_unit_id, serial, warranty_until)
 SELECT $1, $2, $3, unnest($4::int[]), unnest($5::uuid[]),
     unnest($6::text[]), unnest($7::text[]), unnest($8::bigint[]),
     unnest($9::bigint[]), unnest($10::bigint[]), unnest($11::bigint[]),
-    unnest($12::boolean[])
+    unnest($12::boolean[]),
+    nullif(unnest($13::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
+    nullif(unnest($14::text[]), ''), nullif(unnest($15::date[]), '0001-01-01'::date)
 `
 
 type InsertOrderLinesParams struct {
-	HouseholdID  uuid.UUID
-	StoreID      uuid.UUID
-	OrderID      uuid.UUID
-	LineNos      []int32
-	ProductIds   []uuid.UUID
-	ProductNames []string
-	Units        []string
-	Quantities   []int64
-	UnitPrices   []int64
-	LineTotals   []int64
-	UnitCosts    []int64
-	CostMissing  []bool
+	HouseholdID    uuid.UUID
+	StoreID        uuid.UUID
+	OrderID        uuid.UUID
+	LineNos        []int32
+	ProductIds     []uuid.UUID
+	ProductNames   []string
+	Units          []string
+	Quantities     []int64
+	UnitPrices     []int64
+	LineTotals     []int64
+	UnitCosts      []int64
+	CostMissing    []bool
+	SerialUnitIds  []uuid.UUID
+	Serials        []string
+	WarrantyUntils []time.Time
 }
 
 // COPY is refused on tables with row-level security: batches use unnest.
+// serial_unit_ids, serials and warranty_untils carry the nil UUID, ” and
+// 0001-01-01 for "none" (M6): arrays from Go cannot hold NULL.
 func (q *Queries) InsertOrderLines(ctx context.Context, arg InsertOrderLinesParams) error {
 	_, err := q.db.Exec(ctx, insertOrderLines,
 		arg.HouseholdID,
@@ -304,15 +311,19 @@ func (q *Queries) InsertOrderLines(ctx context.Context, arg InsertOrderLinesPara
 		arg.LineTotals,
 		arg.UnitCosts,
 		arg.CostMissing,
+		arg.SerialUnitIds,
+		arg.Serials,
+		arg.WarrantyUntils,
 	)
 	return err
 }
 
 const insertPayments = `-- name: InsertPayments :exec
-INSERT INTO sales_payments (household_id, store_id, order_id, payment_no, method, account_id, amount, tendered)
+INSERT INTO sales_payments (household_id, store_id, order_id, payment_no, method, account_id, amount, tendered, deposit_id)
 SELECT $1, $2, $3, unnest($4::int[]), unnest($5::text[]),
     nullif(unnest($6::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
-    unnest($7::bigint[]), nullif(unnest($8::bigint[]), -1)
+    unnest($7::bigint[]), nullif(unnest($8::bigint[]), -1),
+    nullif(unnest($9::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid)
 `
 
 type InsertPaymentsParams struct {
@@ -324,10 +335,11 @@ type InsertPaymentsParams struct {
 	AccountIds  []uuid.UUID
 	Amounts     []int64
 	Tendered    []int64
+	DepositIds  []uuid.UUID
 }
 
-// account_ids and tendered carry the nil UUID and -1 for "none": arrays
-// passed through unnest cannot hold NULL from Go.
+// account_ids, deposit_ids and tendered carry the nil UUID and -1 for
+// "none": arrays passed through unnest cannot hold NULL from Go.
 func (q *Queries) InsertPayments(ctx context.Context, arg InsertPaymentsParams) error {
 	_, err := q.db.Exec(ctx, insertPayments,
 		arg.HouseholdID,
@@ -338,6 +350,7 @@ func (q *Queries) InsertPayments(ctx context.Context, arg InsertPaymentsParams) 
 		arg.AccountIds,
 		arg.Amounts,
 		arg.Tendered,
+		arg.DepositIds,
 	)
 	return err
 }
@@ -441,8 +454,56 @@ func (q *Queries) ListCustomerOrders(ctx context.Context, arg ListCustomerOrders
 	return items, nil
 }
 
+const listOrderLabels = `-- name: ListOrderLabels :many
+SELECT id, number, customer_name, customer_phone, completed_at, status FROM sales_orders
+WHERE household_id = $1 AND id = ANY($2::uuid[])
+`
+
+type ListOrderLabelsParams struct {
+	HouseholdID uuid.UUID
+	Ids         []uuid.UUID
+}
+
+type ListOrderLabelsRow struct {
+	ID            uuid.UUID
+	Number        string
+	CustomerName  *string
+	CustomerPhone *string
+	CompletedAt   *time.Time
+	Status        string
+}
+
+// UC-25: the number and customer of orders that sold units, for the
+// warranty lookup. Any store of the household.
+func (q *Queries) ListOrderLabels(ctx context.Context, arg ListOrderLabelsParams) ([]ListOrderLabelsRow, error) {
+	rows, err := q.db.Query(ctx, listOrderLabels, arg.HouseholdID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOrderLabelsRow
+	for rows.Next() {
+		var i ListOrderLabelsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.CustomerName,
+			&i.CustomerPhone,
+			&i.CompletedAt,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrderLines = `-- name: ListOrderLines :many
-SELECT household_id, store_id, order_id, line_no, product_id, product_name, unit, options, quantity, unit_price, line_total, unit_cost, cost_missing, serial_unit_id, serial FROM sales_order_lines
+SELECT household_id, store_id, order_id, line_no, product_id, product_name, unit, options, quantity, unit_price, line_total, unit_cost, cost_missing, serial_unit_id, serial, warranty_until FROM sales_order_lines
 WHERE household_id = $1 AND store_id = $2 AND order_id = $3
 ORDER BY line_no
 `
@@ -478,6 +539,7 @@ func (q *Queries) ListOrderLines(ctx context.Context, arg ListOrderLinesParams) 
 			&i.CostMissing,
 			&i.SerialUnitID,
 			&i.Serial,
+			&i.WarrantyUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -596,7 +658,7 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]ListO
 }
 
 const listPayments = `-- name: ListPayments :many
-SELECT p.household_id, p.store_id, p.order_id, p.payment_no, p.method, p.account_id, p.amount, p.tendered, coalesce(b.bank_name, w.provider, '')::text AS account_name,
+SELECT p.household_id, p.store_id, p.order_id, p.payment_no, p.method, p.account_id, p.amount, p.tendered, p.deposit_id, coalesce(b.bank_name, w.provider, '')::text AS account_name,
     right(coalesce(b.account_number, w.account, ''), 4)::text AS account_last4
 FROM sales_payments p
 LEFT JOIN entity_bank_accounts b ON p.method = 'BANK_TRANSFER' AND b.id = p.account_id
@@ -620,6 +682,7 @@ type ListPaymentsRow struct {
 	AccountID    *uuid.UUID
 	Amount       int64
 	Tendered     *int64
+	DepositID    *uuid.UUID
 	AccountName  string
 	AccountLast4 string
 }
@@ -644,6 +707,7 @@ func (q *Queries) ListPayments(ctx context.Context, arg ListPaymentsParams) ([]L
 			&i.AccountID,
 			&i.Amount,
 			&i.Tendered,
+			&i.DepositID,
 			&i.AccountName,
 			&i.AccountLast4,
 		); err != nil {

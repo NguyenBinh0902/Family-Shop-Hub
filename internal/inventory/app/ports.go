@@ -27,9 +27,11 @@ type Repos struct {
 	Receipts  ReceiptRepository
 	Counts    StockCountRepository
 	Stock     StockRepository
+	Serials   SerialRepository
 	Products  ProductCatalog
 	Stores    StoreInfo
 	Cash      CashRecorder
+	Sales     Sales
 	Audit     AuditLogger
 }
 
@@ -42,6 +44,7 @@ type TxRunner interface {
 // Store is what inventory needs to know about a store.
 type Store struct {
 	QuantityStock      bool  // capability inv.quantity
+	SerialStock        bool  // capability inv.serial (M6)
 	AllowNegativeStock bool  // BR-13
 	ReadOnly           error // why the store accepts no changes, or nil (BR-05)
 }
@@ -70,6 +73,7 @@ type Product struct {
 	Name          string
 	Unit          string
 	QuantityStock bool // stock tracking QUANTITY
+	SerialStock   bool // stock tracking SERIAL
 }
 
 // ProductCatalog is implemented by catalog, which owns products.
@@ -118,6 +122,76 @@ type StockRepository interface {
 	CountLow(ctx context.Context, householdID, storeID uuid.UUID) (int, error)
 }
 
+// SerialMatch is a unit of the household that holds a serial.
+type SerialMatch struct {
+	Serial  kernel.Serial
+	Status  domain.SerialStatus
+	StoreID uuid.UUID
+}
+
+// SerialRepository stores serial units (UC-13, M6).
+type SerialRepository interface {
+	// Insert stores new units, or returns ErrSerialTaken when one of their
+	// serials is already in the household's stock (BR-11).
+	Insert(ctx context.Context, units []domain.SerialUnit) error
+	// Find returns every unit of the household with one of the serials, in
+	// stock or not, newest first for each serial.
+	Find(ctx context.Context, householdID uuid.UUID, serials []kernel.Serial) ([]SerialMatch, error)
+	// Lock returns the store's units among ids, by id, locked until the
+	// transaction ends, in id order; ids of other stores are absent.
+	Lock(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]domain.SerialUnit, error)
+	Update(ctx context.Context, u domain.SerialUnit) error
+	// ListProduct returns up to limit units of a product of the store, by
+	// serial; status nil means all.
+	ListProduct(ctx context.Context, householdID, storeID, productID uuid.UUID, status *domain.SerialStatus, limit int) ([]domain.SerialUnit, error)
+	// Counts returns the units in stock and held of every serial product
+	// of the store that has any.
+	Counts(ctx context.Context, householdID, storeID uuid.UUID) (map[uuid.UUID]SerialCount, error)
+	// Stock returns every SERIAL product of the store with its units, by
+	// name, as stock items (M6 plan Q8).
+	Stock(ctx context.Context, householdID, storeID uuid.UUID) ([]StockItem, error)
+	// Lookup returns every unit of the household that held serial, newest
+	// first, of one store unless storeID is nil (UC-25).
+	Lookup(ctx context.Context, householdID uuid.UUID, serial kernel.Serial, storeID *uuid.UUID) ([]LookupUnit, error)
+}
+
+// LookupUnit is a unit found by the warranty lookup, with its product and
+// store named.
+type LookupUnit struct {
+	domain.SerialUnitState
+	ProductName, StoreName string
+}
+
+// SoldOrder names the order that sold a unit.
+type SoldOrder struct {
+	Number                      string
+	CustomerName, CustomerPhone string
+}
+
+// Hold is the active deposit holding a unit.
+type Hold struct {
+	DepositID                   uuid.UUID
+	Amount                      kernel.Money
+	CustomerName, CustomerPhone string
+}
+
+// Sales is implemented by sales, which owns orders and deposits.
+type Sales interface {
+	Orders(ctx context.Context, householdID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]SoldOrder, error)
+	Holds(ctx context.Context, householdID uuid.UUID, unitIDs []uuid.UUID) (map[uuid.UUID]Hold, error)
+}
+
+// SerialCount is the stock of a serial product: its units in stock, held
+// by deposits, and their cost.
+type SerialCount struct {
+	InStock, Reserved int
+	Value             kernel.Money
+}
+
+// ErrSerialTaken reports a serial already in the household's stock
+// (BR-11), found by the unique index when two receipts raced.
+var ErrSerialTaken = errors.New("inventory: serial in stock")
+
 // StockItem is one line of the stock screen (UC-15). A product never
 // received has OnHand 0 and no AvgCost (Q22).
 type StockItem struct {
@@ -129,6 +203,9 @@ type StockItem struct {
 	MinStock   *kernel.Quantity // nil: no low-stock warning
 	OnHand     kernel.Quantity
 	AvgCost    *kernel.Money // removed for users without cost.view (Q13)
+	// Serial is the units of a serial product, nil for a quantity one;
+	// OnHand is then its units in stock (M6 plan Q8).
+	Serial *SerialCount
 }
 
 // Low reports whether the product is running low: on sale, with a

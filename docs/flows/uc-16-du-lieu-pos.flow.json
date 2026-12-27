@@ -101,7 +101,7 @@
       "label": "StoreInfo",
       "symbol": "internal/sales/app.StoreInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 60,
+      "line": 64,
       "description": "Cửa hàng và tài khoản/ví nhận tiền (tên + 4 số cuối).",
       "status": "implemented"
     },
@@ -125,7 +125,7 @@
       "label": "ProductInfo",
       "symbol": "internal/sales/app.ProductInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 68,
+      "line": 72,
       "description": "Menu của cửa hàng: nhóm theo thứ tự sắp xếp, sản phẩm ACTIVE và isSellable.",
       "status": "implemented"
     },
@@ -137,7 +137,7 @@
       "label": "catalog.Products",
       "symbol": "internal/sales/adapter/catalog.Products.Menu",
       "file": "internal/sales/adapter/catalog/catalog.go",
-      "line": 53,
+      "line": 56,
       "signature": "func (p Products) Menu(ctx context.Context, householdID, storeID uuid.UUID) (app.Menu, error)",
       "description": "Đổi nhóm và sản phẩm của catalog sang kiểu của sales; bỏ sản phẩm serial (Q9).",
       "status": "implemented"
@@ -163,7 +163,7 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 105,
+      "line": 109,
       "description": "Tồn hiện tại của sản phẩm QUANTITY.",
       "status": "implemented"
     },
@@ -188,7 +188,7 @@
       "label": "StockService.Levels",
       "symbol": "internal/inventory/app.(*StockService).Levels",
       "file": "internal/inventory/app/stock_service.go",
-      "line": 132,
+      "line": 133,
       "signature": "func (s *StockService) Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)",
       "description": "Mới: tồn mọi sản phẩm QUANTITY của cửa hàng (chưa nhập thì 0), không khóa, không giá vốn.",
       "status": "implemented"
@@ -391,7 +391,7 @@
       "node": "uc.store",
       "symbol": "internal/sales/domain.ErrCapabilityMissing",
       "file": "internal/sales/domain/errors.go",
-      "line": 29
+      "line": 44
     }
   ],
   "rules": [
@@ -414,7 +414,7 @@
       "text": "POS chỉ hiện sản phẩm ACTIVE, isSellable, không serial.",
       "symbol": "internal/sales/adapter/catalog.Products.Menu",
       "file": "internal/sales/adapter/catalog/catalog.go",
-      "line": 53
+      "line": 56
     }
   ]
 }

@@ -1,0 +1,224 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-19-danh-sach-coc",
+    "name": "Danh sách phiếu cọc",
+    "summary": "Phiếu cọc của cửa hàng, mới nhất trước, lọc theo trạng thái (đang giữ, đã trừ vào đơn, đã hủy), phân trang.",
+    "entrypoint": {
+      "method": "GET",
+      "path": "/api/v1/stores/{storeId}/deposits",
+      "operationId": "listDeposits"
+    },
+    "useCases": [
+      "UC-19"
+    ],
+    "contexts": [
+      "platform",
+      "sales"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-26"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Màn Phiếu cọc hoặc sheet chọn máy ở POS.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.list",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "sales",
+      "label": "ListDeposits",
+      "symbol": "internal/sales/adapter/http.(*Handler).ListDeposits",
+      "file": "internal/sales/adapter/http/deposits.go",
+      "line": 111,
+      "signature": "func (h *Handler) ListDeposits(ctx context.Context, req httpapi.ListDepositsRequestObject) (httpapi.ListDepositsResponseObject, error)",
+      "description": "200 DepositPage.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.list",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "Deposits",
+      "symbol": "internal/sales/app.(*Service).Deposits",
+      "file": "internal/sales/app/deposits.go",
+      "line": 279,
+      "signature": "func (s *Service) Deposits(ctx context.Context, scope tenant.Scope, status *domain.DepositStatus, before *uuid.UUID, limit int) (DepositPage, error)",
+      "description": "Quyền deposit.create; trang tối đa 100.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "StoreInfo",
+      "symbol": "internal/sales/app.StoreInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 64,
+      "description": "Cửa hàng có serial.deposit.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.deposits",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "DepositRepository",
+      "symbol": "internal/sales/app.DepositRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 190,
+      "description": "Danh sách phiếu cọc.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.deposits",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "deposits",
+      "symbol": "table:deposits",
+      "file": "db/migrations/0011_serial.sql",
+      "line": 67,
+      "description": "Phiếu cọc.",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "GET /api/v1/stores/{storeId}/deposits?status&cursor",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.list",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.list",
+      "to": "uc.list",
+      "label": "Deposits(scope, status, cursor, limit)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.list",
+      "to": "port.stores",
+      "label": "Store",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.list",
+      "to": "port.deposits",
+      "label": "List(filter)",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "port.deposits",
+      "to": "tbl.deposits",
+      "label": "ListDeposits (keyset)",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.list",
+      "to": "h.list",
+      "label": "Page[DepositItem]",
+      "order": 7,
+      "path": "happy"
+    },
+    {
+      "id": "e8",
+      "from": "h.list",
+      "to": "user",
+      "label": "200 DepositPage",
+      "order": 8,
+      "path": "happy"
+    },
+    {
+      "id": "e9",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 1,
+      "path": "error",
+      "condition": "không phải thành viên của cửa hàng"
+    },
+    {
+      "id": "e10",
+      "from": "uc.list",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 3,
+      "path": "error",
+      "condition": "limit ngoài 1–100 hoặc trạng thái sai"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "không phải thành viên của cửa hàng",
+      "node": "h.tenant"
+    },
+    {
+      "id": "err.limit",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Tham số không hợp lệ",
+      "condition": "limit ngoài 1–100 hoặc trạng thái sai",
+      "node": "uc.list",
+      "symbol": "internal/sales/app.pageLimit",
+      "file": "internal/sales/app/service.go",
+      "line": 91
+    }
+  ]
+}

@@ -40,16 +40,19 @@ func (p Products) Products(ctx context.Context, householdID, storeID uuid.UUID, 
 }
 
 func product(s catalogdomain.ProductState) domain.Product {
-	return domain.Product{
+	p := domain.Product{
 		ID: s.ID, Name: s.Info.Name, Unit: s.Info.Unit, SellPrice: s.Info.SellPrice,
 		Sellable: s.Status == catalogdomain.ProductStatusActive && s.Info.IsSellable,
 		Tracking: tracking[s.StockTracking],
 	}
+	if s.Info.WarrantyMonths != nil { // only serial products of stores with serial.warranty have one
+		p.WarrantyMonths = *s.Info.WarrantyMonths
+	}
+	return p
 }
 
 // Menu implements app.ProductInfo. Catalog returns only products on sale
-// and marked sellable; serial ones are left out until the till can sell
-// them (M6, Q9).
+// and marked sellable, serial ones included (M6).
 func (p Products) Menu(ctx context.Context, householdID, storeID uuid.UUID) (app.Menu, error) {
 	m, err := p.catalog.Menu(ctx, householdID, storeID)
 	if err != nil {
@@ -60,9 +63,7 @@ func (p Products) Menu(ctx context.Context, householdID, storeID uuid.UUID) (app
 		out.Categories = append(out.Categories, app.MenuCategory{ID: c.ID, Name: c.Name})
 	}
 	for _, s := range m.Products {
-		if pr := product(s); pr.Tracking != domain.TrackingSerial {
-			out.Products = append(out.Products, app.MenuProduct{Product: pr, CategoryID: s.Info.CategoryID})
-		}
+		out.Products = append(out.Products, app.MenuProduct{Product: product(s), CategoryID: s.Info.CategoryID})
 	}
 	return out, nil
 }

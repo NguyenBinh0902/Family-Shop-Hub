@@ -37,6 +37,7 @@ func (s Stores) Store(ctx context.Context, householdID, storeID uuid.UUID) (app.
 	}
 	return app.Store{
 		QuantityStock:      snap.Capabilities.Has(setupdomain.InvQuantity),
+		SerialStock:        snap.Capabilities.Has(setupdomain.InvSerial),
 		AllowNegativeStock: snap.Store.AllowNegativeStock,
 		ReadOnly:           snap.CheckWritable(),
 	}, nil

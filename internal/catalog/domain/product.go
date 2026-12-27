@@ -43,6 +43,7 @@ const maxSellPrice kernel.Money = 100_000_000_000
 type StoreRules struct {
 	QuantityStock bool // capability inv.quantity
 	SerialStock   bool // capability inv.serial
+	Warranty      bool // capability serial.warranty
 	Attributes    []AttributeDef
 }
 
@@ -70,7 +71,10 @@ type ProductInput struct {
 	SellPrice  int64
 	IsSellable bool
 	MinStock   string
-	Attributes Attributes
+	// WarrantyMonths is how long a unit sold is under warranty, nil for
+	// none; serial products of stores with serial.warranty only (BR-12).
+	WarrantyMonths *int
+	Attributes     Attributes
 }
 
 // ProductInfo is the validated, editable description of a product.
@@ -82,7 +86,10 @@ type ProductInfo struct {
 	SellPrice  kernel.Money
 	IsSellable bool
 	MinStock   *kernel.Quantity // low stock threshold, QUANTITY only (UC-15)
-	Attributes Attributes
+	// WarrantyMonths applies to units sold from now on: a unit sold keeps
+	// the warranty it was sold with (BR-12).
+	WarrantyMonths *int
+	Attributes     Attributes
 }
 
 // parseInfo validates in against the store rules and the product's stock
@@ -111,6 +118,16 @@ func parseInfo(in ProductInput, tracking StockTracking, rules StoreRules) (Produ
 			f.add("minStock", "Ngưỡng tồn thấp không được âm")
 		default:
 			info.MinStock = &q
+		}
+	}
+	if m := in.WarrantyMonths; m != nil {
+		switch {
+		case tracking != StockTrackingSerial || !rules.Warranty:
+			f.add("warrantyMonths", "Chỉ đặt bảo hành cho hàng có số serial ở cửa hàng có bảo hành")
+		case *m < 0 || *m > 120:
+			f.add("warrantyMonths", "Bảo hành từ 0 đến 120 tháng")
+		default:
+			info.WarrantyMonths = m
 		}
 	}
 	attrs, err := ValidateAttributes(rules.Attributes, in.Attributes)
@@ -169,7 +186,7 @@ func (p *Product) Input() ProductInput {
 	i := p.s.Info
 	in := ProductInput{
 		CategoryID: i.CategoryID, Name: i.Name, SKU: i.SKU, Unit: i.Unit,
-		SellPrice: int64(i.SellPrice), IsSellable: i.IsSellable, Attributes: i.Attributes,
+		SellPrice: int64(i.SellPrice), IsSellable: i.IsSellable, WarrantyMonths: i.WarrantyMonths, Attributes: i.Attributes,
 	}
 	if i.MinStock != nil {
 		in.MinStock = i.MinStock.String()
@@ -179,10 +196,14 @@ func (p *Product) Input() ProductInput {
 
 // Edit describes what Update changed, for the audit log (BR-26).
 type Edit struct {
-	Changed     bool
-	PriceBefore kernel.Money
-	PriceAfter  kernel.Money
+	Changed                       bool
+	PriceBefore                   kernel.Money
+	PriceAfter                    kernel.Money
+	WarrantyBefore, WarrantyAfter *int
 }
+
+// WarrantyChanged reports whether the warranty changed (M6 plan Q14).
+func (e Edit) WarrantyChanged() bool { return !equalPtr(e.WarrantyBefore, e.WarrantyAfter) }
 
 // PriceChanged reports whether the sell price changed. Orders keep the price
 // they were sold at (BR-16), so only later orders use the new one.
@@ -201,7 +222,8 @@ func (p *Product) Update(in ProductInput, rules StoreRules, now time.Time) (Edit
 			Field: "unit", Message: "Sản phẩm đã có giao dịch, không đổi được đơn vị tính",
 		})
 	}
-	edit := Edit{PriceBefore: p.s.Info.SellPrice, PriceAfter: info.SellPrice}
+	edit := Edit{PriceBefore: p.s.Info.SellPrice, PriceAfter: info.SellPrice,
+		WarrantyBefore: p.s.Info.WarrantyMonths, WarrantyAfter: info.WarrantyMonths}
 	if info.equal(p.s.Info) {
 		return edit, nil
 	}
@@ -253,7 +275,7 @@ func (p *Product) CheckDeletable() error {
 func (i ProductInfo) equal(o ProductInfo) bool {
 	return equalPtr(i.CategoryID, o.CategoryID) && i.Name == o.Name && i.SKU == o.SKU && i.Unit == o.Unit &&
 		i.SellPrice == o.SellPrice && i.IsSellable == o.IsSellable && equalPtr(i.MinStock, o.MinStock) &&
-		equalAttributes(i.Attributes, o.Attributes)
+		equalPtr(i.WarrantyMonths, o.WarrantyMonths) && equalAttributes(i.Attributes, o.Attributes)
 }
 
 func equalPtr[T comparable](a, b *T) bool {

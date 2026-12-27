@@ -45,6 +45,7 @@ import (
 	inventorycatalog "familyshop-hub/internal/inventory/adapter/catalog"
 	inventoryhttp "familyshop-hub/internal/inventory/adapter/http"
 	inventorypg "familyshop-hub/internal/inventory/adapter/postgres"
+	inventorysales "familyshop-hub/internal/inventory/adapter/sales"
 	inventorysetup "familyshop-hub/internal/inventory/adapter/setup"
 	inventoryapp "familyshop-hub/internal/inventory/app"
 	"familyshop-hub/internal/kernel"
@@ -59,6 +60,7 @@ import (
 	reportinghttp "familyshop-hub/internal/reporting/adapter/http"
 	reportingpg "familyshop-hub/internal/reporting/adapter/postgres"
 	reportingapp "familyshop-hub/internal/reporting/app"
+	salescash "familyshop-hub/internal/sales/adapter/cashbook"
 	salescatalog "familyshop-hub/internal/sales/adapter/catalog"
 	salescustomer "familyshop-hub/internal/sales/adapter/customer"
 	saleshttp "familyshop-hub/internal/sales/adapter/http"
@@ -277,9 +279,11 @@ func (b builders) inventory(tx pgx.Tx) inventoryapp.Repos {
 		Receipts:  inventorypg.NewReceipts(tx),
 		Counts:    inventorypg.NewStockCounts(tx),
 		Stock:     inventorypg.NewStock(tx),
+		Serials:   inventorypg.NewSerials(tx),
 		Products:  inventorycatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx))),
 		Stores:    inventorysetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
 		Cash:      inventorycash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
+		Sales:     inventorysales.New(salesapp.NewSaleInfo(salespg.NewLabels(tx))),
 		Audit:     audit.NewWriter(tx, b.clock),
 	}
 }
@@ -322,6 +326,8 @@ func (b builders) sales(tx pgx.Tx) salesapp.Repos {
 		Stock:    salesinventory.New(inventoryapp.NewStockService(b.inventory(tx), b.clock)),
 		// Customer's repositories, not b.customer, which reads sales back.
 		Customers: salescustomer.New(customerapp.NewLedger(customerpg.NewCustomers(tx), customerpg.NewReceivables(tx), b.clock)),
+		Deposits:  salespg.NewDeposits(tx),
+		Cash:      salescash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
 		Audit:     audit.NewWriter(tx, b.clock),
 	}
 }

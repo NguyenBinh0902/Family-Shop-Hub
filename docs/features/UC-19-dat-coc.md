@@ -29,5 +29,14 @@
 - **Given** hủy cọc kiểu giữ tiền **Then** A `IN_STOCK`, không có CashEntry mới, báo cáo "Thu nhập khác" tăng 2.000.000 vào ngày hủy.
 - **Given** đơn bán từ cọc bị hủy (UC-20) **Then** phiếu cọc quay lại `ACTIVE`, A quay lại `RESERVED`.
 
+## Quyết định M6 (plan Q4, Q5, Q10)
+- Mỗi phiếu cọc giữ đúng một máy; khách bắt buộc. Tiền cọc > 0 và ≤ giá bán hiện tại của sản phẩm. Không có hạn cọc.
+- Phiếu cọc có mã UUID v7 do client sinh (như BR-17). Cửa hàng tạm ngưng hoặc đã đóng → `BR-05`. Luật chọn tài khoản/ví như khi bán.
+- Nhận cọc ghi CashEntry `DEPOSIT_RECEIVED` với `ref_type = deposit`; phiếu nhận cọc in cùng khuôn hóa đơn.
+- Khoản `DEPOSIT` của đơn mang `depositId`; số tiền đúng tiền cọc, phiếu `ACTIVE`, đúng máy có trong đơn, nếu không → `BR-18`. Khách của đơn là khách của phiếu. Một đơn nhiều máy trừ được nhiều phiếu.
+- Hủy cọc: lý do bắt buộc. Hoàn tiền luôn hoàn đủ, hình thức và tài khoản mặc định như lúc nhận, người hủy đổi được (chủ repo chốt 26/12/2026). Nhật ký `deposit.cancelled`.
+- Hủy đơn từ cọc: phiếu về `ACTIVE`, máy về `RESERVED`; tiền cọc vẫn ở két nên không có phiếu thu chi mới.
+- Nhận cọc từ nút "Nhận cọc" cạnh từng máy trong danh sách máy ở POS, hoặc từ màn "Phiếu cọc". Trang chủ có thẻ "Đang giữ cọc"; menu ☰ có "Phiếu cọc" (chủ repo chốt 26/12/2026).
+
 ## API gợi ý
 `POST /api/v1/stores/{storeId}/deposits` · `GET .../deposits?status=ACTIVE` · `POST .../deposits/{id}/cancel`

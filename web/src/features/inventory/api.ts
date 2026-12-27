@@ -141,3 +141,49 @@ export function useCount(storeId: string, countId: string) {
       ),
   })
 }
+
+export type SerialCheck = components['schemas']['SerialCheck']
+export type SerialUnit = components['schemas']['SerialUnit']
+export type SerialStatus = components['schemas']['SerialStatus']
+export type WarrantyLookup = components['schemas']['WarrantyLookup']
+
+/** Checks typed serials before the receipt is sent (UC-13, M6 plan Q7). */
+export function useCheckSerials(storeId: string) {
+  return useMutation({
+    mutationFn: async (serials: string[]) =>
+      unwrap(
+        await api.POST('/stores/{storeId}/serial-units/check', {
+          ...path(storeId),
+          body: { serials },
+        }),
+      ),
+  })
+}
+
+/** The units of a serial product, by serial (UC-18): the till asks for IN_STOCK. */
+export function useProductUnits(
+  storeId: string,
+  productId: string | undefined,
+  status?: SerialStatus,
+) {
+  return useQuery({
+    queryKey: ['stores', storeId, 'serial-units', productId, status],
+    enabled: !!productId,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/stores/{storeId}/products/{productId}/serial-units', {
+          params: { path: { storeId, productId: productId ?? '' }, query: { status } },
+          signal,
+        }),
+      ),
+  })
+}
+
+/** Every unit that held a serial at this store (UC-25), newest first. */
+export async function lookupSerial(storeId: string, serial: string): Promise<WarrantyLookup[]> {
+  return unwrap(
+    await api.GET('/stores/{storeId}/serial-units/lookup', {
+      params: { path: { storeId }, query: { serial } },
+    }),
+  )
+}

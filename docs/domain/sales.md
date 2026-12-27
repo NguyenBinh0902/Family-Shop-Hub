@@ -39,7 +39,7 @@ Giảm giá cấp đơn không phân bổ xuống dòng trong MVP; báo cáo l�
 
 **Reversal**: `id`, `household_id`, `store_id`, `order_id`, `reason` (bắt buộc), `created_by`, `created_at` (ngày ghi nhận âm, BR-29), dòng `{order_line_id, quantity, amount, unit_cost}` (MVP: đủ mọi dòng), `total`.
 
-**Deposit** (tiền nhận cọc ghi bằng CashEntry `DEPOSIT_RECEIVED`, mang hình thức và tài khoản; không tạo Payment): `id`, `household_id`, `store_id`, `customer_id` (bắt buộc), `serial_unit_id`, `amount`, `status` (`ACTIVE` \| `APPLIED` \| `CANCELLED`), `applied_order_id`, `cancel_mode` (`REFUND` \| `FORFEIT`), `cancel_reason`, `cancelled_at`, `cancelled_by`, `created_by`, `created_at`.
+**Deposit** (tiền nhận cọc ghi bằng CashEntry `DEPOSIT_RECEIVED`, mang hình thức và tài khoản; không tạo Payment): `id`, `household_id`, `store_id`, `customer_id` (bắt buộc), `serial_unit_id`, `amount`, `status` (`ACTIVE` \| `APPLIED` \| `CANCELLED`), `applied_order_id`, `cancel_mode` (`REFUND` \| `FORFEIT`), `cancel_reason`, `refund_method`, `refund_account_id` (hoàn qua đâu, mặc định như lúc nhận, M6 plan Q5), `cancelled_at`, `cancelled_by`, `method`, `account_id` (lúc nhận), `request_hash`, `created_by`, `created_at`. Payment `DEPOSIT` mang `deposit_id`. Trạng thái: `ACTIVE → APPLIED` (bán), `APPLIED → ACTIVE` (hủy đơn), `ACTIVE → CANCELLED`; DB chỉ cho các chuyển này (M6 plan Q13).
 
 **DiningTable**: `id`, `store_id`, `name`, `sort_order`, `status` (`ACTIVE` \| `ARCHIVED`). Một bàn có tối đa một đơn `OPEN`.
 

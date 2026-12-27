@@ -52,6 +52,9 @@ var tenantTables = map[string]string{
 	"receivables":                 "household_id",
 	"debt_collections":            "household_id",
 	"debt_collection_allocations": "household_id",
+	// M6
+	"serial_units": "household_id",
+	"deposits":     "household_id",
 }
 
 // appendOnly lists the tenant tables the application may only insert into
@@ -76,6 +79,10 @@ var appendOnly = map[string]bool{
 	"receivables":                 true,
 	"debt_collections":            true,
 	"debt_collection_allocations": true,
+	// A unit changes only in where it is, a deposit only in how it ended,
+	// which TestSchema_Q13_SerialChanges covers.
+	"serial_units": true,
+	"deposits":     true,
 }
 
 // deletable lists the tenant tables whose rows may be deleted, with the
@@ -86,7 +93,7 @@ var deletable = map[string]string{
 	"business_entities": "DELETE FROM business_entities WHERE id NOT IN (SELECT business_entity_id FROM stores)",
 	"categories":        "DELETE FROM categories",
 	// A product with no stock history may be deleted (BR-06).
-	"products": "DELETE FROM products WHERE id NOT IN (SELECT product_id FROM stock_levels)",
+	"products": "DELETE FROM products WHERE id NOT IN (SELECT product_id FROM stock_levels) AND id NOT IN (SELECT product_id FROM serial_units)",
 }
 
 type tenantFixture struct {
@@ -94,6 +101,7 @@ type tenantFixture struct {
 	product, supplier, receipt, count uuid.UUID
 	order                             uuid.UUID
 	customer, receivable, collection  uuid.UUID
+	phone, unit, deposit              uuid.UUID
 	codeHash                          []byte
 }
 
@@ -105,6 +113,7 @@ func seedHousehold(t *testing.T, d *dbtest.DB, phone string) tenantFixture {
 		household: kernel.NewID(), user: kernel.NewID(), store: kernel.NewID(), entity: kernel.NewID(), codeHash: sum[:],
 		product: kernel.NewID(), supplier: kernel.NewID(), receipt: kernel.NewID(), count: kernel.NewID(),
 		order: kernel.NewID(), customer: kernel.NewID(), receivable: kernel.NewID(), collection: kernel.NewID(),
+		phone: kernel.NewID(), unit: kernel.NewID(), deposit: kernel.NewID(),
 	}
 	now := time.Now()
 	mustExec(t, d, "INSERT INTO users VALUES ($1, $2, 'Test', 'hash', 'ACTIVE', $3)", f.user, phone, now)
@@ -175,6 +184,16 @@ func seedHousehold(t *testing.T, d *dbtest.DB, phone string) tenantFixture {
 		f.collection, f.household, f.store, f.customer, f.user, now)
 	mustExec(t, d, `INSERT INTO debt_collection_allocations (household_id, store_id, collection_id, receivable_id, amount)
 		VALUES ($1, $2, $3, $4, 10000)`, f.household, f.store, f.collection, f.receivable)
+	// M6: a phone received on the receipt and held by a deposit.
+	mustExec(t, d, `INSERT INTO products (id, household_id, store_id, name, unit, sell_price, is_sellable, stock_tracking,
+		warranty_months, created_at, updated_at) VALUES ($1, $2, $3, 'iPhone', 'máy', 21000000, true, 'SERIAL', 12, $4, $4)`,
+		f.phone, f.household, f.store, now)
+	mustExec(t, d, `INSERT INTO serial_units (id, household_id, store_id, product_id, serial, unit_cost, status, receipt_id, created_at)
+		VALUES ($1, $2, $3, $4, $5, 18000000, 'IN_STOCK', $6, $7)`, f.unit, f.household, f.store, f.phone, "IMEI"+phone, f.receipt, now)
+	mustExec(t, d, `INSERT INTO deposits (id, household_id, store_id, customer_id, serial_unit_id, amount, method, status, request_hash,
+		created_by, created_at) VALUES ($1, $2, $3, $4, $5, 2000000, 'CASH', 'ACTIVE', sha256('d'), $6, $7)`,
+		f.deposit, f.household, f.store, f.customer, f.unit, f.user, now)
+	mustExec(t, d, "UPDATE serial_units SET status = 'RESERVED', reserved_deposit_id = $1 WHERE id = $2", f.deposit, f.unit)
 	return f
 }
 
@@ -332,6 +351,8 @@ func TestRLS_BR01_UnfilteredQueries(t *testing.T) {
 		"receivables":                 "INSERT INTO receivables (id, household_id, store_id, customer_id, order_id, order_number, original_amount, remaining_amount, status, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '" + b.customer.String() + "', gen_random_uuid(), 'x', 1, 1, 'OPEN', now())",
 		"debt_collections":            "INSERT INTO debt_collections (id, household_id, store_id, customer_id, amount, method, debt_after, request_hash, created_by, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '" + b.customer.String() + "', 1, 'CASH', 0, sha256('x'), '" + a.user.String() + "', now())",
 		"debt_collection_allocations": "INSERT INTO debt_collection_allocations (household_id, store_id, collection_id, receivable_id, amount) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.collection.String() + "', gen_random_uuid(), 1)",
+		"serial_units":                "INSERT INTO serial_units (id, household_id, store_id, product_id, serial, unit_cost, status, receipt_id, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '" + b.phone.String() + "', 'XYZ123', 0, 'IN_STOCK', '" + b.receipt.String() + "', now())",
+		"deposits":                    "INSERT INTO deposits (id, household_id, store_id, customer_id, serial_unit_id, amount, method, status, request_hash, created_by, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '" + b.customer.String() + "', '" + b.unit.String() + "', 1, 'CASH', 'CANCELLED', sha256('x'), '" + a.user.String() + "', now())",
 		"audit_logs":                  "INSERT INTO audit_logs (id, household_id, actor_id, action, target_type, target_id, occurred_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + a.user.String() + "', 'x', 'x', gen_random_uuid(), now())",
 	}
 	for table := range tenantTables {

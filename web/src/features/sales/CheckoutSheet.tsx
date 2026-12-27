@@ -16,7 +16,20 @@ import type { DiscountType, OrderInput, PosCatalog, SalePaymentMethod } from './
 import { cashSuggestions, discountAmount, subtotal, type CartLine } from './cart'
 import { payLabel, payMethods } from './labels'
 
-type PaymentRow = { method: SalePaymentMethod; accountId: string; amount: string; tendered: string }
+type PaymentRow = {
+  method: SalePaymentMethod
+  accountId: string
+  amount: string
+  tendered: string
+  depositId?: string // the deposit a DEPOSIT row takes off (UC-19)
+}
+
+/** A deposit the order takes off: its amount and its customer (UC-19). */
+export type CheckoutDeposit = {
+  id: string
+  amount: number
+  customer: { id: string; name: string; phone?: string }
+}
 
 const discountLabel: Record<DiscountType, string> = {
   NONE: 'Không giảm',
@@ -29,7 +42,9 @@ const discountLabel: Record<DiscountType, string> = {
  * total; "Thêm hình thức" splits it, e.g. transfer plus cash (TAX-02).
  * The customer row on top names who buys (M5 Q6); "Ghi nợ" puts all or
  * part of the total on their account and asks for one when none is chosen
- * (BR-19, Q1). Closing the sheet keeps the cart as it was.
+ * (BR-19, Q1). Sold from a deposit (UC-19), the deposit is taken off first
+ * and the customer is the deposit's. Closing the sheet keeps the cart as
+ * it was.
  */
 export function CheckoutSheet(props: {
   storeId: string
@@ -40,15 +55,26 @@ export function CheckoutSheet(props: {
   pending: boolean
   error: unknown
   onSubmit: (body: Omit<OrderInput, 'id' | 'lines'>) => void
+  deposit?: CheckoutDeposit
 }) {
   const c = props.catalog
+  const deposit = props.deposit
   const [discountType, setDiscountType] = useState<DiscountType>('NONE')
   const [discountText, setDiscountText] = useState('')
-  const [rows, setRows] = useState<PaymentRow[]>([
-    { method: 'CASH', accountId: '', amount: '', tendered: '' },
-  ])
+  const [rows, setRows] = useState<PaymentRow[]>(() => {
+    const cash: PaymentRow = { method: 'CASH', accountId: '', amount: '', tendered: '' }
+    if (!deposit) return [cash]
+    const off: PaymentRow = {
+      ...cash,
+      method: 'DEPOSIT',
+      amount: String(deposit.amount),
+      depositId: deposit.id,
+    }
+    // A deposit of the whole price pays it all (UC-19).
+    return deposit.amount >= subtotal(props.lines) ? [off] : [off, cash]
+  })
   const [note, setNote] = useState('')
-  const [customer, setCustomer] = useState<PickedCustomer>()
+  const [customer, setCustomer] = useState<PickedCustomer | undefined>(deposit?.customer)
   // Picking opens from the customer row, or from "Ghi nợ" on a payment
   // row, which then becomes the debt once someone is chosen.
   const [picking, setPicking] = useState<{ debtRow?: number }>()
@@ -59,9 +85,17 @@ export function CheckoutSheet(props: {
   const discountValue = parseMoneyInput(discountText) ?? 0
   const discount = discountAmount(sub, { type: discountType, value: discountValue })
   const total = sub - discount
-  // One payment pays it all; with several, each says how much.
-  const amountOf = (r: PaymentRow) => (rows.length === 1 ? total : (parseMoneyInput(r.amount) ?? 0))
+  // One payment pays it all; with several, each says how much. Beside a
+  // deposit, one other payment pays the rest.
+  const amountOf = (r: PaymentRow) => {
+    if (r.depositId) return deposit?.amount ?? 0
+    if (rows.length === 1) return total
+    if (deposit && rows.length === 2) return total - deposit.amount
+    return parseMoneyInput(r.amount) ?? 0
+  }
   const paid = rows.reduce((sum, r) => sum + amountOf(r), 0)
+  // Several payments besides the deposit: each says how much, and can go.
+  const split = rows.filter((r) => !r.depositId).length > 1
   const accountsFor = (m: SalePaymentMethod) => c.accounts.filter((a) => a.method === m)
 
   function update(i: number, change: Partial<PaymentRow>) {
@@ -85,6 +119,7 @@ export function CheckoutSheet(props: {
       const amount = amountOf(r)
       if (amount <= 0) problems[`payments[${String(i)}].amount`] = 'Nhập số tiền'
       const p: OrderInput['payments'][number] = { method: r.method, amount }
+      if (r.depositId) p.depositId = r.depositId
       if (r.accountId) p.accountId = r.accountId
       else if (accountsFor(r.method).length > 1)
         problems[`payments[${String(i)}].accountId`] = 'Chọn tài khoản nhận'
@@ -138,6 +173,7 @@ export function CheckoutSheet(props: {
                   type="button"
                   className="flex min-h-11 min-w-0 flex-1 flex-col justify-center text-left"
                   aria-label={`Khách hàng: ${customer.name}. Đổi khách`}
+                  disabled={!!deposit} // the deposit's customer buys (UC-19)
                   onClick={() => {
                     setPicking({})
                   }}
@@ -148,16 +184,18 @@ export function CheckoutSheet(props: {
                     {(customer.debt ?? 0) > 0 && ` · đang nợ ${formatMoney(customer.debt ?? 0)}`}
                   </span>
                 </button>
-                <Button
-                  variant="ghost"
-                  className="size-11"
-                  aria-label="Bỏ chọn khách"
-                  onClick={() => {
-                    setCustomer(undefined)
-                  }}
-                >
-                  <X aria-hidden />
-                </Button>
+                {!deposit && (
+                  <Button
+                    variant="ghost"
+                    className="size-11"
+                    aria-label="Bỏ chọn khách"
+                    onClick={() => {
+                      setCustomer(undefined)
+                    }}
+                  >
+                    <X aria-hidden />
+                  </Button>
+                )}
               </div>
             ) : (
               <button
@@ -237,6 +275,17 @@ export function CheckoutSheet(props: {
           <fieldset className="flex flex-col gap-3">
             <legend className="mb-1 text-sm font-medium">Khách trả</legend>
             {rows.map((r, i) => {
+              if (r.depositId) {
+                return (
+                  <p
+                    key={i}
+                    className="bg-muted flex min-h-12 items-center justify-between rounded-xl px-3 font-medium"
+                  >
+                    <span>{payLabel.DEPOSIT}</span>
+                    <span>{formatMoney(amountOf(r))}</span>
+                  </p>
+                )
+              }
               const own = accountsFor(r.method)
               const amount = amountOf(r)
               const tendered = parseMoneyInput(r.tendered)
@@ -263,7 +312,7 @@ export function CheckoutSheet(props: {
                         </button>
                       ))}
                     </div>
-                    {rows.length > 1 && (
+                    {split && (
                       <Button
                         variant="ghost"
                         className="size-11"
@@ -284,7 +333,12 @@ export function CheckoutSheet(props: {
                   {r.method === 'DEBT' && customer && (
                     <p className="text-muted-foreground text-sm">Ghi vào nợ của {customer.name}</p>
                   )}
-                  {rows.length > 1 && (
+                  {deposit && !split && (
+                    <p className="text-sm">
+                      Trả thêm <b>{formatMoney(amount)}</b>
+                    </p>
+                  )}
+                  {split && (
                     <Field
                       label="Số tiền"
                       inputMode="numeric"
@@ -366,16 +420,14 @@ export function CheckoutSheet(props: {
                   : `Thừa ${formatMoney(paid - total)}`}
               </p>
             )}
-            {rows.length < 3 && (
+            {rows.length < (deposit ? 4 : 3) && (
               <Button
                 variant="outline"
                 className="h-11"
                 onClick={() => {
-                  // The first payment keeps what it covered; the new one takes the rest.
-                  const first = rows.length === 1 ? { ...rows[0], amount: String(total) } : rows[0]
+                  // Each payment keeps what it covered; the new one takes the rest.
                   setRows([
-                    first,
-                    ...rows.slice(1),
+                    ...rows.map((r) => (r.depositId ? r : { ...r, amount: String(amountOf(r)) })),
                     {
                       method: 'BANK_TRANSFER',
                       accountId: autoAccount('BANK_TRANSFER'),

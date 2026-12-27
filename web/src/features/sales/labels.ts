@@ -13,7 +13,7 @@ export const payLabel: Record<SalePaymentMethod, string> = {
   BANK_TRANSFER: 'Chuyển khoản',
   EWALLET: 'Ví điện tử',
   DEBT: 'Ghi nợ',
-  DEPOSIT: 'Tiền đặt cọc',
+  DEPOSIT: 'Trừ tiền cọc',
 }
 
 export const orderStatusLabel: Record<OrderStatus, string> = {

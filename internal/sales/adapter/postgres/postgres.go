@@ -18,6 +18,7 @@ import (
 // expect.
 var constraintErrors = map[string]error{
 	"sales_orders_pkey": app.ErrDuplicate,
+	"deposits_pkey":     app.ErrDuplicate,
 }
 
 func wrap(op string, err error) error {

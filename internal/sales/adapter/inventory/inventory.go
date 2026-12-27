@@ -74,3 +74,65 @@ func (s Stock) Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.
 func (s Stock) Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error) {
 	return s.stock.Levels(ctx, scope)
 }
+
+func inventoryLine(l app.SerialLine) inventoryapp.SerialLine {
+	return inventoryapp.SerialLine{LineNo: l.LineNo, ProductID: l.ProductID, UnitID: l.UnitID, DepositID: l.DepositID}
+}
+
+// TakeSerials implements app.Stock. Inventory names the order's own lines
+// in its BR-11 fields, so they pass through.
+func (s Stock) TakeSerials(ctx context.Context, scope tenant.Scope, lines []app.SerialLine) (map[int]domain.SerialCost, error) {
+	in := make([]inventoryapp.SerialLine, len(lines))
+	for i, l := range lines {
+		in[i] = inventoryLine(l)
+	}
+	taken, err := s.stock.TakeSerials(ctx, scope, in)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int]domain.SerialCost, len(taken))
+	for no, t := range taken {
+		out[no] = domain.SerialCost{Serial: t.Serial, UnitCost: t.UnitCost}
+	}
+	return out, nil
+}
+
+// SellSerials implements app.Stock.
+func (s Stock) SellSerials(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, lines []app.SoldSerial) error {
+	in := make([]inventoryapp.SoldSerial, len(lines))
+	for i, l := range lines {
+		in[i] = inventoryapp.SoldSerial{SerialLine: inventoryLine(l.SerialLine), WarrantyUntil: l.WarrantyUntil}
+	}
+	return s.stock.SellSerials(ctx, scope, orderID, in)
+}
+
+// UnsellSerials implements app.Stock.
+func (s Stock) UnsellSerials(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID, lines []app.UnsoldSerial) error {
+	in := make([]inventoryapp.UnsoldSerial, len(lines))
+	for i, l := range lines {
+		in[i] = inventoryapp.UnsoldSerial{UnitID: l.UnitID, UnitCost: l.UnitCost, DepositID: l.DepositID}
+	}
+	return s.stock.UnsellSerials(ctx, scope, orderID, reversalID, in)
+}
+
+// SerialUnit implements app.Stock.
+func (s Stock) SerialUnit(ctx context.Context, scope tenant.Scope, unitID uuid.UUID) (app.HeldUnit, error) {
+	u, err := s.stock.SerialUnit(ctx, scope, unitID)
+	if errors.Is(err, inventoryapp.ErrNotFound) {
+		return app.HeldUnit{}, fmt.Errorf("serial unit %s: %w", unitID, app.ErrNotFound)
+	}
+	if err != nil {
+		return app.HeldUnit{}, err
+	}
+	return app.HeldUnit{ProductID: u.ProductID, Serial: u.Serial}, nil
+}
+
+// ReserveSerial implements app.Stock.
+func (s Stock) ReserveSerial(ctx context.Context, scope tenant.Scope, unitID, depositID uuid.UUID) error {
+	return s.stock.ReserveSerial(ctx, scope, unitID, depositID)
+}
+
+// ReleaseSerial implements app.Stock.
+func (s Stock) ReleaseSerial(ctx context.Context, scope tenant.Scope, unitID, depositID uuid.UUID) error {
+	return s.stock.ReleaseSerial(ctx, scope, unitID, depositID)
+}

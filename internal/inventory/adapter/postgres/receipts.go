@@ -87,10 +87,20 @@ func (r Receipts) Get(ctx context.Context, householdID, storeID, id uuid.UUID) (
 	if err != nil {
 		return app.ReceiptView{}, wrap("list purchase receipt lines", err)
 	}
+	// UC-13: the units each line brought in, by serial.
+	units, err := r.q.ListReceiptUnits(ctx, sqlcgen.ListReceiptUnitsParams{HouseholdID: householdID, StoreID: storeID, ReceiptID: id})
+	if err != nil {
+		return app.ReceiptView{}, wrap("list receipt units", err)
+	}
+	byProduct := map[uuid.UUID][]domain.ReceiptSerial{}
+	for _, u := range units {
+		byProduct[u.ProductID] = append(byProduct[u.ProductID], domain.ReceiptSerial{
+			Serial: kernel.Serial(u.Serial), UnitCost: kernel.Money(u.UnitCost)})
+	}
 	for _, l := range lines {
 		view.Lines = append(view.Lines, domain.ReceiptLine{
 			LineNo: int(l.LineNo), ProductID: l.ProductID, Quantity: kernel.Quantity(l.Quantity),
-			UnitCost: kernel.Money(l.UnitCost), LineTotal: kernel.Money(l.LineTotal),
+			UnitCost: kernel.Money(l.UnitCost), LineTotal: kernel.Money(l.LineTotal), Serials: byProduct[l.ProductID],
 		})
 		view.Products = append(view.Products, app.LineProduct{Name: l.ProductName, Unit: l.Unit})
 	}

@@ -52,7 +52,7 @@
       "label": "ListStock",
       "symbol": "internal/inventory/adapter/http.(*Handler).ListStock",
       "file": "internal/inventory/adapter/http/stock.go",
-      "line": 11,
+      "line": 17,
       "signature": "func (h *Handler) ListStock(ctx context.Context, req httpapi.ListStockRequestObject) (httpapi.ListStockResponseObject, error)",
       "description": "Đọc filter (all | low), gọi ListStock, trả 200 với danh sách đủ (không phân trang, Q4).",
       "status": "implemented"
@@ -65,7 +65,7 @@
       "label": "ListStock",
       "symbol": "internal/inventory/app.(*Service).ListStock",
       "file": "internal/inventory/app/stock.go",
-      "line": 13,
+      "line": 14,
       "signature": "func (s *Service) ListStock(ctx context.Context, scope tenant.Scope, lowOnly bool) ([]StockItem, error)",
       "description": "Kiểm tra stock.view, đọc trong transaction chỉ đọc; bỏ AvgCost khi người xem không có cost.view.",
       "rules": [
@@ -98,7 +98,7 @@
       "label": "StoreInfo",
       "symbol": "internal/inventory/app.StoreInfo",
       "file": "internal/inventory/app/ports.go",
-      "line": 59,
+      "line": 62,
       "description": "hỏi setup về cửa hàng, đánh dấu cửa hàng đã có giao dịch.",
       "status": "implemented"
     },
@@ -110,7 +110,7 @@
       "label": "StockRepository",
       "symbol": "internal/inventory/app.StockRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 107,
+      "line": 111,
       "description": "Lock, Save, AddMovements. List và CountLow phục vụ UC-15.",
       "status": "implemented"
     },
@@ -122,7 +122,7 @@
       "label": "StockItem",
       "symbol": "internal/inventory/app.StockItem",
       "file": "internal/inventory/app/ports.go",
-      "line": 123,
+      "line": 197,
       "description": "Kiểu đọc của app (không phải domain): một dòng màn Tồn kho — sản phẩm, đơn vị, nhóm, trạng thái, min_stock, tồn, giá vốn, cờ Sắp hết.",
       "status": "implemented"
     },
@@ -376,7 +376,7 @@
       "name": "StockItem",
       "symbol": "internal/inventory/app.StockItem",
       "file": "internal/inventory/app/ports.go",
-      "line": 123,
+      "line": 197,
       "description": "Một dòng màn Tồn kho (kiểu đọc của app).",
       "fields": [
         {
@@ -462,28 +462,28 @@
       "text": "Sắp hết: sản phẩm QUANTITY đang bán, có min_stock và tồn ≤ min_stock; không đặt min_stock hoặc ngừng bán thì không bao giờ xuất hiện.",
       "symbol": "query:ListStock",
       "file": "db/queries/inventory/stock.sql",
-      "line": 27
+      "line": 30
     },
     {
       "id": "Q22",
       "text": "Sản phẩm chưa có dòng stock_levels coi tồn = 0.",
       "symbol": "query:ListStock",
       "file": "db/queries/inventory/stock.sql",
-      "line": 27
+      "line": 30
     },
     {
       "id": "Q13",
       "text": "Giá vốn chỉ hiện ở màn Tồn kho cho người có cost.view.",
       "symbol": "internal/inventory/app.(*Service).ListStock",
       "file": "internal/inventory/app/stock.go",
-      "line": 13
+      "line": 14
     },
     {
       "id": "Q4",
       "text": "Danh sách tồn trả đủ, không phân trang; sắp theo tên.",
       "symbol": "query:ListStock",
       "file": "db/queries/inventory/stock.sql",
-      "line": 27
+      "line": 30
     }
   ]
 }

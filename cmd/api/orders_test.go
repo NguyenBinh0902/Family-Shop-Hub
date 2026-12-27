@@ -79,7 +79,7 @@ func TestOrders_UC16_CashSale(t *testing.T) {
 
 	o := e.sell(boss, st, orderBody(map[string]any{"note": " ít bơ "}, []map[string]any{cashPaid(30000, 50000)},
 		orderLine(bread, "2", 15000)))
-	if o.Status != httpapi.COMPLETED || o.Number != "261201-001" || o.BusinessDate.String() != "2026-12-01" ||
+	if o.Status != httpapi.OrderStatusCOMPLETED || o.Number != "261201-001" || o.BusinessDate.String() != "2026-12-01" ||
 		o.Subtotal != 30000 || o.Total != 30000 || o.DiscountAmount != 0 || o.Discount.Type != httpapi.DiscountTypeNONE ||
 		o.Note != "ít bơ" || o.SellerName != "Nguyễn Văn A" || o.CreatedBy.String() != boss.id || o.Reversal != nil ||
 		o.CompletedAt == nil || !o.CompletedAt.Equal(e.clock.t) {
@@ -374,7 +374,8 @@ func TestOrders_UC16_Refused(t *testing.T) {
 
 	wantField(t, e.postOrder(boss, st, orderBody(nil, cash, orderLine(flour, "1", 0))), "lines[0].productId")
 	wantField(t, e.postOrder(boss, st, orderBody(nil, cash, orderLine(tea, "1", 15000))), "lines[0].productId")
-	wantField(t, e.postOrder(boss, shop, orderBody(nil, cash, orderLine(iphone, "1", 15000))), "lines[0].productId")
+	// M6: a serial product is sold by the unit (UC-18).
+	wantField(t, e.postOrder(boss, shop, orderBody(nil, cash, orderLine(iphone, "1", 15000))), "lines[0].serialUnitId")
 	wantField(t, e.postOrder(boss, st, orderBody(map[string]any{"id": uuid.New()}, cash, orderLine(bread, "1", 15000))), "id")
 	wantField(t, e.postOrder(boss, st, orderBody(nil, cash, orderLine(bread, "0.0005", 15000))), "lines[0].quantity")
 	wantField(t, e.postOrder(boss, st, orderBody(nil, cash, orderLine(bread, "1", 15000), orderLine(bread, "1", 15000))),
@@ -383,8 +384,9 @@ func TestOrders_UC16_Refused(t *testing.T) {
 		orderLine(bread, "1", 15000))), "payments[0].method")
 	wantField(t, e.postOrder(boss, st, orderBody(nil, []map[string]any{cashPaid(15000, 10000)}, orderLine(bread, "1", 15000))),
 		"payments[0].tendered")
+	// M6: a DEPOSIT payment names its deposit (UC-19).
 	wantField(t, e.postOrder(boss, st, orderBody(nil, []map[string]any{{"method": "DEPOSIT", "amount": 15000}},
-		orderLine(bread, "1", 15000))), "payments[0].method")
+		orderLine(bread, "1", 15000))), "payments[0].depositId")
 	wantField(t, e.postOrder(boss, st, orderBody(map[string]any{"discount": map[string]any{"type": "HALF", "value": 1}}, cash,
 		orderLine(bread, "1", 15000))), "discount.type")
 	e.postOrder(boss, st, orderBody(nil, []map[string]any{{"method": "DEBT", "amount": 15000}}, orderLine(bread, "1", 15000))).
@@ -470,7 +472,7 @@ func TestOrders_UC20_Cancel(t *testing.T) {
 	r := e.cancel(manager, st, o.Id, "  Khách đổi ý ")
 	r.want(http.StatusOK, "")
 	got := decode[httpapi.Order](t, r)
-	if got.Status != httpapi.CANCELLED || got.Reversal == nil || got.Reversal.Reason != "Khách đổi ý" || got.Reversal.Total != 35000 ||
+	if got.Status != httpapi.OrderStatusCANCELLED || got.Reversal == nil || got.Reversal.Reason != "Khách đổi ý" || got.Reversal.Total != 35000 ||
 		!got.Reversal.CancelledAt.Equal(e.clock.t) || got.Reversal.CancelledByName == "" || got.Total != 35000 || got.Number != o.Number {
 		t.Fatalf("cancelled = %+v, reversal %+v", got, got.Reversal)
 	}

@@ -4,13 +4,14 @@
   "meta": {
     "slug": "uc-20-huy-don",
     "name": "Hủy đơn",
-    "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction. Đơn nợ chưa thu thì khoản nợ thành VOIDED; đã thu một phần thì từ chối (M5).",
+    "summary": "Quản lý hoặc Chủ hộ hủy một đơn đã hoàn tất kèm lý do: đơn bị khóa, phiếu đảo ghi đủ mọi dòng vào ngày hủy, hàng về kho theo giá vốn lúc bán, đơn chuyển CANCELLED, nhật ký ghi lại; tất cả trong một transaction. Đơn nợ chưa thu thì khoản nợ thành VOIDED; đã thu một phần thì từ chối (M5). Máy serial (M6) về IN_STOCK, movement SALE_REVERSAL +1 theo giá vốn lúc bán. Đơn trừ cọc: phiếu cọc về ACTIVE, máy về RESERVED, không có phiếu thu chi mới.",
     "entrypoint": {
       "method": "POST",
       "path": "/api/v1/stores/{storeId}/orders/{orderId}/cancel",
       "operationId": "cancelOrder"
     },
     "useCases": [
+      "UC-19",
       "UC-20"
     ],
     "contexts": [
@@ -22,8 +23,7 @@
       "setup"
     ],
     "status": "implemented",
-    "updatedAt": "2026-12-26",
-    "commit": "f45e0d5"
+    "updatedAt": "2026-12-26"
   },
   "nodes": [
     {
@@ -57,7 +57,7 @@
       "label": "CancelOrder",
       "symbol": "internal/sales/adapter/http.(*Handler).CancelOrder",
       "file": "internal/sales/adapter/http/orders.go",
-      "line": 112,
+      "line": 124,
       "signature": "func (h *Handler) CancelOrder(ctx context.Context, req httpapi.CancelOrderRequestObject) (httpapi.CancelOrderResponseObject, error)",
       "description": "Đọc lý do từ body, gọi CancelOrder, trả đơn đã hủy kèm phiếu đảo.",
       "status": "implemented"
@@ -70,7 +70,7 @@
       "label": "CancelOrder",
       "symbol": "internal/sales/app.(*Service).CancelOrder",
       "file": "internal/sales/app/cancel.go",
-      "line": 20,
+      "line": 22,
       "signature": "func (s *Service) CancelOrder(ctx context.Context, scope tenant.Scope, id uuid.UUID, reason string) (OrderView, error)",
       "description": "Quyền sale.cancel; trong một transaction: cửa hàng ghi được, khóa đơn, tạo phiếu đảo, hoàn kho dòng QUANTITY theo giá vốn lúc bán, ghi phiếu đảo và đổi trạng thái đơn, ghi nhật ký có lý do.",
       "rules": [
@@ -105,7 +105,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 162,
+      "line": 285,
       "description": "Đọc đơn có khóa, ghi phiếu đảo và đổi trạng thái.",
       "status": "implemented"
     },
@@ -117,7 +117,7 @@
       "label": "postgres.Orders",
       "symbol": "internal/sales/adapter/postgres.Orders.Cancel",
       "file": "internal/sales/adapter/postgres/orders.go",
-      "line": 197,
+      "line": 225,
       "signature": "func (r Orders) Cancel(ctx context.Context, cancelled domain.Order, reversal domain.Reversal) error",
       "description": "Cài đặt bằng sqlc trên transaction hiện tại.",
       "status": "implemented"
@@ -193,7 +193,7 @@
       "label": "ProductInfo",
       "symbol": "internal/sales/app.ProductInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 68,
+      "line": 72,
       "description": "Hỏi catalog sản phẩm nào theo dõi tồn số lượng (không lưu trên dòng đơn vì không bao giờ đổi, BR-07).",
       "status": "implemented"
     },
@@ -217,7 +217,7 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 105,
+      "line": 109,
       "description": "Hoàn kho dòng QUANTITY.",
       "status": "implemented"
     },
@@ -259,7 +259,7 @@
       "label": "AuditLogger",
       "symbol": "internal/sales/app.AuditLogger",
       "file": "internal/sales/app/ports.go",
-      "line": 211,
+      "line": 334,
       "description": "Ghi nhật ký sales_order.cancelled: người hủy, lý do, trạng thái trước và sau.",
       "rules": [
         "BR-26"
@@ -289,7 +289,7 @@
       "label": "Customers",
       "symbol": "internal/sales/app.Customers",
       "file": "internal/sales/app/ports.go",
-      "line": 121,
+      "line": 244,
       "description": "Port sales khai để đọc khách (snapshot tên, SĐT) và mở/hủy khoản nợ của đơn, trên transaction của đơn (ADR-0004).",
       "status": "implemented"
     },
@@ -331,6 +331,72 @@
       "rules": [
         "Q9"
       ],
+      "status": "implemented"
+    },
+    {
+      "id": "x.unsell",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockService.UnsellSerials",
+      "symbol": "internal/inventory/app.(*StockService).UnsellSerials",
+      "file": "internal/inventory/app/stock_service.go",
+      "line": 256,
+      "signature": "func (s *StockService) UnsellSerials(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID, lines []UnsoldSerial) error",
+      "description": "Máy của đơn về IN_STOCK (hoặc RESERVED nếu đơn trừ cọc), bỏ ngày bán, hạn bảo hành; movement SALE_REVERSAL +1 theo giá vốn snapshot.",
+      "rules": [
+        "BR-15",
+        "BR-37"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.units",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "serial_units",
+      "symbol": "table:serial_units",
+      "file": "db/migrations/0011_serial.sql",
+      "line": 7,
+      "description": "Máy; trigger chỉ cho các chuyển trạng thái của domain/inventory.md.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.giveBack",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "giveDepositsBack",
+      "symbol": "internal/sales/app.giveDepositsBack",
+      "file": "internal/sales/app/cancel.go",
+      "line": 80,
+      "signature": "func giveDepositsBack(ctx context.Context, r Repos, scope tenant.Scope, order domain.Order) (map[uuid.UUID]uuid.UUID, error)",
+      "description": "Phiếu cọc đơn đã trừ về ACTIVE (APPLIED → ACTIVE); trả lại phiếu giữ từng máy.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.deposits",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "DepositRepository",
+      "symbol": "internal/sales/app.DepositRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 190,
+      "description": "Khóa và lưu phiếu cọc.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.deposits",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "deposits",
+      "symbol": "table:deposits",
+      "file": "db/migrations/0011_serial.sql",
+      "line": 67,
+      "description": "Trigger cho APPLIED → ACTIVE.",
       "status": "implemented"
     }
   ],
@@ -408,8 +474,8 @@
       "id": "e9",
       "from": "uc.cancel",
       "to": "port.products",
-      "label": "Products(ids): dòng nào theo dõi tồn?",
-      "order": 13,
+      "label": "Products(ids): dòng nào theo dõi tồn số lượng?",
+      "order": 16,
       "path": "happy",
       "group": "tx"
     },
@@ -418,7 +484,7 @@
       "from": "port.products",
       "to": "ad.catalog",
       "label": "Products",
-      "order": 14,
+      "order": 17,
       "path": "happy",
       "group": "tx"
     },
@@ -427,7 +493,7 @@
       "from": "uc.cancel",
       "to": "port.stock",
       "label": "Restore(dòng QUANTITY, giá vốn lúc bán)",
-      "order": 15,
+      "order": 18,
       "path": "happy",
       "group": "tx"
     },
@@ -436,7 +502,7 @@
       "from": "port.stock",
       "to": "ad.inventory",
       "label": "Restore",
-      "order": 16,
+      "order": 19,
       "path": "happy",
       "group": "tx"
     },
@@ -445,7 +511,7 @@
       "from": "ad.inventory",
       "to": "x.restore",
       "label": "StockService.Restore",
-      "order": 17,
+      "order": 20,
       "path": "happy",
       "group": "tx"
     },
@@ -454,7 +520,7 @@
       "from": "uc.cancel",
       "to": "port.orders",
       "label": "Cancel(order đã hủy, phiếu đảo)",
-      "order": 18,
+      "order": 25,
       "path": "happy",
       "group": "tx"
     },
@@ -463,7 +529,7 @@
       "from": "port.orders",
       "to": "repo.orders",
       "label": "Cancel",
-      "order": 19,
+      "order": 26,
       "path": "happy",
       "group": "tx"
     },
@@ -472,7 +538,7 @@
       "from": "repo.orders",
       "to": "tbl.reversals",
       "label": "InsertReversal",
-      "order": 20,
+      "order": 27,
       "path": "happy",
       "group": "tx"
     },
@@ -481,7 +547,7 @@
       "from": "repo.orders",
       "to": "tbl.revlines",
       "label": "InsertReversalLines (unnest)",
-      "order": 21,
+      "order": 28,
       "path": "happy",
       "group": "tx"
     },
@@ -490,7 +556,7 @@
       "from": "repo.orders",
       "to": "tbl.orders",
       "label": "CancelOrder (status, cancelled_at, reversal_id)",
-      "order": 22,
+      "order": 29,
       "path": "happy",
       "group": "tx"
     },
@@ -499,7 +565,7 @@
       "from": "uc.cancel",
       "to": "port.audit",
       "label": "Record(sales_order.cancelled, lý do)",
-      "order": 23,
+      "order": 30,
       "path": "happy",
       "group": "tx"
     },
@@ -508,7 +574,7 @@
       "from": "port.audit",
       "to": "tbl.audit",
       "label": "INSERT",
-      "order": 24,
+      "order": 31,
       "path": "happy",
       "group": "tx"
     },
@@ -517,7 +583,7 @@
       "from": "uc.cancel",
       "to": "port.orders",
       "label": "Get(id): đọc lại để trả",
-      "order": 25,
+      "order": 32,
       "path": "happy",
       "group": "tx"
     },
@@ -526,7 +592,7 @@
       "from": "uc.cancel",
       "to": "h.cancel",
       "label": "OrderView (có reversal)",
-      "order": 26,
+      "order": 33,
       "path": "happy"
     },
     {
@@ -534,7 +600,7 @@
       "from": "h.cancel",
       "to": "user",
       "label": "200 Order CANCELLED",
-      "order": 27,
+      "order": 34,
       "path": "happy"
     },
     {
@@ -644,6 +710,69 @@
       "order": 12,
       "path": "error",
       "condition": "khoản nợ đã thu một phần"
+    },
+    {
+      "id": "e36",
+      "from": "uc.cancel",
+      "to": "port.stock",
+      "label": "UnsellSerials(máy của dòng serial, giá vốn lúc bán)",
+      "order": 21,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e37",
+      "from": "port.stock",
+      "to": "ad.inventory",
+      "label": "UnsellSerials",
+      "order": 22,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e38",
+      "from": "ad.inventory",
+      "to": "x.unsell",
+      "label": "StockService.UnsellSerials",
+      "order": 23,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e39",
+      "from": "x.unsell",
+      "to": "tbl.units",
+      "label": "LockSerialUnits, UpdateSerialUnit (IN_STOCK), InsertStockMovements",
+      "order": 24,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e40",
+      "from": "uc.cancel",
+      "to": "uc.giveBack",
+      "label": "giveDepositsBack(order)",
+      "order": 13,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e41",
+      "from": "uc.giveBack",
+      "to": "port.deposits",
+      "label": "Lock, Unapply, Update",
+      "order": 14,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e42",
+      "from": "port.deposits",
+      "to": "tbl.deposits",
+      "label": "LockDeposits, UpdateDeposit (ACTIVE)",
+      "order": 15,
+      "path": "happy",
+      "group": "tx"
     }
   ],
   "groups": [
@@ -657,7 +786,7 @@
       "name": "SalesOrder",
       "symbol": "internal/sales/domain.OrderState",
       "file": "internal/sales/domain/order.go",
-      "line": 217,
+      "line": 315,
       "description": "Đơn bán; khi hủy chỉ đổi trạng thái, thời điểm hủy và phiếu đảo.",
       "fields": [
         {
@@ -770,7 +899,7 @@
       "node": "uc.store",
       "symbol": "internal/sales/domain.ErrCapabilityMissing",
       "file": "internal/sales/domain/errors.go",
-      "line": 29
+      "line": 44
     },
     {
       "id": "err.suspended",
@@ -789,7 +918,7 @@
       "node": "uc.cancel",
       "symbol": "internal/sales/domain.ErrOrderNotFound",
       "file": "internal/sales/domain/errors.go",
-      "line": 27
+      "line": 42
     },
     {
       "id": "err.reason",
@@ -808,7 +937,7 @@
       "node": "dom.cancel",
       "symbol": "internal/sales/domain.ErrOrderNotCompleted",
       "file": "internal/sales/domain/errors.go",
-      "line": 25
+      "line": 40
     },
     {
       "id": "err.debtCollected",
@@ -819,7 +948,7 @@
       "node": "x.ledger",
       "symbol": "internal/sales/domain.ErrDebtCollected",
       "file": "internal/sales/domain/errors.go",
-      "line": 23
+      "line": 27
     }
   ],
   "rules": [
@@ -842,14 +971,14 @@
       "text": "Khóa đơn FOR UPDATE; đơn không COMPLETED → 409 ORDER_NOT_COMPLETED, cả khi hai lần hủy chạy song song.",
       "symbol": "internal/sales/app.(*Service).CancelOrder",
       "file": "internal/sales/app/cancel.go",
-      "line": 20
+      "line": 22
     },
     {
       "id": "BR-26",
       "text": "Hủy đơn ghi nhật ký kèm lý do.",
       "symbol": "internal/sales/app.(*Service).CancelOrder",
       "file": "internal/sales/app/cancel.go",
-      "line": 20
+      "line": 22
     },
     {
       "id": "Q9",

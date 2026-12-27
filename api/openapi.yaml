@@ -830,7 +830,10 @@ paths:
     post:
       operationId: createPurchaseReceipt
       tags: [inventory]
-      summary: Nhập hàng (UC-12); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
+      summary: Nhập hàng (UC-12, UC-13); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
+      description: >-
+        Dòng hàng serial gửi `serials` thay cho `quantity`, `lineTotal`. IMEI/số khung đang có trong kho của hộ,
+        hoặc trùng trong phiếu → 409 BR-11 kèm trường của từng serial; không ghi gì.
       requestBody:
         required: true
         content:
@@ -847,6 +850,79 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PurchaseReceipt" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/products/{productId}/serial-units:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listProductSerialUnits
+      tags: [inventory]
+      summary: Các máy của một sản phẩm serial, theo serial (UC-18); POS dùng status=IN_STOCK
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/SerialStatus" } }
+      responses:
+        "200":
+          description: Tối đa 500 máy
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/SerialUnit" } }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/serial-units/lookup:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: lookupSerialUnit
+      tags: [inventory]
+      summary: Tra bảo hành theo IMEI ở cửa hàng này (UC-25)
+      parameters:
+        - { name: serial, in: query, required: true, schema: { type: string }, description: "IMEI/số khung như gõ hoặc quét." }
+      responses:
+        "200":
+          description: Mọi máy từng mang serial này, mới nhất trước; rỗng khi không có
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/WarrantyLookup" } }
+        default: { $ref: "#/components/responses/Error" }
+  /households/{householdId}/serial-units/lookup:
+    parameters:
+      - { name: householdId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: lookupHouseholdSerialUnit
+      tags: [inventory]
+      summary: Tra bảo hành theo IMEI trong cả hộ (UC-25, Chủ hộ)
+      parameters:
+        - { name: serial, in: query, required: true, schema: { type: string }, description: "IMEI/số khung như gõ hoặc quét." }
+      responses:
+        "200":
+          description: Mọi máy từng mang serial này, mới nhất trước; rỗng khi không có
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/WarrantyLookup" } }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/serial-units/check:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: checkSerialUnits
+      tags: [inventory]
+      summary: Kiểm tra IMEI/số khung khi gõ hoặc quét ở phiếu nhập (UC-13, M6 Q7)
+      description: Chỉ để cảnh báo trên form; phiếu nhập kiểm lại khi ghi. Tối đa 200 serial một lần.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [serials]
+              properties:
+                serials: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: Kết quả từng serial, đúng thứ tự gửi
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/SerialCheck" } }
         default: { $ref: "#/components/responses/Error" }
   /stores/{storeId}/purchase-receipts/{receiptId}:
     parameters:
@@ -945,6 +1021,101 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/StockSummary" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/deposits:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listDeposits
+      tags: [sales]
+      summary: Phiếu cọc của cửa hàng, mới nhất trước (UC-19)
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/DepositStatus" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor của trang trước., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DepositPage" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createDeposit
+      tags: [sales]
+      summary: Nhận cọc giữ một máy (UC-19); gửi lại cùng id trả phiếu đã có (200)
+      description: >-
+        Máy phải đang trong kho của cửa hàng: đã bán hoặc đang giữ cọc → 409 BR-11; không thuộc cửa hàng → 422
+        SERIAL_UNIT_NOT_FOUND. Tiền cọc ≤ giá bán hiện tại. Tiền vào sổ thu chi loại DEPOSIT_RECEIVED, không phải
+        doanh thu (BR-30). Cửa hàng không có serial.deposit → 404 CAPABILITY_MISSING.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DepositInput" }
+      responses:
+        "200":
+          description: Phiếu đã có với id này
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Deposit" }
+        "201":
+          description: Phiếu mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Deposit" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/deposits/summary:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getDepositSummary
+      tags: [sales]
+      summary: Đang giữ cọc, cho Trang chủ (M6 Q2)
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DepositSummary" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/deposits/{depositId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: depositId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getDeposit
+      tags: [sales]
+      summary: Một phiếu cọc, đủ để in phiếu nhận cọc
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Deposit" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/deposits/{depositId}/cancel:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: depositId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelDeposit
+      tags: [sales]
+      summary: Hủy cọc, hoàn hoặc giữ tiền (UC-19, Quản lý trở lên)
+      description: >-
+        Máy về kho. REFUND hoàn đủ tiền cọc, hình thức mặc định như lúc nhận (M6 Q5), ghi phiếu chi DEPOSIT_REFUND;
+        FORFEIT không có phiếu thu chi. Phiếu đã trừ vào đơn hoặc đã hủy → 409 DEPOSIT_NOT_ACTIVE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CancelDepositInput" }
+      responses:
+        "200":
+          description: Phiếu đã hủy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Deposit" }
         default: { $ref: "#/components/responses/Error" }
   /stores/{storeId}/orders:
     parameters:
@@ -1891,6 +2062,11 @@ components:
         sellPrice: { $ref: "#/components/schemas/Money" }
         isSellable: { type: boolean, description: "false cho nguyên liệu, không hiện ở POS." }
         minStock: { $ref: "#/components/schemas/Quantity" }
+        warrantyMonths:
+          type: integer
+          minimum: 0
+          maximum: 120
+          description: "Số tháng bảo hành, chỉ hàng serial ở cửa hàng có serial.warranty (BR-12). Máy đã bán giữ hạn cũ."
         attributes: { $ref: "#/components/schemas/ProductAttributes" }
     Product:
       type: object
@@ -1905,6 +2081,7 @@ components:
         isSellable: { type: boolean }
         stockTracking: { $ref: "#/components/schemas/StockTracking" }
         minStock: { $ref: "#/components/schemas/Quantity" }
+        warrantyMonths: { type: integer }
         attributes: { $ref: "#/components/schemas/ProductAttributes" }
         status: { $ref: "#/components/schemas/ProductStatus" }
         hasTransactions: { type: boolean, description: Đã có giao dịch thì không xóa được (BR-06) và không đổi đơn vị tính. }
@@ -1941,11 +2118,71 @@ components:
         last4: { type: string, description: 4 ký tự cuối của số tài khoản; không trả số đầy đủ. }
     PurchaseReceiptLineInput:
       type: object
-      required: [productId, quantity, lineTotal]
+      description: Hàng theo số lượng gửi `quantity` và `lineTotal`; hàng serial gửi `serials` (UC-13).
+      required: [productId]
       properties:
         productId: { type: string, format: uuid }
         quantity: { $ref: "#/components/schemas/Quantity" }
         lineTotal: { $ref: "#/components/schemas/Money" }
+        serials:
+          type: array
+          items: { $ref: "#/components/schemas/ReceiptSerial" }
+    ReceiptSerial:
+      type: object
+      required: [serial, unitCost]
+      properties:
+        serial: { type: string, description: "IMEI/số khung; server bỏ khoảng trắng, dấu - và viết hoa." }
+        unitCost: { $ref: "#/components/schemas/Money" }
+    SerialStatus:
+      type: string
+      enum: [IN_STOCK, RESERVED, SOLD, RETURNED]
+      description: "RESERVED: đang giữ cọc (UC-19). RETURNED để dành cho trả hàng sau MVP."
+    SerialUnit:
+      type: object
+      required: [id, productId, serial, status, receiptId, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        serial: { type: string }
+        status: { $ref: "#/components/schemas/SerialStatus" }
+        unitCost: { $ref: "#/components/schemas/Money", description: Giá nhập; chỉ có với quyền cost.view. }
+        receiptId: { type: string, format: uuid }
+        soldOrderId: { type: string, format: uuid }
+        soldAt: { type: string, format: date-time }
+        warrantyUntil: { type: string, format: date }
+        reservedDepositId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+    CustomerLabel:
+      type: object
+      description: Khách mua (snapshot của đơn), hoặc khách đang cọc.
+      required: [name]
+      properties:
+        name: { type: string }
+        phone: { type: string }
+    WarrantyLookup:
+      type: object
+      required: [unit, productName, storeId, storeName, underWarranty]
+      properties:
+        unit: { $ref: "#/components/schemas/SerialUnit" }
+        productName: { type: string }
+        storeId: { type: string, format: uuid }
+        storeName: { type: string }
+        orderNumber: { type: string, description: Đơn đã bán máy, khi đang SOLD. }
+        customer: { $ref: "#/components/schemas/CustomerLabel" }
+        depositId: { type: string, format: uuid, description: Phiếu cọc đang giữ máy, khi RESERVED. }
+        depositAmount: { $ref: "#/components/schemas/Money" }
+        underWarranty: { type: boolean, description: "Đã bán và hạn bảo hành ≥ hôm nay (giờ VN, BR-12)." }
+    SerialCheck:
+      type: object
+      required: [input, result]
+      properties:
+        input: { type: string }
+        serial: { type: string, description: Đã chuẩn hóa; không có khi không hợp lệ. }
+        result:
+          type: string
+          enum: [FREE, INVALID, TAKEN, SOLD_BEFORE]
+          description: "TAKEN: đang có trong kho của hộ (BR-11). SOLD_BEFORE: từng bán, nhập lại được."
+        hereNow: { type: boolean, description: "Với TAKEN: máy đang ở cửa hàng này." }
     PurchaseReceiptInput:
       type: object
       required: [id, paymentMethod, lines]
@@ -1969,6 +2206,10 @@ components:
         quantity: { $ref: "#/components/schemas/Quantity" }
         unitCost: { $ref: "#/components/schemas/Money", description: "Thành tiền chia số lượng, làm tròn tới đồng; chỉ để hiển thị." }
         lineTotal: { $ref: "#/components/schemas/Money" }
+        serials:
+          type: array
+          description: Các máy của dòng hàng serial, theo serial.
+          items: { $ref: "#/components/schemas/ReceiptSerial" }
     PurchaseReceiptSummary:
       type: object
       required: [id, receivedAt, createdBy, note, total, paymentMethod]
@@ -2063,6 +2304,15 @@ components:
         onHand: { $ref: "#/components/schemas/Quantity", description: 0 khi chưa nhập lần nào. }
         avgCost: { $ref: "#/components/schemas/Money", description: Giá vốn bình quân; chỉ có với quyền cost.view và khi đã có giá vốn. }
         low: { type: boolean, description: "Sắp hết (đang bán, có minStock, tồn ≤ minStock)." }
+        serial: { $ref: "#/components/schemas/StockSerial" }
+    StockSerial:
+      type: object
+      description: "Hàng serial (M6 Q8): onHand là số máy trong kho; không có minStock, không bao giờ Sắp hết."
+      required: [inStock, reserved]
+      properties:
+        inStock: { type: integer }
+        reserved: { type: integer, description: Máy đang giữ cọc. }
+        value: { $ref: "#/components/schemas/Money", description: "Tổng giá nhập máy trong kho và giữ cọc; chỉ với cost.view." }
     StockSummary:
       type: object
       required: [lowStockCount]
@@ -2140,6 +2390,10 @@ components:
         productId: { type: string, format: uuid }
         quantity: { $ref: "#/components/schemas/Quantity" }
         unitPrice: { $ref: "#/components/schemas/Money", description: Giá POS đang hiển thị; khác giá hiện tại → 409 PRICE_CHANGED (Q1). }
+        serialUnitId:
+          type: string
+          format: uuid
+          description: "Máy bán ở dòng này (hàng serial, số lượng 1; UC-18). Máy đã bán hoặc đang giữ cọc → 409 BR-11."
     OrderPaymentInput:
       type: object
       required: [method, amount]
@@ -2148,6 +2402,10 @@ components:
         accountId: { type: string, format: uuid, description: Tài khoản/ví nhận tiền; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (Q4). }
         amount: { $ref: "#/components/schemas/Money" }
         tendered: { $ref: "#/components/schemas/Money", description: "Tiền khách đưa, chỉ với tiền mặt, ≥ amount." }
+        depositId:
+          type: string
+          format: uuid
+          description: 'Phiếu cọc khoản DEPOSIT trừ (UC-19): đang giữ máy có trong đơn, đúng số tiền, đúng khách; khác đi → 422 BR-18.'
     OrderInput:
       type: object
       required: [id, lines, payments]
@@ -2174,6 +2432,9 @@ components:
         quantity: { $ref: "#/components/schemas/Quantity" }
         unitPrice: { $ref: "#/components/schemas/Money" }
         lineTotal: { $ref: "#/components/schemas/Money" }
+        serialUnitId: { type: string, format: uuid }
+        serial: { type: string, description: IMEI/số khung của máy đã bán (snapshot). }
+        warrantyUntil: { type: string, format: date, description: "Ngày cuối bảo hành (BR-12); không có khi không bảo hành." }
     OrderPayment:
       type: object
       required: [method, amount, change]
@@ -2185,6 +2446,95 @@ components:
         amount: { $ref: "#/components/schemas/Money" }
         tendered: { $ref: "#/components/schemas/Money" }
         change: { $ref: "#/components/schemas/Money", description: Tiền thối; 0 khi không có tiền khách đưa. }
+        depositId: { type: string, format: uuid }
+    DepositStatus:
+      type: string
+      enum: [ACTIVE, APPLIED, CANCELLED]
+      description: "ACTIVE: đang giữ máy. APPLIED: đã trừ vào đơn. CANCELLED: đã hủy."
+    DepositInput:
+      type: object
+      required: [id, customerId, serialUnitId, amount, method]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh (BR-17). }
+        customerId: { type: string, format: uuid }
+        serialUnitId: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/Money" }
+        method: { $ref: "#/components/schemas/CollectionMethod" }
+        accountId: { type: string, format: uuid, description: "Tài khoản/ví nhận; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4)." }
+    CancelMode:
+      type: string
+      enum: [REFUND, FORFEIT]
+    CancelDepositInput:
+      type: object
+      required: [mode, reason]
+      properties:
+        mode: { $ref: "#/components/schemas/CancelMode" }
+        reason: { type: string, description: 1–500 ký tự. }
+        refundMethod: { $ref: "#/components/schemas/CollectionMethod" }
+        refundAccountId: { type: string, format: uuid }
+    DepositCancel:
+      type: object
+      required: [mode, reason, cancelledAt, cancelledByName]
+      properties:
+        mode: { $ref: "#/components/schemas/CancelMode" }
+        reason: { type: string }
+        refundMethod: { $ref: "#/components/schemas/CollectionMethod" }
+        refundAccountName: { type: string }
+        refundAccountLast4: { type: string }
+        cancelledAt: { type: string, format: date-time }
+        cancelledByName: { type: string }
+    Deposit:
+      type: object
+      description: Phiếu cọc, đủ để in phiếu nhận cọc (UC-19).
+      required: [id, status, amount, method, customer, serialUnitId, serial, productId, productName, sellPrice, createdBy, createdByName, createdAt, store]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/DepositStatus" }
+        amount: { $ref: "#/components/schemas/Money" }
+        method: { $ref: "#/components/schemas/CollectionMethod" }
+        accountId: { type: string, format: uuid }
+        accountName: { type: string }
+        accountLast4: { type: string }
+        customer: { $ref: "#/components/schemas/OrderCustomer" }
+        serialUnitId: { type: string, format: uuid }
+        serial: { type: string }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        sellPrice: { $ref: "#/components/schemas/Money", description: Giá bán hiện tại của sản phẩm. }
+        createdBy: { type: string, format: uuid }
+        createdByName: { type: string }
+        createdAt: { type: string, format: date-time }
+        appliedOrderId: { type: string, format: uuid }
+        appliedOrderNumber: { type: string }
+        cancel: { $ref: "#/components/schemas/DepositCancel" }
+        store: { $ref: "#/components/schemas/OrderStore" }
+    DepositItem:
+      type: object
+      required: [id, status, amount, customerId, customerName, serialUnitId, serial, productName, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/DepositStatus" }
+        amount: { $ref: "#/components/schemas/Money" }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        customerPhone: { type: string }
+        serialUnitId: { type: string, format: uuid }
+        serial: { type: string }
+        productName: { type: string }
+        createdAt: { type: string, format: date-time }
+        appliedOrderId: { type: string, format: uuid }
+    DepositPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/DepositItem" } }
+        nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
+    DepositSummary:
+      type: object
+      required: [depositCount, total]
+      properties:
+        depositCount: { type: integer }
+        total: { $ref: "#/components/schemas/Money" }
     OrderStore:
       type: object
       description: Phần đầu hóa đơn.

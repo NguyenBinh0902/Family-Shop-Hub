@@ -1,0 +1,638 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-19-nhan-coc",
+    "name": "Nhận cọc giữ máy",
+    "summary": "Nhận tiền cọc của khách để giữ một máy đang trong kho: máy RESERVED, phiếu cọc ACTIVE, tiền vào sổ thu chi loại DEPOSIT_RECEIVED, không phải doanh thu. Gửi lại cùng id trả phiếu đã có.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/deposits",
+      "operationId": "createDeposit"
+    },
+    "useCases": [
+      "UC-19"
+    ],
+    "contexts": [
+      "cashbook",
+      "inventory",
+      "platform",
+      "sales"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-26"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý / Chủ hộ",
+      "description": "Màn Phiếu cọc hoặc sheet chọn máy ở POS.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.create",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "sales",
+      "label": "CreateDeposit",
+      "symbol": "internal/sales/adapter/http.(*Handler).CreateDeposit",
+      "file": "internal/sales/adapter/http/deposits.go",
+      "line": 51,
+      "signature": "func (h *Handler) CreateDeposit(ctx context.Context, req httpapi.CreateDepositRequestObject) (httpapi.CreateDepositResponseObject, error)",
+      "description": "201 phiếu mới, 200 phiếu đã có.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.create",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "CreateDeposit",
+      "symbol": "internal/sales/app.(*Service).CreateDeposit",
+      "file": "internal/sales/app/deposits.go",
+      "line": 39,
+      "signature": "func (s *Service) CreateDeposit(ctx context.Context, scope tenant.Scope, id uuid.UUID, in domain.DepositInput) (view DepositView, created bool, err error)",
+      "description": "Quyền deposit.create; UUID v7; một transaction; đọc lại phiếu khi request trùng thắng trước.",
+      "rules": [
+        "BR-17"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.draft",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "sales",
+      "label": "NewDepositDraft",
+      "symbol": "internal/sales/domain.NewDepositDraft",
+      "file": "internal/sales/domain/deposit.go",
+      "line": 57,
+      "signature": "func NewDepositDraft(id uuid.UUID, in DepositInput) (DepositDraft, error)",
+      "description": "Tiền cọc > 0; tiền mặt, CK, ví; cần khách.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "StoreInfo",
+      "symbol": "internal/sales/app.StoreInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 64,
+      "description": "Cửa hàng có serial.deposit, ghi được (BR-05); tài khoản nhận tiền.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.customers",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "Customers",
+      "symbol": "internal/sales/app.Customers",
+      "file": "internal/sales/app/ports.go",
+      "line": 244,
+      "description": "Khách của hộ.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stock",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "Stock",
+      "symbol": "internal/sales/app.Stock",
+      "file": "internal/sales/app/ports.go",
+      "line": 109,
+      "description": "Khóa máy, giữ cho phiếu cọc.",
+      "status": "implemented"
+    },
+    {
+      "id": "x.lock",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockService.SerialUnit",
+      "symbol": "internal/inventory/app.(*StockService).SerialUnit",
+      "file": "internal/inventory/app/stock_service.go",
+      "line": 378,
+      "signature": "func (s *StockService) SerialUnit(ctx context.Context, scope tenant.Scope, unitID uuid.UUID) (HeldUnit, error)",
+      "description": "Khóa máy FOR UPDATE, trả sản phẩm và trạng thái.",
+      "status": "implemented"
+    },
+    {
+      "id": "x.reserve",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockService.ReserveSerial",
+      "symbol": "internal/inventory/app.(*StockService).ReserveSerial",
+      "file": "internal/inventory/app/stock_service.go",
+      "line": 393,
+      "signature": "func (s *StockService) ReserveSerial(ctx context.Context, scope tenant.Scope, unitID, depositID uuid.UUID) error",
+      "description": "IN_STOCK → RESERVED; khác đi → BR-11.",
+      "rules": [
+        "BR-11"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.products",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "ProductInfo",
+      "symbol": "internal/sales/app.ProductInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 72,
+      "description": "Giá bán hiện tại của sản phẩm của máy.",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.open",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "sales",
+      "label": "DepositDraft.Open",
+      "symbol": "internal/sales/domain.DepositDraft.Open",
+      "file": "internal/sales/domain/deposit.go",
+      "line": 102,
+      "signature": "func (d DepositDraft) Open(o DepositOpening) (Deposit, error)",
+      "description": "Tiền cọc ≤ giá bán.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.deposits",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "DepositRepository",
+      "symbol": "internal/sales/app.DepositRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 190,
+      "description": "Lưu phiếu cọc.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.cash",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "Cash",
+      "symbol": "internal/sales/app.Cash",
+      "file": "internal/sales/app/ports.go",
+      "line": 215,
+      "description": "Phiếu thu DEPOSIT_RECEIVED (BR-30).",
+      "rules": [
+        "BR-30"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.units",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "serial_units",
+      "symbol": "table:serial_units",
+      "file": "db/migrations/0011_serial.sql",
+      "line": 7,
+      "description": "Máy.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.deposits",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "deposits",
+      "symbol": "table:deposits",
+      "file": "db/migrations/0011_serial.sql",
+      "line": 67,
+      "description": "Phiếu cọc; partial unique một phiếu ACTIVE mỗi máy.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.cash",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "cashbook",
+      "label": "cash_entries",
+      "symbol": "table:cash_entries",
+      "file": "db/migrations/0008_cashbook.sql",
+      "line": 6,
+      "description": "Phiếu thu chi.",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST /api/v1/stores/{storeId}/deposits",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.create",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.create",
+      "to": "uc.create",
+      "label": "CreateDeposit(scope, id, input)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.create",
+      "to": "dom.draft",
+      "label": "NewDepositDraft(id, input)",
+      "order": 4,
+      "path": "happy"
+    },
+    {
+      "id": "e5",
+      "from": "uc.create",
+      "to": "port.deposits",
+      "label": "Get(id): phiếu đã có chưa?",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.create",
+      "to": "port.stores",
+      "label": "Store: serial.deposit, ghi được",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.create",
+      "to": "port.customers",
+      "label": "Customer(customerId)",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.create",
+      "to": "port.stores",
+      "label": "PaymentAccounts: tài khoản nhận",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "uc.create",
+      "to": "port.stock",
+      "label": "SerialUnit(unitId): khóa máy",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "port.stock",
+      "to": "x.lock",
+      "label": "StockService.SerialUnit",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "x.lock",
+      "to": "tbl.units",
+      "label": "LockSerialUnits … FOR UPDATE",
+      "order": 11,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e12",
+      "from": "uc.create",
+      "to": "port.deposits",
+      "label": "Get(id) lại sau khóa: request trùng đã commit?",
+      "order": 12,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e13",
+      "from": "uc.create",
+      "to": "port.products",
+      "label": "Products: giá bán của máy",
+      "order": 13,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e14",
+      "from": "uc.create",
+      "to": "dom.open",
+      "label": "Open(giá bán)",
+      "order": 14,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e15",
+      "from": "uc.create",
+      "to": "port.stock",
+      "label": "ReserveSerial(unit, deposit)",
+      "order": 15,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e16",
+      "from": "port.stock",
+      "to": "x.reserve",
+      "label": "StockService.ReserveSerial",
+      "order": 16,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e17",
+      "from": "x.reserve",
+      "to": "tbl.units",
+      "label": "UpdateSerialUnit (RESERVED)",
+      "order": 17,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e18",
+      "from": "uc.create",
+      "to": "port.deposits",
+      "label": "Insert(deposit)",
+      "order": 18,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e19",
+      "from": "port.deposits",
+      "to": "tbl.deposits",
+      "label": "InsertDeposit",
+      "order": 19,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e20",
+      "from": "uc.create",
+      "to": "port.cash",
+      "label": "RecordDeposit",
+      "order": 20,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e21",
+      "from": "port.cash",
+      "to": "tbl.cash",
+      "label": "InsertCashEntry (DEPOSIT_RECEIVED)",
+      "order": 21,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e22",
+      "from": "uc.create",
+      "to": "h.create",
+      "label": "DepositView, created = true",
+      "order": 22,
+      "path": "happy"
+    },
+    {
+      "id": "e23",
+      "from": "h.create",
+      "to": "user",
+      "label": "201 Created + phiếu cọc",
+      "order": 23,
+      "path": "happy"
+    },
+    {
+      "id": "e24",
+      "from": "uc.create",
+      "to": "h.create",
+      "label": "phiếu đã có, created = false → 200",
+      "order": 5,
+      "path": "alt",
+      "condition": "gửi lại cùng id"
+    },
+    {
+      "id": "e25",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 1,
+      "path": "error",
+      "condition": "không phải thành viên của cửa hàng"
+    },
+    {
+      "id": "e26",
+      "from": "dom.draft",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 4,
+      "path": "error",
+      "condition": "tiền ≤ 0, hình thức sai, thiếu khách, tiền cọc > giá bán"
+    },
+    {
+      "id": "e27",
+      "from": "uc.create",
+      "to": "user",
+      "label": "404 CAPABILITY_MISSING",
+      "order": 6,
+      "path": "error",
+      "condition": "không có serial.deposit"
+    },
+    {
+      "id": "e28",
+      "from": "uc.create",
+      "to": "user",
+      "label": "409 STORE_SUSPENDED",
+      "order": 6,
+      "path": "error",
+      "condition": "tạm ngưng hoặc đã đóng (BR-05)"
+    },
+    {
+      "id": "e29",
+      "from": "uc.create",
+      "to": "user",
+      "label": "422 CUSTOMER_NOT_FOUND",
+      "order": 7,
+      "path": "error",
+      "condition": "khách không thuộc hộ"
+    },
+    {
+      "id": "e30",
+      "from": "x.lock",
+      "to": "user",
+      "label": "422 SERIAL_UNIT_NOT_FOUND",
+      "order": 11,
+      "path": "error",
+      "condition": "máy không thuộc cửa hàng"
+    },
+    {
+      "id": "e31",
+      "from": "x.reserve",
+      "to": "user",
+      "label": "409 BR-11",
+      "order": 16,
+      "path": "error",
+      "condition": "máy đã bán hoặc đang giữ cọc"
+    },
+    {
+      "id": "e32",
+      "from": "uc.create",
+      "to": "user",
+      "label": "409 DOCUMENT_ID_TAKEN",
+      "order": 5,
+      "path": "error",
+      "condition": "cùng id, nội dung khác"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "không phải thành viên của cửa hàng",
+      "node": "h.tenant"
+    },
+    {
+      "id": "err.form",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Form không hợp lệ",
+      "condition": "tiền ≤ 0, hình thức sai, thiếu khách, tiền cọc > giá bán",
+      "node": "dom.draft",
+      "symbol": "internal/sales/domain.NewDepositDraft",
+      "file": "internal/sales/domain/deposit.go",
+      "line": 57
+    },
+    {
+      "id": "err.capability",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không nhận cọc",
+      "condition": "không có serial.deposit",
+      "node": "uc.create",
+      "symbol": "internal/sales/domain.ErrNoDeposits",
+      "file": "internal/sales/domain/errors.go",
+      "line": 30
+    },
+    {
+      "id": "err.suspended",
+      "code": "STORE_SUSPENDED",
+      "status": 409,
+      "title": "Cửa hàng tạm ngưng",
+      "condition": "tạm ngưng hoặc đã đóng (BR-05)",
+      "node": "uc.create",
+      "symbol": "internal/setup/domain.ErrStoreSuspended",
+      "file": "internal/setup/domain/errors.go",
+      "line": 13
+    },
+    {
+      "id": "err.customer",
+      "code": "CUSTOMER_NOT_FOUND",
+      "status": 422,
+      "title": "Không tìm thấy khách",
+      "condition": "khách không thuộc hộ",
+      "node": "uc.create",
+      "symbol": "internal/sales/domain.ErrCustomerNotFound",
+      "file": "internal/sales/domain/errors.go",
+      "line": 23
+    },
+    {
+      "id": "err.unit",
+      "code": "SERIAL_UNIT_NOT_FOUND",
+      "status": 422,
+      "title": "Không tìm thấy máy",
+      "condition": "máy không thuộc cửa hàng",
+      "node": "x.lock",
+      "symbol": "internal/sales/domain.ErrSerialUnitNotFound",
+      "file": "internal/sales/domain/errors.go",
+      "line": 32
+    },
+    {
+      "id": "err.taken",
+      "code": "BR-11",
+      "status": 409,
+      "title": "Máy không còn trong kho",
+      "condition": "máy đã bán hoặc đang giữ cọc",
+      "node": "x.reserve",
+      "symbol": "internal/inventory/domain.ErrSerialUnavailable",
+      "file": "internal/inventory/domain/errors.go",
+      "line": 28
+    },
+    {
+      "id": "err.idTaken",
+      "code": "DOCUMENT_ID_TAKEN",
+      "status": 409,
+      "title": "Mã phiếu đã dùng",
+      "condition": "cùng id, nội dung khác",
+      "node": "uc.create",
+      "symbol": "internal/sales/domain.ErrDocumentIDTaken",
+      "file": "internal/sales/domain/errors.go",
+      "line": 48
+    }
+  ],
+  "rules": [
+    {
+      "id": "BR-30",
+      "text": "Tiền cọc không phải doanh thu: chỉ ghi phiếu thu DEPOSIT_RECEIVED; thành doanh thu khi trừ vào đơn.",
+      "symbol": "internal/sales/adapter/cashbook.Recorder.RecordDeposit",
+      "file": "internal/sales/adapter/cashbook/cashbook.go",
+      "line": 38
+    },
+    {
+      "id": "BR-11",
+      "text": "Máy phải IN_STOCK; khóa máy trước khi kiểm lại id, nên gửi trùng song song trả phiếu đã có thay vì BR-11.",
+      "symbol": "internal/sales/app.(*Service).takeDeposit",
+      "file": "internal/sales/app/deposits.go",
+      "line": 95
+    }
+  ]
+}

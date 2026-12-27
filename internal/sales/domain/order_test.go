@@ -213,8 +213,8 @@ func TestOrder_Q1_PriceChanged(t *testing.T) {
 	}
 }
 
-// TestOrder_Q9_Products: only sellable products of the store, and no serial
-// products before M6.
+// TestOrder_Q9_Products: only sellable products of the store; a serial
+// product only with the unit sold (M6, UC-18).
 func TestOrder_Q9_Products(t *testing.T) {
 	off := kernel.NewID()
 	products := map[uuid.UUID]domain.Product{bread: catalog[bread], phone: catalog[phone],
@@ -225,13 +225,12 @@ func TestOrder_Q9_Products(t *testing.T) {
 		Payments: []domain.PaymentInput{cash(1, 1)},
 	})
 	_, err := d.Price(products, 0)
-	want := []string{"lines[1].productId", "lines[2].productId", "lines[3].productId"}
+	want := []string{"lines[1].serialUnitId", "lines[2].productId", "lines[3].productId"}
 	if got := fieldsOf(t, err, kernel.CodeValidation); !slices.Equal(got, want) {
 		t.Errorf("fields = %v, want %v (line problems before a moved price)", got, want)
 	}
-	// The serial line says why, so the cashier knows it is not a mistake.
 	var e *kernel.Error
-	if errors.As(err, &e) && !strings.Contains(e.Fields[0].Message, "serial") {
+	if errors.As(err, &e) && e.Fields[0].Message != "Hãy chọn máy cần bán" {
 		t.Errorf("serial line: %q", e.Fields[0].Message)
 	}
 }
@@ -381,9 +380,10 @@ func TestNewOrderDraft_Validation(t *testing.T) {
 			in.Payments = []domain.PaymentInput{{Method: domain.PaymentBankTransfer, Amount: 0}}
 		}), []string{"payments[0].amount"}},
 		{"account on cash", with(func(in *domain.OrderInput) { in.Payments[0].AccountID = &account }), []string{"payments[0].accountId"}},
+		// M6: a DEPOSIT payment names its deposit, once (UC-19).
 		{"unknown method and deposit", with(func(in *domain.OrderInput) {
 			in.Payments = []domain.PaymentInput{{Amount: 1}, {Method: domain.PaymentDeposit, Amount: 14999}}
-		}), []string{"payments[0].method", "payments[1].method"}},
+		}), []string{"payments[0].method", "payments[1].depositId"}},
 		{"too many payments", with(func(in *domain.OrderInput) {
 			in.Payments = slices.Repeat([]domain.PaymentInput{{Method: domain.PaymentBankTransfer, Amount: 1}}, 11)
 		}), []string{"payments"}},

@@ -1,22 +1,29 @@
-import { CircleCheck, ListOrdered, Minus, Plus, Search, ShoppingCart } from 'lucide-react'
+import { CircleCheck, ListOrdered, Minus, Plus, Search, ShoppingCart, X } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 
 import { lineField } from '@/components/form/serverErrors'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { useDeposit } from '@/features/deposits/api'
+import { DepositSheet } from '@/features/deposits/DepositSheet'
+import { lookupSerial } from '@/features/inventory/api'
 import { useStore } from '@/features/stores/api'
 import { ApiError, errorMessage } from '@/lib/api/client'
 import { formatMoney } from '@/lib/format/format'
 import { uuidv7 } from '@/lib/id'
 import { formatQuantity, parseQuantityInput } from '@/lib/quantity'
+import { can } from '@/lib/permissions'
+import { isSerial, normalizeSerial } from '@/lib/serial'
 import { statusLabel } from '@/lib/stores'
 
 import { useCreateOrder, usePosCatalog, type Order, type OrderInput, type PosProduct } from './api'
 import {
   addOne,
+  addUnit,
   countOf,
+  lineKey,
   lineTotal,
   remove,
   reprice,
@@ -28,6 +35,7 @@ import {
 import { CheckoutSheet } from './CheckoutSheet'
 import { orderReceipt } from './receipt'
 import { ReceiptActions } from './ReceiptActions'
+import { UnitSheet } from './UnitSheet'
 
 /**
  * The till (UC-16, M4 layout decision): a two-column grid of big tiles by
@@ -45,6 +53,15 @@ export function PosPage() {
   const [cartOpen, setCartOpen] = useState(false)
   const [paying, setPaying] = useState(false)
   const [sold, setSold] = useState<Order>()
+  const [unitsOf, setUnitsOf] = useState<PosProduct>()
+  const [depositFor, setDepositFor] = useState<{
+    product: PosProduct
+    unit: { id: string; serial: string }
+  }>()
+  // UC-19: "Bán" on a deposit opens the till with ?deposit=.
+  const [params, setParams] = useSearchParams()
+  const fromDeposit = useDeposit(storeId, params.get('deposit') ?? undefined)
+  const [searchNote, setSearchNote] = useState<string>()
   // One id per attempt. It is kept while the network fails, so a resend
   // returns the order already made (BR-17), and replaced as soon as the
   // server has answered, so an edited cart is a new order (Q7).
@@ -71,6 +88,14 @@ export function PosPage() {
 
   const c = catalog.data
   const readOnly = store.data.status !== 'ACTIVE'
+  const takesDeposits =
+    store.data.capabilities.includes('serial.deposit') &&
+    can(store.data.role, 'deposit.create') &&
+    !readOnly
+  const deposit = fromDeposit.data?.status === 'ACTIVE' ? fromDeposit.data : undefined
+  // The deposit is taken off while its phone is in the cart.
+  const depositInCart =
+    deposit && lines.some((l) => l.serialUnitId === deposit.serialUnitId) ? deposit : undefined
   const key = (s: string) =>
     s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
   const shown = c.products.filter(
@@ -89,11 +114,13 @@ export function PosPage() {
         productId: l.productId,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
+        ...(l.serialUnitId ? { serialUnitId: l.serialUnitId } : {}),
       })),
     }
     create.mutate(input, {
       onSuccess: (order) => {
         setSold(order)
+        if (params.has('deposit')) setParams({}, { replace: true })
         setLines([])
         setPaying(false)
         setCartOpen(false)
@@ -112,6 +139,31 @@ export function PosPage() {
         }
       },
     })
+  }
+
+  // M6 plan Q3: a serial typed or scanned in the search box puts its unit
+  // in the cart, if it is in stock here.
+  async function addBySerial() {
+    const serial = normalizeSerial(q)
+    if (!isSerial(serial)) return
+    setSearchNote(undefined)
+    try {
+      const found = await lookupSerial(storeId, serial)
+      const unit = found.find((w) => w.unit.status === 'IN_STOCK')
+      const product = unit && c.products.find((p) => p.id === unit.unit.productId)
+      if (unit && product) {
+        setLines(addUnit(lines, product, unit.unit))
+        setQ('')
+        return
+      }
+      setSearchNote(
+        found.some((w) => w.unit.status === 'RESERVED')
+          ? `Máy ${serial} đang giữ cọc: bán từ phiếu cọc.`
+          : `Không có máy ${serial} trong kho.`,
+      )
+    } catch (err) {
+      setSearchNote(errorMessage(err))
+    }
   }
 
   const cart = (
@@ -150,9 +202,47 @@ export function PosPage() {
             value={q}
             onChange={(e) => {
               setQ(e.target.value)
+              setSearchNote(undefined)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                void addBySerial()
+              }
             }}
           />
         </div>
+        {searchNote && <p className="text-destructive text-sm">{searchNote}</p>}
+        {deposit && !depositInCart && (
+          <div className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm dark:bg-amber-950">
+            <p>
+              Bán từ phiếu cọc của <b>{deposit.customer.name}</b>: {deposit.productName} ·{' '}
+              <span className="font-mono">{deposit.serial}</span>, đã cọc{' '}
+              {formatMoney(deposit.amount)}.
+            </p>
+            <Button
+              className="h-11"
+              onClick={() => {
+                const product = c.products.find((p) => p.id === deposit.productId)
+                if (!product) return
+                setLines([
+                  {
+                    productId: product.id,
+                    name: product.name,
+                    unit: product.unit,
+                    unitPrice: product.sellPrice,
+                    quantity: '1',
+                    serialUnitId: deposit.serialUnitId,
+                    serial: deposit.serial,
+                  },
+                ])
+                setPaying(true)
+              }}
+            >
+              Đưa máy vào giỏ và thanh toán
+            </Button>
+          </div>
+        )}
         {categories.length > 0 && (
           <div
             className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
@@ -186,7 +276,8 @@ export function PosPage() {
                 allowNegative={c.allowNegativeStock}
                 disabled={readOnly}
                 onTap={() => {
-                  setLines(addOne(lines, p))
+                  if (p.stockTracking === 'SERIAL') setUnitsOf(p)
+                  else setLines(addOne(lines, p))
                 }}
               />
             </li>
@@ -259,9 +350,51 @@ export function PosPage() {
         </SheetContent>
       </Sheet>
 
+      {unitsOf && (
+        <UnitSheet
+          storeId={storeId}
+          product={unitsOf}
+          inCart={new Set(lines.flatMap((l) => (l.serialUnitId ? [l.serialUnitId] : [])))}
+          onClose={() => {
+            setUnitsOf(undefined)
+          }}
+          onAdd={(units) => {
+            setLines(units.reduce((cur, u) => addUnit(cur, unitsOf, u), lines))
+            setUnitsOf(undefined)
+          }}
+          extra={
+            takesDeposits
+              ? (u) => (
+                  <Button
+                    variant="outline"
+                    className="h-11"
+                    onClick={() => {
+                      setDepositFor({ product: unitsOf, unit: u })
+                      setUnitsOf(undefined)
+                    }}
+                  >
+                    Nhận cọc
+                  </Button>
+                )
+              : undefined
+          }
+        />
+      )}
+      {depositFor && (
+        <DepositSheet
+          storeId={storeId}
+          product={depositFor.product}
+          unit={depositFor.unit}
+          onClose={() => {
+            setDepositFor(undefined)
+          }}
+        />
+      )}
+
       <CheckoutSheet
-        key={round}
+        key={`${String(round)}:${depositInCart?.id ?? ''}`}
         storeId={storeId}
+        deposit={depositInCart}
         open={paying}
         onOpenChange={setPaying}
         lines={lines}
@@ -292,8 +425,10 @@ function Tile(props: {
 }) {
   const p = props.product
   const left = p.onHand === undefined ? undefined : Number(p.onHand) - props.inCart
-  // BR-13: when the store does not sell below zero, an empty tile cannot add more.
-  const out = left !== undefined && left <= 0 && !props.allowNegative
+  // BR-13: when the store does not sell below zero, an empty tile cannot add
+  // more; a serial product never sells below zero.
+  const serial = p.stockTracking === 'SERIAL'
+  const out = left !== undefined && left <= 0 && (!props.allowNegative || serial)
   return (
     <button
       type="button"
@@ -309,7 +444,7 @@ function Tile(props: {
         <span className="font-semibold">{formatMoney(p.sellPrice)}</span>
         {left !== undefined && (
           <span className={`text-xs ${left <= 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
-            {out ? 'Hết hàng' : `còn ${formatQuantity(String(left))}`}
+            {out ? 'Hết hàng' : `còn ${formatQuantity(String(left))}${serial ? ' máy' : ''}`}
           </span>
         )}
       </span>
@@ -331,7 +466,7 @@ function CartList(props: {
   const lineError = (i: number) => {
     if (!(props.error instanceof ApiError)) return undefined
     const errs = props.error.problem?.errors ?? []
-    return ['quantity', 'unitPrice', 'productId']
+    return ['quantity', 'unitPrice', 'productId', 'serialUnitId']
       .map((f) => errs.find((e) => e.field === lineField(i, f))?.message)
       .find(Boolean)
   }
@@ -340,49 +475,70 @@ function CartList(props: {
   return (
     <ul className="flex flex-col divide-y">
       {props.lines.map((l, i) => (
-        <li key={l.productId} className="flex flex-col gap-1 py-2">
+        <li key={lineKey(l)} className="flex flex-col gap-1 py-2">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">{l.name}</span>
             <span className="font-semibold">{formatMoney(lineTotal(l))}</span>
           </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              className="size-11"
-              aria-label={`Bớt ${l.name}`}
-              onClick={() => {
-                const n = Number(l.quantity) - 1
-                props.onChange(
-                  n > 0
-                    ? setQuantity(props.lines, l.productId, String(n))
-                    : remove(props.lines, l.productId),
-                )
-              }}
-            >
-              <Minus aria-hidden />
-            </Button>
-            <QuantityInput
-              line={l}
-              onChange={(quantity) => {
-                props.onChange(setQuantity(props.lines, l.productId, quantity))
-              }}
-            />
-            <Button
-              variant="outline"
-              className="size-11"
-              aria-label={`Thêm ${l.name}`}
-              onClick={() => {
-                props.onChange(
-                  setQuantity(props.lines, l.productId, String(Math.floor(Number(l.quantity)) + 1)),
-                )
-              }}
-            >
-              <Plus aria-hidden />
-            </Button>
-            <span className="text-muted-foreground text-sm">
-              × {formatMoney(l.unitPrice)}/{l.unit}
-            </span>
-          </div>
+          {l.serialUnitId ? (
+            // A unit is one line of one (UC-18): it is removed, not counted.
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground font-mono text-sm">IMEI {l.serial}</span>
+              <Button
+                variant="ghost"
+                className="size-11"
+                aria-label={`Bỏ máy ${l.serial ?? ''}`}
+                onClick={() => {
+                  props.onChange(remove(props.lines, lineKey(l)))
+                }}
+              >
+                <X aria-hidden />
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                className="size-11"
+                aria-label={`Bớt ${l.name}`}
+                onClick={() => {
+                  const n = Number(l.quantity) - 1
+                  props.onChange(
+                    n > 0
+                      ? setQuantity(props.lines, lineKey(l), String(n))
+                      : remove(props.lines, lineKey(l)),
+                  )
+                }}
+              >
+                <Minus aria-hidden />
+              </Button>
+              <QuantityInput
+                line={l}
+                onChange={(quantity) => {
+                  props.onChange(setQuantity(props.lines, lineKey(l), quantity))
+                }}
+              />
+              <Button
+                variant="outline"
+                className="size-11"
+                aria-label={`Thêm ${l.name}`}
+                onClick={() => {
+                  props.onChange(
+                    setQuantity(
+                      props.lines,
+                      lineKey(l),
+                      String(Math.floor(Number(l.quantity)) + 1),
+                    ),
+                  )
+                }}
+              >
+                <Plus aria-hidden />
+              </Button>
+              <span className="text-muted-foreground text-sm">
+                × {formatMoney(l.unitPrice)}/{l.unit}
+              </span>
+            </div>
+          )}
           {lineError(i) && <p className="text-destructive text-sm">{lineError(i)}</p>}
         </li>
       ))}

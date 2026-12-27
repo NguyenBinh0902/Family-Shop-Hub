@@ -13,5 +13,11 @@
 - **Given** IMEI chưa bán **Then** hiển thị "Chưa bán", trạng thái kho.
 - **Given** IMEI bán ở tiệm khác cùng hộ **When** nhân viên tra **Then** "Không tìm thấy ở cửa hàng này"; Chủ hộ tra **Then** thấy đủ thông tin.
 
+## Quyết định M6 (plan Q12)
+- Một serial có thể có nhiều đời (bán, nhập lại): trả mọi bản ghi, mới nhất trước.
+- Kết quả có giá nhập chỉ khi người tra có `cost.view`; máy đang giữ cọc kèm khách và phiếu cọc.
+- "Còn bảo hành" khi hạn ≥ ngày nghiệp vụ hôm nay (giờ VN).
+- Trang chủ có nút "Tra bảo hành"; menu ☰ có "Tra bảo hành" (chủ repo chốt 26/12/2026).
+
 ## API gợi ý
 `GET /api/v1/stores/{storeId}/serial-units/lookup?serial=` · `GET /api/v1/households/{householdId}/serial-units/lookup?serial=`

@@ -18,7 +18,7 @@ export function StoreTabs({ store }: { store: Store }) {
       to: base,
       label: 'Trang chủ',
       icon: House,
-      paths: ['customers', 'debt-collections', 'cashbook'],
+      paths: ['customers', 'debt-collections', 'cashbook', 'deposits', 'warranty'],
     },
   ]
   if (store.capabilities.includes('core.pos') && can(store.role, 'sale.create')) {
@@ -35,7 +35,9 @@ export function StoreTabs({ store }: { store: Store }) {
     icon: Package,
     paths: ['products', 'categories'],
   })
-  if (store.capabilities.includes('inv.quantity') && can(store.role, 'stock.view')) {
+  const stock =
+    store.capabilities.includes('inv.quantity') || store.capabilities.includes('inv.serial')
+  if (stock && can(store.role, 'stock.view')) {
     tabs.push({
       to: `${base}/stock`,
       label: 'Kho',

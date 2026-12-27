@@ -49,11 +49,21 @@ func notFound(err, business error) error {
 // quantityStore loads the scope's store and refuses one without quantity
 // stock: the operation does not exist there (Q8).
 func quantityStore(ctx context.Context, r Repos, scope tenant.Scope) (Store, error) {
+	return capableStore(ctx, r, scope, func(st Store) bool { return st.QuantityStock })
+}
+
+// stockStore loads the scope's store and refuses one that keeps no stock at
+// all: receipts take quantity and serial goods (UC-12, UC-13).
+func stockStore(ctx context.Context, r Repos, scope tenant.Scope) (Store, error) {
+	return capableStore(ctx, r, scope, func(st Store) bool { return st.QuantityStock || st.SerialStock })
+}
+
+func capableStore(ctx context.Context, r Repos, scope tenant.Scope, capable func(Store) bool) (Store, error) {
 	st, err := r.Stores.Store(ctx, scope.HouseholdID, scope.StoreID)
 	if err != nil {
 		return Store{}, err
 	}
-	if !st.QuantityStock {
+	if !capable(st) {
 		return Store{}, domain.ErrCapabilityMissing
 	}
 	return st, nil

@@ -205,7 +205,7 @@ func TestSchema_ReceiptAndCountChecks(t *testing.T) {
 		return `INSERT INTO purchase_receipt_lines (household_id, store_id, receipt_id, line_no, product_id, quantity, unit_cost,
 			line_total) VALUES (` + h + ", " + st + ", " + lit(a.receipt) + ", 2, " + product + ", " + quantity + ", 0, " + lineTotal + ")"
 	}
-	spare := "(SELECT id FROM products WHERE store_id = " + st + " AND id <> " + lit(a.product) + ")"
+	spare := "(SELECT id FROM products WHERE store_id = " + st + " AND stock_tracking = 'QUANTITY' AND id <> " + lit(a.product) + ")"
 	countLine := func(system, counted, delta string) string {
 		return `INSERT INTO stock_count_lines (household_id, store_id, count_id, product_id, system_qty, counted_qty, delta)
 			VALUES (` + h + ", " + st + ", " + lit(a.count) + ", " + spare + ", " + system + ", " + counted + ", " + delta + ")"

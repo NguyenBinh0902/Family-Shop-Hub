@@ -24,10 +24,18 @@ func toReceipt(v app.ReceiptView) httpapi.PurchaseReceipt {
 		Lines: make([]httpapi.PurchaseReceiptLine, 0, len(v.Lines)),
 	}
 	for i, l := range v.Lines {
-		out.Lines = append(out.Lines, httpapi.PurchaseReceiptLine{
+		line := httpapi.PurchaseReceiptLine{
 			LineNo: l.LineNo, ProductId: l.ProductID, ProductName: v.Products[i].Name, Unit: v.Products[i].Unit,
 			Quantity: l.Quantity.String(), UnitCost: int64(l.UnitCost), LineTotal: int64(l.LineTotal),
-		})
+		}
+		if l.IsSerial() {
+			serials := make([]httpapi.ReceiptSerial, 0, len(l.Serials))
+			for _, u := range l.Serials {
+				serials = append(serials, httpapi.ReceiptSerial{Serial: u.Serial.String(), UnitCost: int64(u.UnitCost)})
+			}
+			line.Serials = &serials
+		}
+		out.Lines = append(out.Lines, line)
 	}
 	return out
 }
@@ -46,7 +54,20 @@ func (h *Handler) CreatePurchaseReceipt(ctx context.Context, req httpapi.CreateP
 	}
 	in := domain.ReceiptInput{SupplierID: b.SupplierId, Note: text(b.Note), PaymentMethod: method, PaymentAccountID: b.PaymentAccountId}
 	for _, l := range b.Lines {
-		in.Lines = append(in.Lines, domain.ReceiptLineInput{ProductID: l.ProductId, Quantity: l.Quantity, LineTotal: l.LineTotal})
+		line := domain.ReceiptLineInput{ProductID: l.ProductId}
+		if l.Quantity != nil {
+			line.Quantity = *l.Quantity
+		}
+		if l.LineTotal != nil {
+			line.LineTotal = *l.LineTotal
+		}
+		if l.Serials != nil { // even empty: a serial line without units (UC-13)
+			line.Serials = make([]domain.SerialInput, 0, len(*l.Serials))
+			for _, u := range *l.Serials {
+				line.Serials = append(line.Serials, domain.SerialInput{Serial: u.Serial, UnitCost: u.UnitCost})
+			}
+		}
+		in.Lines = append(in.Lines, line)
 	}
 	view, created, err := h.svc.ReceiveStock(ctx, sc, b.Id, in)
 	if err != nil {
@@ -92,4 +113,34 @@ func (h *Handler) GetPurchaseReceipt(ctx context.Context, req httpapi.GetPurchas
 		return nil, err
 	}
 	return httpapi.GetPurchaseReceipt200JSONResponse(toReceipt(view)), nil
+}
+
+var serialResultCode = map[app.SerialResult]httpapi.SerialCheckResult{
+	app.SerialFree: httpapi.FREE, app.SerialInvalid: httpapi.INVALID, app.SerialTaken: httpapi.TAKEN,
+	app.SerialSoldBefore: httpapi.SOLDBEFORE,
+}
+
+// CheckSerialUnits implements the receipt form's check (UC-13).
+func (h *Handler) CheckSerialUnits(ctx context.Context, req httpapi.CheckSerialUnitsRequestObject) (httpapi.CheckSerialUnitsResponseObject, error) {
+	sc, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	checks, err := h.svc.CheckSerials(ctx, sc, req.Body.Serials)
+	if err != nil {
+		return nil, err
+	}
+	out := make(httpapi.CheckSerialUnits200JSONResponse, 0, len(checks))
+	for _, c := range checks {
+		item := httpapi.SerialCheck{Input: c.Input, Result: serialResultCode[c.Result]}
+		if c.Serial != "" {
+			s := c.Serial.String()
+			item.Serial = &s
+		}
+		if c.Result == app.SerialTaken {
+			item.HereNow = &c.HereNow
+		}
+		out = append(out, item)
+	}
+	return out, nil
 }

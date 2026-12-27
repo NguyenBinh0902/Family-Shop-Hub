@@ -3,15 +3,16 @@
   "schemaVersion": 1,
   "meta": {
     "slug": "uc-12-nhap-hang",
-    "name": "Nhập hàng theo số lượng",
-    "summary": "Nhân viên trở lên ghi phiếu nhập: hàng vào kho, giá vốn bình quân tính lại từ thành tiền, tiền trả nhà cung cấp vào sổ thu chi, tất cả trong một transaction. Gửi lại cùng id không nhập lần hai.",
+    "name": "Nhập hàng theo số lượng và serial",
+    "summary": "Nhân viên trở lên ghi phiếu nhập: hàng số lượng vào kho, giá vốn bình quân tính lại từ thành tiền; hàng serial vào kho từng máy với giá nhập riêng, IMEI không trùng trong hộ; tiền trả nhà cung cấp vào sổ thu chi, tất cả trong một transaction. Gửi lại cùng id không nhập lần hai.",
     "entrypoint": {
       "method": "POST",
       "path": "/api/v1/stores/{storeId}/purchase-receipts",
       "operationId": "createPurchaseReceipt"
     },
     "useCases": [
-      "UC-12"
+      "UC-12",
+      "UC-13"
     ],
     "contexts": [
       "inventory",
@@ -20,8 +21,7 @@
       "cashbook"
     ],
     "status": "implemented",
-    "updatedAt": "2026-12-14",
-    "commit": "077d5a6"
+    "updatedAt": "2026-12-26"
   },
   "nodes": [
     {
@@ -55,7 +55,7 @@
       "label": "CreatePurchaseReceipt",
       "symbol": "internal/inventory/adapter/http.(*Handler).CreatePurchaseReceipt",
       "file": "internal/inventory/adapter/http/receipts.go",
-      "line": 37,
+      "line": 45,
       "signature": "func (h *Handler) CreatePurchaseReceipt(ctx context.Context, req httpapi.CreatePurchaseReceiptRequestObject) (httpapi.CreatePurchaseReceiptResponseObject, error)",
       "description": "Đổi body JSON sang domain.ReceiptInput (mã hình thức trả tiền, số lượng dạng chuỗi) rồi gọi ReceiveStock. Trả 201 khi phiếu mới, 200 khi id đã được ghi trước đó.",
       "status": "implemented"
@@ -68,7 +68,7 @@
       "label": "ReceiveStock",
       "symbol": "internal/inventory/app.(*Service).ReceiveStock",
       "file": "internal/inventory/app/receipts.go",
-      "line": 28,
+      "line": 30,
       "signature": "func (s *Service) ReceiveStock(ctx context.Context, scope tenant.Scope, id uuid.UUID, in domain.ReceiptInput) (view ReceiptView, created bool, err error)",
       "description": "Kiểm tra quyền và id, dựng phiếu từ form, rồi chạy phần ghi trong một transaction. Gửi lại cùng id trả phiếu đã có, kể cả khi hai request cùng id chạy song song.",
       "rules": [
@@ -85,7 +85,7 @@
       "label": "receive",
       "symbol": "internal/inventory/app.(*Service).receive",
       "file": "internal/inventory/app/receipts.go",
-      "line": 70,
+      "line": 72,
       "signature": "func (s *Service) receive(ctx context.Context, r Repos, scope tenant.Scope, receipt domain.PurchaseReceipt) error",
       "description": "Phần ghi trong transaction: kiểm tra cửa hàng và các tham chiếu, khóa tồn, cộng kho, ghi phiếu, biến động, phiếu chi và đánh dấu đã có giao dịch.",
       "rules": [
@@ -100,12 +100,12 @@
       "kind": "usecase",
       "layer": "application",
       "context": "inventory",
-      "label": "quantityStore",
-      "symbol": "internal/inventory/app.quantityStore",
+      "label": "stockStore",
+      "symbol": "internal/inventory/app.stockStore",
       "file": "internal/inventory/app/service.go",
-      "line": 51,
-      "signature": "func quantityStore(ctx context.Context, r Repos, scope tenant.Scope) (Store, error)",
-      "description": "Đọc cửa hàng qua port StoreInfo; cửa hàng không có capability inv.quantity thì thao tác không tồn tại (Q8).",
+      "line": 57,
+      "signature": "func stockStore(ctx context.Context, r Repos, scope tenant.Scope) (Store, error)",
+      "description": "Cửa hàng có kho số lượng hoặc kho serial (inv.quantity hoặc inv.serial).",
       "rules": [
         "Q8"
       ],
@@ -119,7 +119,7 @@
       "label": "checkReceiptRefs",
       "symbol": "internal/inventory/app.(*Service).checkReceiptRefs",
       "file": "internal/inventory/app/receipts.go",
-      "line": 124,
+      "line": 144,
       "signature": "func (s *Service) checkReceiptRefs(ctx context.Context, r Repos, scope tenant.Scope, receipt domain.PurchaseReceipt) error",
       "description": "Kiểm tra những gì phiếu trỏ tới: sản phẩm QUANTITY của cửa hàng, nhà cung cấp của hộ, tài khoản đang dùng đúng hình thức trả tiền. Gom mọi lỗi trường trả một lần.",
       "rules": [
@@ -135,7 +135,7 @@
       "label": "StoreInfo",
       "symbol": "internal/inventory/app.StoreInfo",
       "file": "internal/inventory/app/ports.go",
-      "line": 59,
+      "line": 62,
       "description": "Port inventory khai để hỏi setup về cửa hàng và tài khoản trả tiền, và để đánh dấu cửa hàng đã có giao dịch.",
       "status": "implemented"
     },
@@ -147,7 +147,7 @@
       "label": "SupplierRepository",
       "symbol": "internal/inventory/app.SupplierRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 98,
+      "line": 102,
       "description": "Port lưu nhà cung cấp của hộ.",
       "status": "implemented"
     },
@@ -159,7 +159,7 @@
       "label": "ProductCatalog",
       "symbol": "internal/inventory/app.ProductCatalog",
       "file": "internal/inventory/app/ports.go",
-      "line": 76,
+      "line": 80,
       "description": "Port inventory khai để hỏi catalog về sản phẩm và đánh dấu sản phẩm đã có giao dịch.",
       "status": "implemented"
     },
@@ -171,7 +171,7 @@
       "label": "StockRepository",
       "symbol": "internal/inventory/app.StockRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 107,
+      "line": 111,
       "description": "Port lưu mức tồn và biến động kho; Lock khóa các mức tồn tới hết transaction.",
       "status": "implemented"
     },
@@ -183,7 +183,7 @@
       "label": "ReceiptRepository",
       "symbol": "internal/inventory/app.ReceiptRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 160,
+      "line": 237,
       "description": "Port lưu phiếu nhập; Create báo ErrDuplicate khi id đã có.",
       "status": "implemented"
     },
@@ -195,7 +195,7 @@
       "label": "CashRecorder",
       "symbol": "internal/inventory/app.CashRecorder",
       "file": "internal/inventory/app/ports.go",
-      "line": 93,
+      "line": 97,
       "description": "Port inventory khai để ghi khoản trả nhà cung cấp vào sổ thu chi.",
       "status": "implemented"
     },
@@ -207,7 +207,7 @@
       "label": "NewPurchaseReceipt",
       "symbol": "internal/inventory/domain.NewPurchaseReceipt",
       "file": "internal/inventory/domain/receipt.go",
-      "line": 67,
+      "line": 89,
       "signature": "func NewPurchaseReceipt(id, householdID, storeID, createdBy uuid.UUID, in ReceiptInput, receivedAt time.Time) (PurchaseReceipt, error)",
       "description": "Kiểm tra form: hình thức trả tiền, 1–200 dòng, mỗi sản phẩm một dòng, số lượng > 0 tối đa 3 chữ số lẻ, thành tiền 0–100 tỷ. Tính đơn giá hiển thị và tổng phiếu.",
       "rules": [
@@ -224,7 +224,7 @@
       "label": "PurchaseReceipt.Apply",
       "symbol": "internal/inventory/domain.PurchaseReceipt.Apply",
       "file": "internal/inventory/domain/receipt.go",
-      "line": 139,
+      "line": 247,
       "signature": "func (r PurchaseReceipt) Apply(levels map[uuid.UUID]*StockLevel) ([]Movement, error)",
       "description": "Cộng từng dòng vào mức tồn đã khóa và sinh đúng một movement RECEIPT cho mỗi dòng.",
       "rules": [
@@ -502,6 +502,78 @@
       "line": 6,
       "description": "Phiếu thu chi, bất biến (BR-23).",
       "status": "implemented"
+    },
+    {
+      "id": "uc.free",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "checkSerialsFree",
+      "symbol": "internal/inventory/app.checkSerialsFree",
+      "file": "internal/inventory/app/receipts.go",
+      "line": 194,
+      "signature": "func checkSerialsFree(ctx context.Context, r Repos, scope tenant.Scope, receipt domain.PurchaseReceipt) error",
+      "description": "IMEI/số khung của phiếu đang IN_STOCK hoặc RESERVED ở bất kỳ cửa hàng nào của hộ → BR-11 theo từng serial. Máy từng bán được nhập lại.",
+      "rules": [
+        "BR-11"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.serials",
+      "kind": "port",
+      "layer": "application",
+      "context": "inventory",
+      "label": "SerialRepository",
+      "symbol": "internal/inventory/app.SerialRepository",
+      "file": "internal/inventory/app/ports.go",
+      "line": 133,
+      "description": "Lưu và tìm máy theo serial.",
+      "status": "implemented"
+    },
+    {
+      "id": "repo.serials",
+      "kind": "repository",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "postgres.Serials",
+      "symbol": "internal/inventory/adapter/postgres.Serials",
+      "file": "internal/inventory/adapter/postgres/serials.go",
+      "line": 19,
+      "description": "Vi phạm serial_units_live → ErrSerialTaken.",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.units",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "inventory",
+      "label": "SerialUnits",
+      "symbol": "internal/inventory/domain.PurchaseReceipt.SerialUnits",
+      "file": "internal/inventory/domain/receipt.go",
+      "line": 223,
+      "signature": "func (r PurchaseReceipt) SerialUnits() ([]SerialUnit, []Movement)",
+      "description": "Mỗi máy một SerialUnit IN_STOCK với giá nhập của nó và một movement RECEIPT +1 (BR-37, M6 Q8).",
+      "rules": [
+        "BR-09",
+        "BR-37"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.units",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "inventory",
+      "label": "serial_units",
+      "symbol": "table:serial_units",
+      "file": "db/migrations/0011_serial.sql",
+      "line": 7,
+      "description": "Partial unique (household_id, serial) với IN_STOCK, RESERVED (BR-11).",
+      "rules": [
+        "BR-11"
+      ],
+      "status": "implemented"
     }
   ],
   "edges": [
@@ -577,7 +649,7 @@
       "id": "e9",
       "from": "uc.receiveTx",
       "to": "uc.qstore",
-      "label": "quantityStore",
+      "label": "stockStore",
       "order": 9,
       "path": "happy",
       "group": "tx"
@@ -738,11 +810,47 @@
       "group": "tx"
     },
     {
+      "id": "e74",
+      "from": "uc.receiveTx",
+      "to": "uc.free",
+      "label": "checkSerialsFree(receipt)",
+      "order": 27,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e75",
+      "from": "uc.free",
+      "to": "port.serials",
+      "label": "Find(serials)",
+      "order": 28,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e76",
+      "from": "port.serials",
+      "to": "repo.serials",
+      "label": "Find",
+      "order": 29,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e77",
+      "from": "repo.serials",
+      "to": "tbl.units",
+      "label": "FindSerials",
+      "order": 30,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
       "id": "e27",
       "from": "uc.receiveTx",
       "to": "port.stock",
-      "label": "Lock(productIDs)",
-      "order": 27,
+      "label": "Lock(sản phẩm theo số lượng)",
+      "order": 31,
       "path": "happy",
       "group": "tx"
     },
@@ -751,7 +859,7 @@
       "from": "port.stock",
       "to": "repo.stock",
       "label": "Lock",
-      "order": 28,
+      "order": 32,
       "path": "happy",
       "group": "tx"
     },
@@ -759,8 +867,8 @@
       "id": "e29",
       "from": "repo.stock",
       "to": "tbl.levels",
-      "label": "EnsureStockLevels, LockStockLevels … FOR UPDATE theo product_id",
-      "order": 29,
+      "label": "EnsureStockLevels, LockStockLevels … FOR UPDATE theo product (dòng số lượng)",
+      "order": 33,
       "path": "happy",
       "group": "tx"
     },
@@ -768,8 +876,8 @@
       "id": "e30",
       "from": "uc.receiveTx",
       "to": "dom.apply",
-      "label": "Apply(levels)",
-      "order": 30,
+      "label": "Apply(levels): dòng số lượng",
+      "order": 34,
       "path": "happy",
       "group": "tx"
     },
@@ -778,7 +886,7 @@
       "from": "dom.apply",
       "to": "dom.receive",
       "label": "Receive(q, lineTotal) cho từng dòng",
-      "order": 31,
+      "order": 35,
       "path": "happy",
       "group": "tx"
     },
@@ -787,7 +895,7 @@
       "from": "uc.receiveTx",
       "to": "port.receipts",
       "label": "Create(receipt)",
-      "order": 32,
+      "order": 36,
       "path": "happy",
       "group": "tx"
     },
@@ -796,7 +904,7 @@
       "from": "port.receipts",
       "to": "repo.receipts",
       "label": "Create",
-      "order": 33,
+      "order": 37,
       "path": "happy",
       "group": "tx"
     },
@@ -805,7 +913,7 @@
       "from": "repo.receipts",
       "to": "tbl.receipts",
       "label": "InsertPurchaseReceipt",
-      "order": 34,
+      "order": 38,
       "path": "happy",
       "group": "tx"
     },
@@ -814,7 +922,43 @@
       "from": "repo.receipts",
       "to": "tbl.lines",
       "label": "InsertPurchaseReceiptLines (unnest)",
-      "order": 35,
+      "order": 39,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e78",
+      "from": "uc.receiveTx",
+      "to": "dom.units",
+      "label": "SerialUnits(): máy và movement +1",
+      "order": 40,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e79",
+      "from": "uc.receiveTx",
+      "to": "port.serials",
+      "label": "Insert(units)",
+      "order": 41,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e80",
+      "from": "port.serials",
+      "to": "repo.serials",
+      "label": "Insert",
+      "order": 42,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e81",
+      "from": "repo.serials",
+      "to": "tbl.units",
+      "label": "InsertSerialUnits (unnest); unique index chờ phiếu cùng serial",
+      "order": 43,
       "path": "happy",
       "group": "tx"
     },
@@ -823,7 +967,7 @@
       "from": "uc.receiveTx",
       "to": "port.stock",
       "label": "AddMovements(moves)",
-      "order": 36,
+      "order": 44,
       "path": "happy",
       "group": "tx"
     },
@@ -832,7 +976,7 @@
       "from": "port.stock",
       "to": "repo.stock",
       "label": "AddMovements",
-      "order": 37,
+      "order": 45,
       "path": "happy",
       "group": "tx"
     },
@@ -841,7 +985,7 @@
       "from": "repo.stock",
       "to": "tbl.movements",
       "label": "InsertStockMovements (unnest)",
-      "order": 38,
+      "order": 46,
       "path": "happy",
       "group": "tx"
     },
@@ -850,7 +994,7 @@
       "from": "uc.receiveTx",
       "to": "port.stock",
       "label": "Save(levels)",
-      "order": 39,
+      "order": 47,
       "path": "happy",
       "group": "tx"
     },
@@ -859,7 +1003,7 @@
       "from": "port.stock",
       "to": "repo.stock",
       "label": "Save",
-      "order": 40,
+      "order": 48,
       "path": "happy",
       "group": "tx"
     },
@@ -868,7 +1012,7 @@
       "from": "repo.stock",
       "to": "tbl.levels",
       "label": "UpdateStockLevel",
-      "order": 41,
+      "order": 49,
       "path": "happy",
       "group": "tx"
     },
@@ -877,7 +1021,7 @@
       "from": "uc.receiveTx",
       "to": "port.cash",
       "label": "RecordPurchasePayment(tổng phiếu)",
-      "order": 42,
+      "order": 50,
       "path": "happy",
       "condition": "tổng phiếu > 0",
       "group": "tx"
@@ -887,7 +1031,7 @@
       "from": "port.cash",
       "to": "ad.cash",
       "label": "RecordPurchasePayment",
-      "order": 43,
+      "order": 51,
       "path": "happy",
       "group": "tx"
     },
@@ -896,7 +1040,7 @@
       "from": "ad.cash",
       "to": "x.cashApp",
       "label": "RecordSystemEntry(PURCHASE_PAYMENT)",
-      "order": 44,
+      "order": 52,
       "path": "happy",
       "group": "tx"
     },
@@ -905,7 +1049,7 @@
       "from": "x.cashApp",
       "to": "dom.cashEntry",
       "label": "NewSystemEntry",
-      "order": 45,
+      "order": 53,
       "path": "happy",
       "group": "tx"
     },
@@ -914,7 +1058,7 @@
       "from": "x.cashApp",
       "to": "repo.cash",
       "label": "Insert",
-      "order": 46,
+      "order": 54,
       "path": "happy",
       "group": "tx"
     },
@@ -923,7 +1067,7 @@
       "from": "repo.cash",
       "to": "tbl.cash",
       "label": "InsertCashEntry",
-      "order": 47,
+      "order": 55,
       "path": "happy",
       "group": "tx"
     },
@@ -932,7 +1076,7 @@
       "from": "uc.receiveTx",
       "to": "port.stores",
       "label": "MarkCostingLocked, MarkHasTransactions",
-      "order": 48,
+      "order": 56,
       "path": "happy",
       "group": "tx"
     },
@@ -941,7 +1085,7 @@
       "from": "port.stores",
       "to": "ad.setup",
       "label": "MarkCostingLocked, MarkHasTransactions",
-      "order": 49,
+      "order": 57,
       "path": "happy",
       "group": "tx"
     },
@@ -950,7 +1094,7 @@
       "from": "ad.setup",
       "to": "x.setupApp",
       "label": "MarkCostingLocked, MarkHasTransactions",
-      "order": 50,
+      "order": 58,
       "path": "happy",
       "group": "tx"
     },
@@ -959,7 +1103,7 @@
       "from": "x.setupApp",
       "to": "tbl.stores",
       "label": "đặt costing_locked_at nếu chưa có, has_transactions",
-      "order": 51,
+      "order": 59,
       "path": "happy",
       "group": "tx"
     },
@@ -968,7 +1112,7 @@
       "from": "uc.receiveTx",
       "to": "port.products",
       "label": "MarkHaveTransactions(ids)",
-      "order": 52,
+      "order": 60,
       "path": "happy",
       "group": "tx"
     },
@@ -977,7 +1121,7 @@
       "from": "port.products",
       "to": "ad.catalog",
       "label": "MarkHaveTransactions",
-      "order": 53,
+      "order": 61,
       "path": "happy",
       "group": "tx"
     },
@@ -986,7 +1130,7 @@
       "from": "ad.catalog",
       "to": "x.catalogApp",
       "label": "MarkHaveTransactions",
-      "order": 54,
+      "order": 62,
       "path": "happy",
       "group": "tx"
     },
@@ -995,7 +1139,7 @@
       "from": "x.catalogApp",
       "to": "tbl.products",
       "label": "MarkProductsHaveTransactions",
-      "order": 55,
+      "order": 63,
       "path": "happy",
       "group": "tx"
     },
@@ -1004,7 +1148,7 @@
       "from": "uc.receive",
       "to": "port.receipts",
       "label": "Get(id): đọc lại phiếu vừa ghi",
-      "order": 56,
+      "order": 64,
       "path": "happy",
       "group": "tx"
     },
@@ -1013,7 +1157,7 @@
       "from": "uc.receive",
       "to": "h.create",
       "label": "ReceiptView, created = true",
-      "order": 57,
+      "order": 65,
       "path": "happy"
     },
     {
@@ -1021,7 +1165,7 @@
       "from": "h.create",
       "to": "user",
       "label": "201 Created + phiếu",
-      "order": 58,
+      "order": 66,
       "path": "happy"
     },
     {
@@ -1047,7 +1191,7 @@
       "from": "uc.receiveTx",
       "to": "port.stores",
       "label": "bỏ qua phiếu chi",
-      "order": 42,
+      "order": 50,
       "path": "alt",
       "condition": "tổng phiếu = 0 (hàng tặng): không có tiền ra"
     },
@@ -1056,7 +1200,7 @@
       "from": "repo.receipts",
       "to": "uc.receive",
       "label": "ErrDuplicate, rollback cả transaction",
-      "order": 34,
+      "order": 38,
       "path": "alt",
       "condition": "request khác cùng id commit trước; transaction này chờ khóa chính purchase_receipts_pkey rồi lỗi",
       "group": "tx"
@@ -1066,7 +1210,7 @@
       "from": "uc.receive",
       "to": "port.receipts",
       "label": "InReadTx: Get(id) phiếu của request kia",
-      "order": 34,
+      "order": 38,
       "path": "alt",
       "condition": "sau ErrDuplicate"
     },
@@ -1075,7 +1219,7 @@
       "from": "uc.receive",
       "to": "h.create",
       "label": "phiếu đã có, created = false → 200",
-      "order": 34,
+      "order": 38,
       "path": "alt",
       "condition": "sau ErrDuplicate, phiếu thuộc cửa hàng này"
     },
@@ -1147,7 +1291,7 @@
       "from": "dom.receive",
       "to": "user",
       "label": "422 STOCK_OVERFLOW",
-      "order": 31,
+      "order": 35,
       "path": "error",
       "condition": "số lượng hoặc số tiền vượt giới hạn int64"
     },
@@ -1156,9 +1300,27 @@
       "from": "uc.receive",
       "to": "user",
       "label": "409 DOCUMENT_ID_TAKEN",
-      "order": 34,
+      "order": 38,
       "path": "error",
       "condition": "sau ErrDuplicate, id thuộc phiếu của cửa hàng khác"
+    },
+    {
+      "id": "e82",
+      "from": "uc.free",
+      "to": "user",
+      "label": "409 BR-11",
+      "order": 30,
+      "path": "error",
+      "condition": "IMEI/số khung đang có trong kho của hộ"
+    },
+    {
+      "id": "e83",
+      "from": "repo.serials",
+      "to": "user",
+      "label": "409 BR-11",
+      "order": 43,
+      "path": "error",
+      "condition": "phiếu khác cùng serial vừa ghi trước (unique index)"
     }
   ],
   "groups": [
@@ -1172,7 +1334,7 @@
       "name": "PurchaseReceipt",
       "symbol": "internal/inventory/domain.ReceiptState",
       "file": "internal/inventory/domain/receipt.go",
-      "line": 46,
+      "line": 68,
       "fields": [
         {
           "name": "ID",
@@ -1254,7 +1416,7 @@
       "name": "ReceiptLine",
       "symbol": "internal/inventory/domain.ReceiptLine",
       "file": "internal/inventory/domain/receipt.go",
-      "line": 37,
+      "line": 54,
       "fields": [
         {
           "name": "LineNo",
@@ -1468,7 +1630,7 @@
       "node": "uc.receive",
       "symbol": "internal/inventory/app.checkDocumentID",
       "file": "internal/inventory/app/service.go",
-      "line": 65
+      "line": 75
     },
     {
       "id": "err.form",
@@ -1479,7 +1641,7 @@
       "node": "dom.newReceipt",
       "symbol": "internal/inventory/domain.NewPurchaseReceipt",
       "file": "internal/inventory/domain/receipt.go",
-      "line": 67
+      "line": 89
     },
     {
       "id": "err.capability",
@@ -1523,7 +1685,7 @@
       "node": "uc.refs",
       "symbol": "internal/inventory/app.(*Service).checkReceiptRefs",
       "file": "internal/inventory/app/receipts.go",
-      "line": 124
+      "line": 144
     },
     {
       "id": "err.overflow",
@@ -1534,7 +1696,7 @@
       "node": "dom.receive",
       "symbol": "internal/inventory/domain.ErrStockOverflow",
       "file": "internal/inventory/domain/errors.go",
-      "line": 22
+      "line": 32
     },
     {
       "id": "err.idTaken",
@@ -1545,7 +1707,18 @@
       "node": "uc.receive",
       "symbol": "internal/inventory/domain.ErrDocumentIDTaken",
       "file": "internal/inventory/domain/errors.go",
-      "line": 29
+      "line": 39
+    },
+    {
+      "id": "err.serialTaken",
+      "code": "BR-11",
+      "status": 409,
+      "title": "IMEI/số khung đã có trong kho",
+      "condition": "serial đang IN_STOCK/RESERVED trong hộ, hoặc trùng trong phiếu",
+      "node": "uc.free",
+      "symbol": "internal/inventory/domain.ErrSerialTaken",
+      "file": "internal/inventory/domain/errors.go",
+      "line": 24
     }
   ],
   "rules": [
@@ -1575,7 +1748,7 @@
       "text": "Mỗi dòng phiếu sinh đúng một movement RECEIPT; on_hand luôn bằng tổng các movement.",
       "symbol": "internal/inventory/domain.PurchaseReceipt.Apply",
       "file": "internal/inventory/domain/receipt.go",
-      "line": 139
+      "line": 247
     },
     {
       "id": "BR-32",
@@ -1596,7 +1769,7 @@
       "text": "Phiếu idempotent theo id do client sinh: gửi lại trả phiếu đã có, request song song thua thì đọc phiếu của bên thắng.",
       "symbol": "internal/inventory/app.(*Service).ReceiveStock",
       "file": "internal/inventory/app/receipts.go",
-      "line": 28
+      "line": 30
     },
     {
       "id": "BR-01",
@@ -1617,7 +1790,21 @@
       "text": "Tài khoản trả tiền phải đang dùng, thuộc chủ thể của cửa hàng và đúng hình thức (ngân hàng ↔ chuyển khoản, ví ↔ ví).",
       "symbol": "internal/inventory/app.hasAccount",
       "file": "internal/inventory/app/receipts.go",
-      "line": 165
+      "line": 229
+    },
+    {
+      "id": "BR-11",
+      "text": "IMEI/số khung duy nhất trong hộ với máy IN_STOCK, RESERVED; kiểm trước khi ghi và bằng partial unique index khi hai phiếu cùng lúc.",
+      "symbol": "internal/inventory/app.checkSerialsFree",
+      "file": "internal/inventory/app/receipts.go",
+      "line": 194
+    },
+    {
+      "id": "Q8",
+      "text": "Hàng serial không có mức tồn; mỗi máy một movement ±1 theo giá nhập của máy.",
+      "symbol": "internal/inventory/domain.PurchaseReceipt.SerialUnits",
+      "file": "internal/inventory/domain/receipt.go",
+      "line": 223
     }
   ]
 }

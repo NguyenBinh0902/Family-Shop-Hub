@@ -17,20 +17,25 @@ VALUES (@id, @household_id, @store_id, @number, @business_date, 'COMPLETED', sql
 
 -- name: InsertOrderLines :exec
 -- COPY is refused on tables with row-level security: batches use unnest.
+-- serial_unit_ids, serials and warranty_untils carry the nil UUID, '' and
+-- 0001-01-01 for "none" (M6): arrays from Go cannot hold NULL.
 INSERT INTO sales_order_lines (household_id, store_id, order_id, line_no, product_id, product_name, unit, quantity,
-    unit_price, line_total, unit_cost, cost_missing)
+    unit_price, line_total, unit_cost, cost_missing, serial_unit_id, serial, warranty_until)
 SELECT @household_id, @store_id, @order_id, unnest(@line_nos::int[]), unnest(@product_ids::uuid[]),
     unnest(@product_names::text[]), unnest(@units::text[]), unnest(@quantities::bigint[]),
     unnest(@unit_prices::bigint[]), unnest(@line_totals::bigint[]), unnest(@unit_costs::bigint[]),
-    unnest(@cost_missing::boolean[]);
+    unnest(@cost_missing::boolean[]),
+    nullif(unnest(@serial_unit_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
+    nullif(unnest(@serials::text[]), ''), nullif(unnest(@warranty_untils::date[]), '0001-01-01'::date);
 
 -- name: InsertPayments :exec
--- account_ids and tendered carry the nil UUID and -1 for "none": arrays
--- passed through unnest cannot hold NULL from Go.
-INSERT INTO sales_payments (household_id, store_id, order_id, payment_no, method, account_id, amount, tendered)
+-- account_ids, deposit_ids and tendered carry the nil UUID and -1 for
+-- "none": arrays passed through unnest cannot hold NULL from Go.
+INSERT INTO sales_payments (household_id, store_id, order_id, payment_no, method, account_id, amount, tendered, deposit_id)
 SELECT @household_id, @store_id, @order_id, unnest(@payment_nos::int[]), unnest(@methods::text[]),
     nullif(unnest(@account_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
-    unnest(@amounts::bigint[]), nullif(unnest(@tendered::bigint[]), -1);
+    unnest(@amounts::bigint[]), nullif(unnest(@tendered::bigint[]), -1),
+    nullif(unnest(@deposit_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid);
 
 -- name: GetOrder :one
 -- The seller's name comes from users, which are never deleted: an order
@@ -102,3 +107,9 @@ FROM sales_orders o
 WHERE o.household_id = @household_id AND o.customer_id = @customer_id AND o.status = 'COMPLETED'
   AND (sqlc.narg(store_id)::uuid IS NULL OR o.store_id = sqlc.narg(store_id))
 GROUP BY o.store_id;
+
+-- name: ListOrderLabels :many
+-- UC-25: the number and customer of orders that sold units, for the
+-- warranty lookup. Any store of the household.
+SELECT id, number, customer_name, customer_phone, completed_at, status FROM sales_orders
+WHERE household_id = @household_id AND id = ANY(@ids::uuid[]);

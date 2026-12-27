@@ -220,10 +220,11 @@ func TestReceipts_UC12_Refused(t *testing.T) {
 	wantField(t, e.postReceipt(boss, st, receiptBody(map[string]any{"paymentMethod": "BANK_TRANSFER", "paymentAccountId": otherBank},
 		receiptLine(milk, "1", 1))), "paymentAccountId")
 
-	// Q8: a store without quantity stock has no receipts at all.
+	// M6: a motorbike shop keeps serial stock only; it receives its own
+	// products, by serial (UC-13), and nothing of another store.
 	bike := e.newStore(boss, "serial.motorbike")
-	e.postReceipt(boss, bike, receiptBody(nil, receiptLine(milk, "1", 1))).want(http.StatusNotFound, "CAPABILITY_MISSING")
-	e.do("GET", storePath(bike, "/purchase-receipts"), boss.token, nil).want(http.StatusNotFound, "CAPABILITY_MISSING")
+	wantField(t, e.postReceipt(boss, bike, receiptBody(nil, receiptLine(milk, "1", 1))), "lines[0].productId")
+	e.do("GET", storePath(bike, "/purchase-receipts"), boss.token, nil).want(http.StatusOK, "")
 
 	// BR-05: a suspended store takes no receipts.
 	e.do("POST", storePath(st, "/suspend"), boss.token, nil).want(http.StatusOK, "")

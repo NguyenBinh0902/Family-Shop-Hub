@@ -749,8 +749,91 @@ export interface paths {
         /** Lịch sử nhập hàng, mới nhất trước; Nhân viên chỉ thấy phiếu mình tạo (Q25) */
         get: operations["listPurchaseReceipts"];
         put?: never;
-        /** Nhập hàng (UC-12); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai */
+        /**
+         * Nhập hàng (UC-12, UC-13); gửi lại cùng id trả phiếu đã có (200) thay vì nhập lần hai
+         * @description Dòng hàng serial gửi `serials` thay cho `quantity`, `lineTotal`. IMEI/số khung đang có trong kho của hộ, hoặc trùng trong phiếu → 409 BR-11 kèm trường của từng serial; không ghi gì.
+         */
         post: operations["createPurchaseReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/products/{productId}/serial-units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        /** Các máy của một sản phẩm serial, theo serial (UC-18); POS dùng status=IN_STOCK */
+        get: operations["listProductSerialUnits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/serial-units/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Tra bảo hành theo IMEI ở cửa hàng này (UC-25) */
+        get: operations["lookupSerialUnit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/serial-units/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: string;
+            };
+            cookie?: never;
+        };
+        /** Tra bảo hành theo IMEI trong cả hộ (UC-25, Chủ hộ) */
+        get: operations["lookupHouseholdSerialUnit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/serial-units/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kiểm tra IMEI/số khung khi gõ hoặc quét ở phiếu nhập (UC-13, M6 Q7)
+         * @description Chỉ để cảnh báo trên form; phiếu nhập kiểm lại khi ghi. Tối đa 200 serial một lần.
+         */
+        post: operations["checkSerialUnits"];
         delete?: never;
         options?: never;
         head?: never;
@@ -849,6 +932,91 @@ export interface paths {
         get: operations["getStockSummary"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/deposits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Phiếu cọc của cửa hàng, mới nhất trước (UC-19) */
+        get: operations["listDeposits"];
+        put?: never;
+        /**
+         * Nhận cọc giữ một máy (UC-19); gửi lại cùng id trả phiếu đã có (200)
+         * @description Máy phải đang trong kho của cửa hàng: đã bán hoặc đang giữ cọc → 409 BR-11; không thuộc cửa hàng → 422 SERIAL_UNIT_NOT_FOUND. Tiền cọc ≤ giá bán hiện tại. Tiền vào sổ thu chi loại DEPOSIT_RECEIVED, không phải doanh thu (BR-30). Cửa hàng không có serial.deposit → 404 CAPABILITY_MISSING.
+         */
+        post: operations["createDeposit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/deposits/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Đang giữ cọc, cho Trang chủ (M6 Q2) */
+        get: operations["getDepositSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/deposits/{depositId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                depositId: string;
+            };
+            cookie?: never;
+        };
+        /** Một phiếu cọc, đủ để in phiếu nhận cọc */
+        get: operations["getDeposit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/deposits/{depositId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                depositId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hủy cọc, hoàn hoặc giữ tiền (UC-19, Quản lý trở lên)
+         * @description Máy về kho. REFUND hoàn đủ tiền cọc, hình thức mặc định như lúc nhận (M6 Q5), ghi phiếu chi DEPOSIT_REFUND; FORFEIT không có phiếu thu chi. Phiếu đã trừ vào đơn hoặc đã hủy → 409 DEPOSIT_NOT_ACTIVE.
+         */
+        post: operations["cancelDeposit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1692,6 +1860,8 @@ export interface components {
             /** @description false cho nguyên liệu, không hiện ở POS. */
             isSellable: boolean;
             minStock?: components["schemas"]["Quantity"];
+            /** @description Số tháng bảo hành, chỉ hàng serial ở cửa hàng có serial.warranty (BR-12). Máy đã bán giữ hạn cũ. */
+            warrantyMonths?: number;
             attributes?: components["schemas"]["ProductAttributes"];
         };
         Product: {
@@ -1706,6 +1876,7 @@ export interface components {
             isSellable: boolean;
             stockTracking: components["schemas"]["StockTracking"];
             minStock?: components["schemas"]["Quantity"];
+            warrantyMonths?: number;
             attributes: components["schemas"]["ProductAttributes"];
             status: components["schemas"]["ProductStatus"];
             /** @description Đã có giao dịch thì không xóa được (BR-06) và không đổi đơn vị tính. */
@@ -1742,11 +1913,80 @@ export interface components {
             /** @description 4 ký tự cuối của số tài khoản; không trả số đầy đủ. */
             last4: string;
         };
+        /** @description Hàng theo số lượng gửi `quantity` và `lineTotal`; hàng serial gửi `serials` (UC-13). */
         PurchaseReceiptLineInput: {
             /** Format: uuid */
             productId: string;
-            quantity: components["schemas"]["Quantity"];
-            lineTotal: components["schemas"]["Money"];
+            quantity?: components["schemas"]["Quantity"];
+            lineTotal?: components["schemas"]["Money"];
+            serials?: components["schemas"]["ReceiptSerial"][];
+        };
+        ReceiptSerial: {
+            /** @description IMEI/số khung; server bỏ khoảng trắng, dấu - và viết hoa. */
+            serial: string;
+            unitCost: components["schemas"]["Money"];
+        };
+        /**
+         * @description RESERVED: đang giữ cọc (UC-19). RETURNED để dành cho trả hàng sau MVP.
+         * @enum {string}
+         */
+        SerialStatus: "IN_STOCK" | "RESERVED" | "SOLD" | "RETURNED";
+        SerialUnit: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productId: string;
+            serial: string;
+            status: components["schemas"]["SerialStatus"];
+            /** @description Giá nhập; chỉ có với quyền cost.view. */
+            unitCost?: components["schemas"]["Money"];
+            /** Format: uuid */
+            receiptId: string;
+            /** Format: uuid */
+            soldOrderId?: string;
+            /** Format: date-time */
+            soldAt?: string;
+            /** Format: date */
+            warrantyUntil?: string;
+            /** Format: uuid */
+            reservedDepositId?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description Khách mua (snapshot của đơn), hoặc khách đang cọc. */
+        CustomerLabel: {
+            name: string;
+            phone?: string;
+        };
+        WarrantyLookup: {
+            unit: components["schemas"]["SerialUnit"];
+            productName: string;
+            /** Format: uuid */
+            storeId: string;
+            storeName: string;
+            /** @description Đơn đã bán máy */
+            orderNumber?: string;
+            customer?: components["schemas"]["CustomerLabel"];
+            /**
+             * Format: uuid
+             * @description Phiếu cọc đang giữ máy
+             */
+            depositId?: string;
+            depositAmount?: components["schemas"]["Money"];
+            /** @description Đã bán và hạn bảo hành ≥ hôm nay (giờ VN, BR-12). */
+            underWarranty: boolean;
+        };
+        SerialCheck: {
+            input: string;
+            /** @description Đã chuẩn hóa; không có khi không hợp lệ. */
+            serial?: string;
+            /**
+             * @description TAKEN: đang có trong kho của hộ (BR-11). SOLD_BEFORE: từng bán, nhập lại được.
+             * @enum {string}
+             */
+            result: "FREE" | "INVALID" | "TAKEN" | "SOLD_BEFORE";
+            /** @description Với TAKEN: máy đang ở cửa hàng này. */
+            hereNow?: boolean;
         };
         PurchaseReceiptInput: {
             /**
@@ -1775,6 +2015,8 @@ export interface components {
             /** @description Thành tiền chia số lượng, làm tròn tới đồng; chỉ để hiển thị. */
             unitCost: components["schemas"]["Money"];
             lineTotal: components["schemas"]["Money"];
+            /** @description Các máy của dòng hàng serial, theo serial. */
+            serials?: components["schemas"]["ReceiptSerial"][];
         };
         PurchaseReceiptSummary: {
             /** Format: uuid */
@@ -1869,6 +2111,15 @@ export interface components {
             avgCost?: components["schemas"]["Money"];
             /** @description Sắp hết (đang bán, có minStock, tồn ≤ minStock). */
             low: boolean;
+            serial?: components["schemas"]["StockSerial"];
+        };
+        /** @description Hàng serial (M6 Q8): onHand là số máy trong kho; không có minStock, không bao giờ Sắp hết. */
+        StockSerial: {
+            inStock: number;
+            /** @description Máy đang giữ cọc. */
+            reserved: number;
+            /** @description Tổng giá nhập máy trong kho và giữ cọc; chỉ với cost.view. */
+            value?: components["schemas"]["Money"];
         };
         StockSummary: {
             lowStockCount: number;
@@ -1930,6 +2181,11 @@ export interface components {
             quantity: components["schemas"]["Quantity"];
             /** @description Giá POS đang hiển thị; khác giá hiện tại → 409 PRICE_CHANGED (Q1). */
             unitPrice: components["schemas"]["Money"];
+            /**
+             * Format: uuid
+             * @description Máy bán ở dòng này (hàng serial, số lượng 1; UC-18). Máy đã bán hoặc đang giữ cọc → 409 BR-11.
+             */
+            serialUnitId?: string;
         };
         OrderPaymentInput: {
             method: components["schemas"]["SalePaymentMethod"];
@@ -1941,6 +2197,11 @@ export interface components {
             amount: components["schemas"]["Money"];
             /** @description Tiền khách đưa, chỉ với tiền mặt, ≥ amount. */
             tendered?: components["schemas"]["Money"];
+            /**
+             * Format: uuid
+             * @description Phiếu cọc khoản DEPOSIT trừ (UC-19): đang giữ máy có trong đơn, đúng số tiền, đúng khách; khác đi → 422 BR-18.
+             */
+            depositId?: string;
         };
         OrderInput: {
             /**
@@ -1968,6 +2229,15 @@ export interface components {
             quantity: components["schemas"]["Quantity"];
             unitPrice: components["schemas"]["Money"];
             lineTotal: components["schemas"]["Money"];
+            /** Format: uuid */
+            serialUnitId?: string;
+            /** @description IMEI/số khung của máy đã bán (snapshot). */
+            serial?: string;
+            /**
+             * Format: date
+             * @description Ngày cuối bảo hành (BR-12); không có khi không bảo hành.
+             */
+            warrantyUntil?: string;
         };
         OrderPayment: {
             method: components["schemas"]["SalePaymentMethod"];
@@ -1980,6 +2250,112 @@ export interface components {
             tendered?: components["schemas"]["Money"];
             /** @description Tiền thối; 0 khi không có tiền khách đưa. */
             change: components["schemas"]["Money"];
+            /** Format: uuid */
+            depositId?: string;
+        };
+        /**
+         * @description ACTIVE: đang giữ máy. APPLIED: đã trừ vào đơn. CANCELLED: đã hủy.
+         * @enum {string}
+         */
+        DepositStatus: "ACTIVE" | "APPLIED" | "CANCELLED";
+        DepositInput: {
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh (BR-17).
+             */
+            id: string;
+            /** Format: uuid */
+            customerId: string;
+            /** Format: uuid */
+            serialUnitId: string;
+            amount: components["schemas"]["Money"];
+            method: components["schemas"]["CollectionMethod"];
+            /**
+             * Format: uuid
+             * @description Tài khoản/ví nhận; bắt buộc với CK/ví nếu chủ thể có tài khoản cùng loại (M4 Q4).
+             */
+            accountId?: string;
+        };
+        /** @enum {string} */
+        CancelMode: "REFUND" | "FORFEIT";
+        CancelDepositInput: {
+            mode: components["schemas"]["CancelMode"];
+            /** @description 1–500 ký tự. */
+            reason: string;
+            refundMethod?: components["schemas"]["CollectionMethod"];
+            /** Format: uuid */
+            refundAccountId?: string;
+        };
+        DepositCancel: {
+            mode: components["schemas"]["CancelMode"];
+            reason: string;
+            refundMethod?: components["schemas"]["CollectionMethod"];
+            refundAccountName?: string;
+            refundAccountLast4?: string;
+            /** Format: date-time */
+            cancelledAt: string;
+            cancelledByName: string;
+        };
+        /** @description Phiếu cọc, đủ để in phiếu nhận cọc (UC-19). */
+        Deposit: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["DepositStatus"];
+            amount: components["schemas"]["Money"];
+            method: components["schemas"]["CollectionMethod"];
+            /** Format: uuid */
+            accountId?: string;
+            accountName?: string;
+            accountLast4?: string;
+            customer: components["schemas"]["OrderCustomer"];
+            /** Format: uuid */
+            serialUnitId: string;
+            serial: string;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            /** @description Giá bán hiện tại của sản phẩm. */
+            sellPrice: components["schemas"]["Money"];
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            appliedOrderId?: string;
+            appliedOrderNumber?: string;
+            cancel?: components["schemas"]["DepositCancel"];
+            store: components["schemas"]["OrderStore"];
+        };
+        DepositItem: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["DepositStatus"];
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            customerId: string;
+            customerName: string;
+            customerPhone?: string;
+            /** Format: uuid */
+            serialUnitId: string;
+            serial: string;
+            productName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            appliedOrderId?: string;
+        };
+        DepositPage: {
+            items: components["schemas"]["DepositItem"][];
+            /**
+             * Format: uuid
+             * @description Không có khi đã hết.
+             */
+            nextCursor?: string;
+        };
+        DepositSummary: {
+            depositCount: number;
+            total: components["schemas"]["Money"];
         };
         /** @description Phần đầu hóa đơn. */
         OrderStore: {
@@ -3466,6 +3842,113 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listProductSerialUnits: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["SerialStatus"];
+            };
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tối đa 500 máy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SerialUnit"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    lookupSerialUnit: {
+        parameters: {
+            query: {
+                /** @description IMEI/số khung như gõ hoặc quét. */
+                serial: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mọi máy từng mang serial này, mới nhất trước; rỗng khi không có */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarrantyLookup"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    lookupHouseholdSerialUnit: {
+        parameters: {
+            query: {
+                /** @description IMEI/số khung như gõ hoặc quét. */
+                serial: string;
+            };
+            header?: never;
+            path: {
+                householdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mọi máy từng mang serial này, mới nhất trước; rỗng khi không có */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarrantyLookup"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    checkSerialUnits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    serials: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Kết quả từng serial, đúng thứ tự gửi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SerialCheck"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getPurchaseReceipt: {
         parameters: {
             query?: never;
@@ -3621,6 +4104,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listDeposits: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["DepositStatus"];
+                limit?: number;
+                /** @description nextCursor của trang trước. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createDeposit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepositInput"];
+            };
+        };
+        responses: {
+            /** @description Phiếu đã có với id này */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deposit"];
+                };
+            };
+            /** @description Phiếu mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deposit"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDepositSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDeposit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                depositId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deposit"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    cancelDeposit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                depositId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelDepositInput"];
+            };
+        };
+        responses: {
+            /** @description Phiếu đã hủy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deposit"];
                 };
             };
             default: components["responses"]["Error"];

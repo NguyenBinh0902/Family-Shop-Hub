@@ -27,7 +27,8 @@ func (p Products) Products(ctx context.Context, householdID, storeID uuid.UUID, 
 	out := make(map[uuid.UUID]app.Product, len(states))
 	for _, s := range states {
 		out[s.ID] = app.Product{ID: s.ID, Name: s.Info.Name, Unit: s.Info.Unit,
-			QuantityStock: s.StockTracking == catalogdomain.StockTrackingQuantity}
+			QuantityStock: s.StockTracking == catalogdomain.StockTrackingQuantity,
+			SerialStock:   s.StockTracking == catalogdomain.StockTrackingSerial}
 	}
 	return out, nil
 }

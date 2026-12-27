@@ -52,7 +52,7 @@
       "label": "GetStockSummary",
       "symbol": "internal/inventory/adapter/http.(*Handler).GetStockSummary",
       "file": "internal/inventory/adapter/http/stock.go",
-      "line": 48,
+      "line": 62,
       "signature": "func (h *Handler) GetStockSummary(ctx context.Context, _ httpapi.GetStockSummaryRequestObject) (httpapi.GetStockSummaryResponseObject, error)",
       "description": "Trả 200 {lowStockCount}.",
       "status": "implemented"
@@ -65,7 +65,7 @@
       "label": "LowStockSummary",
       "symbol": "internal/inventory/app.(*Service).LowStockSummary",
       "file": "internal/inventory/app/stock.go",
-      "line": 39,
+      "line": 52,
       "signature": "func (s *Service) LowStockSummary(ctx context.Context, scope tenant.Scope) (int, error)",
       "description": "Kiểm tra stock.view, đếm sản phẩm Sắp hết trong transaction chỉ đọc. Cùng điều kiện với lọc Sắp hết nên con số khớp danh sách.",
       "rules": [
@@ -97,7 +97,7 @@
       "label": "StoreInfo",
       "symbol": "internal/inventory/app.StoreInfo",
       "file": "internal/inventory/app/ports.go",
-      "line": 59,
+      "line": 62,
       "description": "hỏi setup về cửa hàng, đánh dấu cửa hàng đã có giao dịch.",
       "status": "implemented"
     },
@@ -109,7 +109,7 @@
       "label": "StockRepository",
       "symbol": "internal/inventory/app.StockRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 107,
+      "line": 111,
       "description": "Lock, Save, AddMovements. List và CountLow phục vụ UC-15.",
       "status": "implemented"
     },
@@ -360,7 +360,7 @@
       "text": "lowStockCount đếm đúng các sản phẩm mà lọc Sắp hết trả về (cùng điều kiện ACTIVE, min_stock, tồn ≤ min_stock).",
       "symbol": "query:CountLowStock",
       "file": "db/queries/inventory/stock.sql",
-      "line": 40
+      "line": 43
     }
   ]
 }

@@ -99,14 +99,25 @@ func (s *Service) UpdateProduct(ctx context.Context, scope tenant.Scope, id uuid
 		if err := r.Products.Update(ctx, p); err != nil {
 			return err
 		}
-		if !edit.PriceChanged() {
+		if edit.PriceChanged() {
+			if err := r.Audit.Record(ctx, audit.Entry{
+				HouseholdID: scope.HouseholdID, StoreID: scope.StoreID, ActorID: scope.UserID,
+				Action: "product.price_changed", TargetType: "product", TargetID: id,
+				Before: map[string]any{"sellPrice": edit.PriceBefore},
+				After:  map[string]any{"sellPrice": edit.PriceAfter},
+			}); err != nil {
+				return err
+			}
+		}
+		if !edit.WarrantyChanged() {
 			return nil
 		}
+		// M6 plan Q14: units sold keep their warranty (BR-12).
 		return r.Audit.Record(ctx, audit.Entry{
 			HouseholdID: scope.HouseholdID, StoreID: scope.StoreID, ActorID: scope.UserID,
-			Action: "product.price_changed", TargetType: "product", TargetID: id,
-			Before: map[string]any{"sellPrice": edit.PriceBefore},
-			After:  map[string]any{"sellPrice": edit.PriceAfter},
+			Action: "product.warranty_changed", TargetType: "product", TargetID: id,
+			Before: map[string]any{"warrantyMonths": edit.WarrantyBefore},
+			After:  map[string]any{"warrantyMonths": edit.WarrantyAfter},
 		})
 	})
 	return p.State(), err
