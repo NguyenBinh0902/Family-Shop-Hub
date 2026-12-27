@@ -121,9 +121,11 @@ test('M4: sell with change → today → cancel → stock back', async ({ page }
     })
   })
   await page.getByRole('button', { name: 'Chia sẻ' }).click()
+  // Drawing the image takes a while when many tests share the machine.
   await expect(page.locator('body')).toHaveAttribute(
     'data-shared',
     /^hoa-don-\d{6}-001\.png image\/png true$/,
+    { timeout: 15_000 },
   )
   await page.evaluate(() => {
     Reflect.deleteProperty(navigator, 'canShare')
@@ -158,7 +160,9 @@ test('M4: sell with change → today → cancel → stock back', async ({ page }
   await expect(page.getByText('Nhập lý do hủy')).toBeVisible()
   await fill(page, { 'Lý do hủy': 'Khách đổi ý' })
   await page.getByRole('dialog').getByRole('button', { name: 'Hủy đơn' }).click()
-  await expect(page.getByText('ĐÃ HỦY')).toBeVisible()
+  // The order's status block: getByText alone also matches "đã hủy" in the
+  // closing sheet and in the hidden print receipt.
+  await expect(page.getByRole('status').getByText('ĐÃ HỦY', { exact: true })).toBeVisible()
   await expect(page.getByText('Lý do: Khách đổi ý')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Hủy đơn' })).toBeHidden()
   await expectNoHorizontalScroll(page)

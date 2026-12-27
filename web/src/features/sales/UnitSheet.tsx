@@ -21,7 +21,8 @@ export function UnitSheet(props: {
   product: PosProduct
   inCart: Set<string>
   onClose: () => void
-  onAdd: (units: SerialUnit[]) => void
+  /** Without it the sheet only offers extra per unit (taking a deposit). */
+  onAdd?: (units: SerialUnit[]) => void
   extra?: (unit: SerialUnit) => React.ReactNode
 }) {
   const units = useProductUnits(props.storeId, props.product.id, 'IN_STOCK')
@@ -80,15 +81,17 @@ export function UnitSheet(props: {
               return (
                 <li key={u.id} className="flex min-h-12 items-center gap-3 px-3 py-1">
                   <label className="flex min-h-11 flex-1 items-center gap-3">
-                    <input
-                      type="checkbox"
-                      className="size-5"
-                      disabled={inCart}
-                      checked={inCart || picked.has(u.id)}
-                      onChange={() => {
-                        toggle(u.id)
-                      }}
-                    />
+                    {props.onAdd && (
+                      <input
+                        type="checkbox"
+                        className="size-5"
+                        disabled={inCart}
+                        checked={inCart || picked.has(u.id)}
+                        onChange={() => {
+                          toggle(u.id)
+                        }}
+                      />
+                    )}
                     <span className="font-mono text-sm">{u.serial}</span>
                     {inCart && <span className="text-muted-foreground text-xs">trong giỏ</span>}
                   </label>
@@ -103,17 +106,19 @@ export function UnitSheet(props: {
             </p>
           )}
         </div>
-        <div className="border-t p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <Button
-            className="h-12 w-full text-base"
-            disabled={picked.size === 0}
-            onClick={() => {
-              props.onAdd((units.data ?? []).filter((u) => picked.has(u.id)))
-            }}
-          >
-            Thêm {picked.size} máy vào giỏ
-          </Button>
-        </div>
+        {props.onAdd && (
+          <div className="border-t p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <Button
+              className="h-12 w-full text-base"
+              disabled={picked.size === 0}
+              onClick={() => {
+                props.onAdd?.((units.data ?? []).filter((u) => picked.has(u.id)))
+              }}
+            >
+              Thêm {picked.size} máy vào giỏ
+            </Button>
+          </div>
+        )}
       </SheetContent>
     </Sheet>
   )

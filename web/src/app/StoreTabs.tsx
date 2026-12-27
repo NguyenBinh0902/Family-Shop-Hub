@@ -18,7 +18,7 @@ export function StoreTabs({ store }: { store: Store }) {
       to: base,
       label: 'Trang chủ',
       icon: House,
-      paths: ['customers', 'debt-collections', 'cashbook'],
+      paths: ['customers', 'debt-collections', 'cashbook', 'deposits', 'warranty'],
     },
   ]
   if (store.capabilities.includes('core.pos') && can(store.role, 'sale.create')) {

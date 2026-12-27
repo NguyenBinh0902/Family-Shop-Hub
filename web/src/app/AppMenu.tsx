@@ -24,6 +24,13 @@ export function AppMenu({ me, householdId, store, onLogout }: Props) {
   if (store?.capabilities.includes('core.customer') && can(store.role, 'customer.view')) {
     links.push({ to: `/stores/${store.id}/customers`, label: 'Khách hàng' })
   }
+  // M6 plan Q2.
+  if (store?.capabilities.includes('serial.deposit') && can(store.role, 'deposit.create')) {
+    links.push({ to: `/stores/${store.id}/deposits`, label: 'Phiếu cọc' })
+  }
+  if (store?.capabilities.includes('serial.warranty') && can(store.role, 'stock.view')) {
+    links.push({ to: `/stores/${store.id}/warranty`, label: 'Tra bảo hành' })
+  }
   if (store?.capabilities.includes('core.cashbook') && can(store.role, 'cash.entry')) {
     links.push({ to: `/stores/${store.id}/cashbook`, label: 'Sổ thu chi' })
   }

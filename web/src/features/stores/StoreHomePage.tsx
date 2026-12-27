@@ -1,4 +1,4 @@
-import { BookOpen, TriangleAlert } from 'lucide-react'
+import { BookOpen, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 
 import { StoreDot } from '@/components/StoreDot'
@@ -10,6 +10,7 @@ import { can } from '@/lib/permissions'
 import { statusLabel } from '@/lib/stores'
 import { useStockSummary } from '@/features/inventory/api'
 import { DebtCard } from '@/features/customers/DebtCard'
+import { DepositCard } from '@/features/deposits/DepositCard'
 import { TodayCard } from '@/features/sales/TodayCard'
 
 import { useStore } from './api'
@@ -50,6 +51,9 @@ export function StoreHomePage() {
       {s.capabilities.includes('core.customer') && can(s.role, 'customer.history.store') && (
         <DebtCard storeId={s.id} />
       )}
+      {s.capabilities.includes('serial.deposit') && can(s.role, 'deposit.create') && (
+        <DepositCard storeId={s.id} />
+      )}
       {(summary.data?.lowStockCount ?? 0) > 0 && (
         // UC-15: the way in to restocking.
         <Link
@@ -60,6 +64,14 @@ export function StoreHomePage() {
           <span className="flex-1">{summary.data?.lowStockCount} sản phẩm sắp hết</span>
           <span aria-hidden>›</span>
         </Link>
+      )}
+      {s.capabilities.includes('serial.warranty') && can(s.role, 'stock.view') && (
+        // M6 plan Q2.
+        <Button asChild variant="outline" className="h-11 justify-start text-base">
+          <Link to={`/stores/${s.id}/warranty`}>
+            <ShieldCheck aria-hidden /> Tra bảo hành
+          </Link>
+        </Button>
       )}
       {s.capabilities.includes('core.cashbook') && can(s.role, 'cash.entry') && (
         // M5 Q5: managers and owners.

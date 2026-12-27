@@ -33,6 +33,8 @@ export function sourcePath(
       return { to: `/stores/${storeId}/receipts/${e.refId}`, label: 'Xem phiếu nhập' }
     case 'debt_collection':
       return { to: `/stores/${storeId}/debt-collections/${e.refId}`, label: 'Xem biên nhận thu nợ' }
+    case 'deposit':
+      return { to: `/stores/${storeId}/deposits/${e.refId}`, label: 'Xem phiếu cọc' }
     default:
       return undefined
   }

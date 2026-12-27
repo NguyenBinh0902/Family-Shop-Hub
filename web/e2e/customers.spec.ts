@@ -170,7 +170,9 @@ test('M5: sell on credit → who owes → collect → receipt → cancel', async
   await page.getByRole('button', { name: 'Hủy đơn' }).click()
   await fill(page, { 'Lý do hủy': 'Ghi nhầm' })
   await page.getByRole('dialog').getByRole('button', { name: 'Hủy đơn' }).click()
-  await expect(page.getByText('ĐÃ HỦY')).toBeVisible()
+  // The order's status block: getByText alone also matches "đã hủy" in the
+  // closing sheet and in the hidden print receipt.
+  await expect(page.getByRole('status').getByText('ĐÃ HỦY', { exact: true })).toBeVisible()
   await tabs.getByRole('link', { name: 'Trang chủ' }).click()
   await expect(owing).toContainText(/20\.000\s₫ · 1 khách/)
 })

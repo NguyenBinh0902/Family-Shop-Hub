@@ -1,17 +1,20 @@
 import { CircleCheck, ListOrdered, Minus, Plus, Search, ShoppingCart, X } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 
 import { lineField } from '@/components/form/serverErrors'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { useDeposit } from '@/features/deposits/api'
+import { DepositSheet } from '@/features/deposits/DepositSheet'
 import { lookupSerial } from '@/features/inventory/api'
 import { useStore } from '@/features/stores/api'
 import { ApiError, errorMessage } from '@/lib/api/client'
 import { formatMoney } from '@/lib/format/format'
 import { uuidv7 } from '@/lib/id'
 import { formatQuantity, parseQuantityInput } from '@/lib/quantity'
+import { can } from '@/lib/permissions'
 import { isSerial, normalizeSerial } from '@/lib/serial'
 import { statusLabel } from '@/lib/stores'
 
@@ -51,6 +54,13 @@ export function PosPage() {
   const [paying, setPaying] = useState(false)
   const [sold, setSold] = useState<Order>()
   const [unitsOf, setUnitsOf] = useState<PosProduct>()
+  const [depositFor, setDepositFor] = useState<{
+    product: PosProduct
+    unit: { id: string; serial: string }
+  }>()
+  // UC-19: "Bán" on a deposit opens the till with ?deposit=.
+  const [params, setParams] = useSearchParams()
+  const fromDeposit = useDeposit(storeId, params.get('deposit') ?? undefined)
   const [searchNote, setSearchNote] = useState<string>()
   // One id per attempt. It is kept while the network fails, so a resend
   // returns the order already made (BR-17), and replaced as soon as the
@@ -78,6 +88,14 @@ export function PosPage() {
 
   const c = catalog.data
   const readOnly = store.data.status !== 'ACTIVE'
+  const takesDeposits =
+    store.data.capabilities.includes('serial.deposit') &&
+    can(store.data.role, 'deposit.create') &&
+    !readOnly
+  const deposit = fromDeposit.data?.status === 'ACTIVE' ? fromDeposit.data : undefined
+  // The deposit is taken off while its phone is in the cart.
+  const depositInCart =
+    deposit && lines.some((l) => l.serialUnitId === deposit.serialUnitId) ? deposit : undefined
   const key = (s: string) =>
     s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
   const shown = c.products.filter(
@@ -102,6 +120,7 @@ export function PosPage() {
     create.mutate(input, {
       onSuccess: (order) => {
         setSold(order)
+        if (params.has('deposit')) setParams({}, { replace: true })
         setLines([])
         setPaying(false)
         setCartOpen(false)
@@ -194,6 +213,36 @@ export function PosPage() {
           />
         </div>
         {searchNote && <p className="text-destructive text-sm">{searchNote}</p>}
+        {deposit && !depositInCart && (
+          <div className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm dark:bg-amber-950">
+            <p>
+              Bán từ phiếu cọc của <b>{deposit.customer.name}</b>: {deposit.productName} ·{' '}
+              <span className="font-mono">{deposit.serial}</span>, đã cọc{' '}
+              {formatMoney(deposit.amount)}.
+            </p>
+            <Button
+              className="h-11"
+              onClick={() => {
+                const product = c.products.find((p) => p.id === deposit.productId)
+                if (!product) return
+                setLines([
+                  {
+                    productId: product.id,
+                    name: product.name,
+                    unit: product.unit,
+                    unitPrice: product.sellPrice,
+                    quantity: '1',
+                    serialUnitId: deposit.serialUnitId,
+                    serial: deposit.serial,
+                  },
+                ])
+                setPaying(true)
+              }}
+            >
+              Đưa máy vào giỏ và thanh toán
+            </Button>
+          </div>
+        )}
         {categories.length > 0 && (
           <div
             className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
@@ -313,12 +362,39 @@ export function PosPage() {
             setLines(units.reduce((cur, u) => addUnit(cur, unitsOf, u), lines))
             setUnitsOf(undefined)
           }}
+          extra={
+            takesDeposits
+              ? (u) => (
+                  <Button
+                    variant="outline"
+                    className="h-11"
+                    onClick={() => {
+                      setDepositFor({ product: unitsOf, unit: u })
+                      setUnitsOf(undefined)
+                    }}
+                  >
+                    Nhận cọc
+                  </Button>
+                )
+              : undefined
+          }
+        />
+      )}
+      {depositFor && (
+        <DepositSheet
+          storeId={storeId}
+          product={depositFor.product}
+          unit={depositFor.unit}
+          onClose={() => {
+            setDepositFor(undefined)
+          }}
         />
       )}
 
       <CheckoutSheet
-        key={round}
+        key={`${String(round)}:${depositInCart?.id ?? ''}`}
         storeId={storeId}
+        deposit={depositInCart}
         open={paying}
         onOpenChange={setPaying}
         lines={lines}

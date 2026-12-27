@@ -33,6 +33,9 @@ import { PosPage } from '@/features/sales/PosPage'
 import { CashBookPage } from '@/features/cashbook/CashBookPage'
 import { CashEntryPage } from '@/features/cashbook/CashEntryPage'
 import { CollectionPage } from '@/features/customers/CollectionPage'
+import { DepositPage } from '@/features/deposits/DepositPage'
+import { DepositsPage } from '@/features/deposits/DepositsPage'
+import { WarrantyPage } from '@/features/warranty/WarrantyPage'
 import { CustomerPage } from '@/features/customers/CustomerPage'
 import { CustomersPage } from '@/features/customers/CustomersPage'
 import { HomePage } from '@/routes/HomePage'
@@ -83,6 +86,9 @@ export const router = createBrowserRouter([
           { path: 'stores/:storeId/cashbook', element: <CashBookPage /> },
           { path: 'stores/:storeId/cashbook/:entryId', element: <CashEntryPage /> },
           { path: 'stores/:storeId/customers', element: <CustomersPage /> },
+          { path: 'stores/:storeId/deposits', element: <DepositsPage /> },
+          { path: 'stores/:storeId/deposits/:depositId', element: <DepositPage /> },
+          { path: 'stores/:storeId/warranty', element: <WarrantyPage /> },
           { path: 'stores/:storeId/customers/:customerId', element: <CustomerPage /> },
           {
             path: 'stores/:storeId/debt-collections/:collectionId',
