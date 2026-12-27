@@ -72,8 +72,12 @@ function ProductForm({ store, product }: { store: Store; product: Product | unde
     isSellable: product?.isSellable ?? true,
     sku: product?.sku ?? '',
     minStock: product?.minStock ?? '',
+    warrantyMonths: product?.warrantyMonths !== undefined ? String(product.warrantyMonths) : '',
     attributes: product?.attributes ?? {},
   })
+  // M6 plan Q14: months of warranty for serial products of stores with serial.warranty.
+  const hasWarranty =
+    form.stockTracking === 'SERIAL' && store.capabilities.includes('serial.warranty')
   const [localError, setLocalError] = useState<Partial<Record<string, string>>>({})
   const error = (field: string) => localError[field] ?? fieldError(save.error, field)
   const choices = trackingChoices.filter(
@@ -91,6 +95,9 @@ function ProductForm({ store, product }: { store: Store; product: Product | unde
     const minStock = form.minStock.trim() ? parseQuantityInput(form.minStock) : undefined
     if (form.minStock.trim() && minStock === undefined)
       problems.minStock = 'Nhập số, tối đa 3 chữ số thập phân'
+    const months = form.warrantyMonths.trim()
+    if (hasWarranty && months && !/^\d{1,3}$/.test(months))
+      problems.warrantyMonths = 'Nhập số tháng, từ 0 đến 120'
     setLocalError(problems)
     if (Object.keys(problems).length > 0 || sellPrice === undefined) return
     const body: ProductInput = {
@@ -104,6 +111,7 @@ function ProductForm({ store, product }: { store: Store; product: Product | unde
     if (form.categoryId) body.categoryId = form.categoryId
     if (form.sku.trim()) body.sku = form.sku
     if (form.stockTracking === 'QUANTITY' && minStock) body.minStock = minStock
+    if (hasWarranty && months) body.warrantyMonths = Number(months)
     save.mutate(body, {
       onSuccess: () => {
         void navigate(`/stores/${store.id}/products`)
@@ -209,6 +217,18 @@ function ProductForm({ store, product }: { store: Store; product: Product | unde
             error={error('minStock')}
             onChange={(e) => {
               setForm({ ...form, minStock: e.target.value })
+            }}
+          />
+        )}
+        {hasWarranty && (
+          <Field
+            label="Số tháng bảo hành"
+            inputMode="numeric"
+            hint="Tính từ ngày bán; để trống nếu không bảo hành. Máy đã bán giữ hạn cũ."
+            value={form.warrantyMonths}
+            error={error('warrantyMonths')}
+            onChange={(e) => {
+              setForm({ ...form, warrantyMonths: e.target.value })
             }}
           />
         )}

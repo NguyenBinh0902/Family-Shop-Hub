@@ -35,7 +35,9 @@ export function StoreTabs({ store }: { store: Store }) {
     icon: Package,
     paths: ['products', 'categories'],
   })
-  if (store.capabilities.includes('inv.quantity') && can(store.role, 'stock.view')) {
+  const stock =
+    store.capabilities.includes('inv.quantity') || store.capabilities.includes('inv.serial')
+  if (stock && can(store.role, 'stock.view')) {
     tabs.push({
       to: `${base}/stock`,
       label: 'Kho',

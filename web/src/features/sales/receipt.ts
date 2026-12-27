@@ -1,4 +1,4 @@
-import { formatDateTime, formatMoney } from '@/lib/format/format'
+import { formatDate, formatDateTime, formatMoney } from '@/lib/format/format'
 import { formatQuantity } from '@/lib/quantity'
 
 import type { Order } from './api'
@@ -24,6 +24,9 @@ export type Receipt = { rows: ReceiptRow[]; fileName: string; title: string }
 /** Thin spaces from Intl would print as boxes on some printers. */
 export const receiptMoney = (n: number) => formatMoney(n).replace(/\s/g, ' ')
 const money = receiptMoney
+
+/** A business date "2027-12-01" as 01/12/2027. */
+export const formatDay = (d: string) => formatDate(`${d}T12:00:00+07:00`)
 
 export function orderReceipt(o: Order): Receipt {
   return { rows: receiptRows(o), fileName: `hoa-don-${o.number}.png`, title: `Hóa đơn ${o.number}` }
@@ -65,6 +68,9 @@ export function receiptRows(o: Order): ReceiptRow[] {
       left: `${formatQuantity(l.quantity)} ${l.unit} × ${money(l.unitPrice)}`,
       right: money(l.lineTotal),
     })
+    // M6 plan Q15: the unit and its warranty.
+    if (l.serial) rows.push({ kind: 'text', text: `IMEI: ${l.serial}` })
+    if (l.warrantyUntil) rows.push({ kind: 'text', text: `BH đến ${formatDay(l.warrantyUntil)}` })
   }
   rows.push({ kind: 'rule' })
   if (o.discountAmount > 0) {

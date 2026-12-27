@@ -74,6 +74,12 @@ export function ReceiptPage() {
               <span className="text-muted-foreground text-sm">
                 {formatQuantity(l.quantity)} {l.unit} × {formatMoney(l.unitCost)}
               </span>
+              {/* UC-13: each unit with its own cost. */}
+              {l.serials?.map((u) => (
+                <span key={u.serial} className="text-muted-foreground font-mono text-xs">
+                  {u.serial} · {formatMoney(u.unitCost)}
+                </span>
+              ))}
             </span>
             <span className="shrink-0">{formatMoney(l.lineTotal)}</span>
           </li>

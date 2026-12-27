@@ -23,19 +23,39 @@ import {
   type PurchaseReceiptInput,
 } from './api'
 import { paymentLabel } from './labels'
+import { SerialLineEditor, type UnitRow } from './SerialLineEditor'
 
-type Line = { productId: string; name: string; unit: string; quantity: string; lineTotal: string }
+/** A receipt line: a quantity and its total, or the units of a serial product (UC-13). */
+type Line = {
+  productId: string
+  name: string
+  unit: string
+  quantity: string
+  lineTotal: string
+  serial: boolean
+  units: UnitRow[]
+}
+
+const lineAmount = (l: Line) =>
+  l.serial
+    ? l.units.reduce((sum, u) => sum + (parseMoneyInput(u.unitCost) ?? 0), 0)
+    : (parseMoneyInput(l.lineTotal) ?? 0)
 
 /**
  * UC-12 on one page (M3 layout decision): supplier, lines of quantity and
  * line total with the derived unit price, then payment and the total fixed
  * at the bottom. ?products=a,b starts with those lines (from the Kho tab).
+ * A serial product's line lists its units instead, each with its cost
+ * (UC-13).
  */
 export function ReceiptFormPage() {
   const { storeId = '' } = useParams()
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const products = useProducts(storeId, { stockTracking: 'QUANTITY' })
+  const all = useProducts(storeId)
+  // Products with stock: counted, or by serial (UC-13).
+  const stocked = all.data?.filter((p) => p.stockTracking !== 'NONE')
+  const products = { data: stocked }
   const preselected = params.get('products')?.split(',') ?? []
   // Lines from ?products= appear once the product list has loaded.
   const [lines, setLines] = useState<Line[]>()
@@ -55,7 +75,7 @@ export function ReceiptFormPage() {
   const accounts = usePaymentAccounts(storeId)
   const error = (field: string) => localError[field] ?? fieldError(create.error, field)
 
-  const total = shown.reduce((sum, l) => sum + (parseMoneyInput(l.lineTotal) ?? 0), 0)
+  const total = shown.reduce((sum, l) => sum + lineAmount(l), 0)
 
   function update(i: number, change: Partial<Line>) {
     setLines(shown.map((l, j) => (j === i ? { ...l, ...change } : l)))
@@ -65,6 +85,17 @@ export function ReceiptFormPage() {
     const problems: Record<string, string> = {}
     const body: PurchaseReceiptInput = { id, paymentMethod: method, lines: [] }
     shown.forEach((l, i) => {
+      if (l.serial) {
+        if (l.units.length === 0) problems[lineField(i, 'serials')] = 'Quét hoặc gõ ít nhất một máy'
+        const serials = l.units.map((u, j) => {
+          const unitCost = parseMoneyInput(u.unitCost)
+          if (unitCost === undefined)
+            problems[lineField(i, `serials[${String(j)}].unitCost`)] = 'Nhập giá nhập bằng số'
+          return { serial: u.serial, unitCost: unitCost ?? 0 }
+        })
+        body.lines.push({ productId: l.productId, serials })
+        return
+      }
       const quantity = parseQuantityInput(l.quantity)
       const lineTotal = parseMoneyInput(l.lineTotal)
       if (quantity === undefined)
@@ -93,6 +124,39 @@ export function ReceiptFormPage() {
       <SupplierPicker storeId={storeId} value={supplierId} onChange={setSupplierId} />
       <ul className="flex flex-col gap-3">
         {shown.map((l, i) => {
+          if (l.serial) {
+            return (
+              <li key={l.productId} className="flex flex-col gap-2 rounded-xl border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">{l.name}</span>
+                  <Button
+                    variant="ghost"
+                    className="size-11"
+                    aria-label={`Bỏ ${l.name}`}
+                    onClick={() => {
+                      setLines(shown.filter((_, j) => j !== i))
+                    }}
+                  >
+                    <X aria-hidden />
+                  </Button>
+                </div>
+                {(error(lineField(i, 'productId')) ?? error(lineField(i, 'serials'))) && (
+                  <p className="text-destructive text-sm">
+                    {error(lineField(i, 'productId')) ?? error(lineField(i, 'serials'))}
+                  </p>
+                )}
+                <SerialLineEditor
+                  storeId={storeId}
+                  units={l.units}
+                  onChange={(units) => {
+                    update(i, { units })
+                  }}
+                  taken={(serial) => shown.some((x) => x.units.some((u) => u.serial === serial))}
+                  error={(field) => error(lineField(i, field))}
+                />
+              </li>
+            )
+          }
           const q = parseQuantityInput(l.quantity)
           const t = parseMoneyInput(l.lineTotal)
           const unitCost =
@@ -223,7 +287,15 @@ export function ReceiptFormPage() {
 }
 
 function newLine(p: Product): Line {
-  return { productId: p.id, name: p.name, unit: p.unit, quantity: '', lineTotal: '' }
+  return {
+    productId: p.id,
+    name: p.name,
+    unit: p.unit,
+    quantity: '',
+    lineTotal: '',
+    serial: p.stockTracking === 'SERIAL',
+    units: [],
+  }
 }
 
 /** Supplier select, or a quick new one with name and phone (UC-12 step 1). */

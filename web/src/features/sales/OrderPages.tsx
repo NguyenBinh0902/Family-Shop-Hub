@@ -21,7 +21,7 @@ import { charCount } from '@/lib/text'
 
 import { useCancelOrder, useOrder, useOrders, type OrderStatus } from './api'
 import { orderStatusLabel, payLabel } from './labels'
-import { orderReceipt } from './receipt'
+import { formatDay, orderReceipt } from './receipt'
 import { ReceiptActions } from './ReceiptActions'
 
 const rowClass = 'hover:bg-muted flex min-h-14 items-center justify-between gap-3 px-3 py-2'
@@ -176,6 +176,14 @@ export function OrderPage() {
               <span className="text-muted-foreground text-sm">
                 {formatQuantity(l.quantity)} {l.unit} × {formatMoney(l.unitPrice)}
               </span>
+              {l.serial && (
+                <span className="text-muted-foreground font-mono text-xs">IMEI {l.serial}</span>
+              )}
+              {l.warrantyUntil && (
+                <span className="text-muted-foreground text-xs">
+                  Bảo hành đến {formatDay(l.warrantyUntil)}
+                </span>
+              )}
             </span>
             <span className="font-medium">{formatMoney(l.lineTotal)}</span>
           </li>
