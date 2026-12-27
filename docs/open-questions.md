@@ -59,6 +59,6 @@ Các mục dưới đây đã được viết vào tài liệu và **được á
 | Tìm khách | Đầu số hoặc tên không dấu, cả hộ, 20 kết quả; kết quả chỉ kèm nợ tại cửa hàng đang xem (M5 plan Q7) | UC-22 |
 | Hủy đơn đã thu nợ một phần | Từ chối `DEBT_COLLECTED`; chưa thu thì khoản nợ `VOIDED` (M5 plan Q9) | UC-20 |
 | Điều chỉnh phiếu thu chi | Chỉ phiếu tay gốc, nhiều lần, tổng không âm (chủ repo chốt 20/12/2026) | UC-26 |
-| Quét IMEI | Máy quét cầm tay và gõ tay; camera qua `BarcodeDetector` khi trình duyệt có, không thêm thư viện (chủ repo chốt 26/12/2026) | UC-13, UC-18 |
+| Quét IMEI | Máy quét cầm tay và gõ tay; camera qua `BarcodeDetector` khi trình duyệt có, không thêm thư viện (chủ repo chốt 26/12/2026). Quét camera chưa cần ở quy mô hiện tại, làm cụ thể khi cần (chủ repo chốt 27/12/2026) | UC-13, UC-18 |
 | Hoàn cọc | Luôn hoàn đủ; hình thức mặc định như lúc nhận, đổi được (chủ repo chốt 26/12/2026) | UC-19 |
 | Tồn hàng serial | Không có mức tồn; mỗi máy một movement ±1 theo giá nhập của máy (M6 plan Q8) | domain/inventory.md |
