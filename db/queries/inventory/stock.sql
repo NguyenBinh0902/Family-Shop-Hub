@@ -45,3 +45,11 @@ SELECT count(*) FROM products p
 LEFT JOIN stock_levels s ON s.store_id = p.store_id AND s.product_id = p.id
 WHERE p.household_id = @household_id AND p.store_id = @store_id AND p.stock_tracking = 'QUANTITY'
   AND p.status = 'ACTIVE' AND p.min_stock IS NOT NULL AND coalesce(s.on_hand, 0) <= p.min_stock;
+
+-- name: ListRecipeMoves :many
+-- UC-20, M7 plan Q9: what an order took from stock for its recipes and
+-- options, to give back when it is cancelled.
+SELECT product_id, quantity_delta, unit_cost FROM stock_movements
+WHERE household_id = @household_id AND store_id = @store_id
+  AND ref_type = 'sales_order' AND ref_id = @order_id AND type = 'RECIPE_CONSUMPTION'
+ORDER BY product_id, id;

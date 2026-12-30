@@ -100,6 +100,47 @@ func (q *Queries) InsertStockMovements(ctx context.Context, arg InsertStockMovem
 	return err
 }
 
+const listRecipeMoves = `-- name: ListRecipeMoves :many
+SELECT product_id, quantity_delta, unit_cost FROM stock_movements
+WHERE household_id = $1 AND store_id = $2
+  AND ref_type = 'sales_order' AND ref_id = $3 AND type = 'RECIPE_CONSUMPTION'
+ORDER BY product_id, id
+`
+
+type ListRecipeMovesParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	OrderID     uuid.UUID
+}
+
+type ListRecipeMovesRow struct {
+	ProductID     uuid.UUID
+	QuantityDelta int64
+	UnitCost      int64
+}
+
+// UC-20, M7 plan Q9: what an order took from stock for its recipes and
+// options, to give back when it is cancelled.
+func (q *Queries) ListRecipeMoves(ctx context.Context, arg ListRecipeMovesParams) ([]ListRecipeMovesRow, error) {
+	rows, err := q.db.Query(ctx, listRecipeMoves, arg.HouseholdID, arg.StoreID, arg.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRecipeMovesRow
+	for rows.Next() {
+		var i ListRecipeMovesRow
+		if err := rows.Scan(&i.ProductID, &i.QuantityDelta, &i.UnitCost); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStock = `-- name: ListStock :many
 SELECT p.id AS product_id, p.name, p.unit, p.category_id, p.status, p.min_stock,
        coalesce(s.on_hand, 0)::bigint AS on_hand, s.avg_cost

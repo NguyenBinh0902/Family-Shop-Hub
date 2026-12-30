@@ -33,6 +33,42 @@ type Deposit struct {
 	CreatedAt       time.Time
 }
 
+type DiningTable struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	Name        string
+	SortOrder   int32
+	Status      string
+	CreatedAt   time.Time
+}
+
+type OpenOrder struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	TableID     *uuid.UUID
+	CustomerID  *uuid.UUID
+	Note        string
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type OpenOrderLine struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	OrderID     uuid.UUID
+	LineNo      int32
+	ProductID   uuid.UUID
+	ProductName string
+	Unit        string
+	Quantity    int64
+	UnitPrice   int64
+	Options     []byte
+}
+
 type SalesOrder struct {
 	ID             uuid.UUID
 	HouseholdID    uuid.UUID

@@ -19,5 +19,14 @@
 - **Given** định lượng 0,5 g **Then** lưu chính xác là 500 phần nghìn (BR-34).
 - **Given** sửa công thức sau khi đã bán **Then** đơn cũ không đổi giá vốn.
 
+## Quyết định M7 (plan Q7, Q8)
+- Chỉ sản phẩm không theo dõi tồn (`NONE`) có công thức; nguyên liệu là sản phẩm `QUANTITY` cùng cửa hàng, khác chính nó. Vì vậy công thức không thể lồng nhau.
+- Tối đa 30 dòng, mỗi nguyên liệu một dòng. Lưu là thay cả công thức; danh sách rỗng là bỏ công thức. Nhật ký `product.recipe_changed`.
+- Giá vốn ước tính chỉ trả cho người có `cost.view`.
+- Sản phẩm đang là nguyên liệu (của công thức hoặc lựa chọn) thì không xóa được và không đổi được kiểu theo dõi tồn.
+- Lúc hoàn tất, mỗi dòng trừ (công thức + nguyên liệu của các lựa chọn) × số lượng, làm tròn nửa lên tới phần nghìn (BR-33, BR-34); mỗi (dòng, nguyên liệu) một movement `RECIPE_CONSUMPTION` theo giá vốn bình quân. Thiếu tồn ở cửa hàng cấm bán âm → `BR-13` ở dòng đó.
+- Giá vốn dòng = giá vốn của chính sản phẩm (nếu `QUANTITY`) + tổng (định lượng một phần × giá vốn bình quân), làm tròn tới đồng. Nguyên liệu chưa có giá vốn → dòng `cost_missing` (BR-28).
+- Công thức và tùy chọn áp theo lúc hoàn tất, kể cả với đơn mở theo bàn.
+
 ## API gợi ý
 `GET/PUT /api/v1/stores/{storeId}/products/{id}/recipe`

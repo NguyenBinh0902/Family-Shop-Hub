@@ -26,13 +26,15 @@ Sản phẩm, nhóm sản phẩm, tùy chọn món, công thức, thuộc tính 
 
 Thường gặp: đồ uống pha chế là `NONE` + có công thức; nguyên liệu là `QUANTITY` + `is_sellable=false`; bánh làm sẵn là `QUANTITY`; điện thoại là `SERIAL`; ốp lưng là `QUANTITY`.
 
-**OptionGroup**: `id`, `household_id`, `store_id`, `name`, `selection` (`SINGLE` \| `MULTI`), `required` (bool), `max_select` (cho MULTI, nullable), `sort_order`.
+**OptionGroup**: `id`, `household_id`, `store_id`, `name`, `selection` (`SINGLE` \| `MULTI`), `required` (bool), `max_select` (cho MULTI, nullable), `sort_order`, `status` (`ACTIVE` \| `ARCHIVED`), `used` (đã có trong đơn: ngưng dùng thay vì xóa).
 
-**Option**: `id`, `option_group_id`, `name`, `price_delta` (Money ≥ 0), `ingredients` (danh sách `{product_id, quantity}`, có thể rỗng), `status`.
+**Option**: `id`, `option_group_id`, `name`, `price_delta` (Money ≥ 0), `ingredients` (danh sách `{product_id, quantity}`, có thể rỗng, bảng `option_ingredients`), `sort_order`, `status`, `used`.
 
 **ProductOptionGroup**: liên kết sản phẩm với nhóm tùy chọn, có `sort_order`.
 
-**Recipe**: một công thức cho mỗi sản phẩm; dòng `{ingredient_product_id, quantity}`. Nguyên liệu phải là sản phẩm `QUANTITY` cùng cửa hàng, và bản thân không có công thức (không lồng).
+**Recipe**: một công thức cho mỗi sản phẩm `NONE`; dòng `{ingredient_id, quantity}` (bảng `recipe_lines`). Nguyên liệu phải là sản phẩm `QUANTITY` cùng cửa hàng, nên bản thân không có công thức (không lồng, M7 plan Q7). Sản phẩm đang là nguyên liệu không xóa được, không đổi được kiểu theo dõi tồn.
+
+Nhóm tùy chọn mẫu của loại hình nạp một lần cho mỗi cửa hàng; bảng `option_group_seeds` đánh dấu đã nạp (M7 plan Q13).
 
 ## Bất biến
 

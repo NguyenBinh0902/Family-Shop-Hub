@@ -55,6 +55,16 @@ var tenantTables = map[string]string{
 	// M6
 	"serial_units": "household_id",
 	"deposits":     "household_id",
+	// M7
+	"option_groups":         "household_id",
+	"options":               "household_id",
+	"option_ingredients":    "household_id",
+	"product_option_groups": "household_id",
+	"option_group_seeds":    "household_id",
+	"recipe_lines":          "household_id",
+	"dining_tables":         "household_id",
+	"open_orders":           "household_id",
+	"open_order_lines":      "household_id",
 }
 
 // appendOnly lists the tenant tables the application may only insert into
@@ -92,8 +102,19 @@ var deletable = map[string]string{
 	// An entity still referenced by a store cannot go (UC-05).
 	"business_entities": "DELETE FROM business_entities WHERE id NOT IN (SELECT business_entity_id FROM stores)",
 	"categories":        "DELETE FROM categories",
-	// A product with no stock history may be deleted (BR-06).
-	"products": "DELETE FROM products WHERE id NOT IN (SELECT product_id FROM stock_levels) AND id NOT IN (SELECT product_id FROM serial_units)",
+	// A product with no stock history may be deleted (BR-06); the fixture's
+	// drink has a recipe and is kept out so that only the spare one goes.
+	"products": `DELETE FROM products WHERE id NOT IN (SELECT product_id FROM stock_levels)
+		AND id NOT IN (SELECT product_id FROM serial_units) AND id NOT IN (SELECT product_id FROM recipe_lines)`,
+	// M7: options, links and recipes are settings; open orders are drafts
+	// (BR-35). A table is archived and a seed mark stays.
+	"option_groups":         "DELETE FROM option_groups",
+	"options":               "DELETE FROM options",
+	"option_ingredients":    "DELETE FROM option_ingredients",
+	"product_option_groups": "DELETE FROM product_option_groups",
+	"recipe_lines":          "DELETE FROM recipe_lines",
+	"open_orders":           "DELETE FROM open_orders",
+	"open_order_lines":      "DELETE FROM open_order_lines",
 }
 
 type tenantFixture struct {
@@ -102,6 +123,8 @@ type tenantFixture struct {
 	order                             uuid.UUID
 	customer, receivable, collection  uuid.UUID
 	phone, unit, deposit              uuid.UUID
+	drink, group, option, table       uuid.UUID
+	openOrder                         uuid.UUID
 	codeHash                          []byte
 }
 
@@ -114,6 +137,7 @@ func seedHousehold(t *testing.T, d *dbtest.DB, phone string) tenantFixture {
 		product: kernel.NewID(), supplier: kernel.NewID(), receipt: kernel.NewID(), count: kernel.NewID(),
 		order: kernel.NewID(), customer: kernel.NewID(), receivable: kernel.NewID(), collection: kernel.NewID(),
 		phone: kernel.NewID(), unit: kernel.NewID(), deposit: kernel.NewID(),
+		drink: kernel.NewID(), group: kernel.NewID(), option: kernel.NewID(), table: kernel.NewID(), openOrder: kernel.NewID(),
 	}
 	now := time.Now()
 	mustExec(t, d, "INSERT INTO users VALUES ($1, $2, 'Test', 'hash', 'ACTIVE', $3)", f.user, phone, now)
@@ -194,6 +218,29 @@ func seedHousehold(t *testing.T, d *dbtest.DB, phone string) tenantFixture {
 		created_by, created_at) VALUES ($1, $2, $3, $4, $5, 2000000, 'CASH', 'ACTIVE', sha256('d'), $6, $7)`,
 		f.deposit, f.household, f.store, f.customer, f.unit, f.user, now)
 	mustExec(t, d, "UPDATE serial_units SET status = 'RESERVED', reserved_deposit_id = $1 WHERE id = $2", f.deposit, f.unit)
+	// M7: a drink made with the milk, a topping that takes some, and a
+	// table with the drink ordered.
+	mustExec(t, d, `INSERT INTO products (id, household_id, store_id, name, unit, sell_price, is_sellable, stock_tracking,
+		created_at, updated_at) VALUES ($1, $2, $3, 'Trà đào', 'ly', 25000, true, 'NONE', $4, $4)`, f.drink, f.household, f.store, now)
+	mustExec(t, d, `INSERT INTO option_groups (id, household_id, store_id, name, selection, required, max_select, sort_order, created_at)
+		VALUES ($1, $2, $3, 'Topping', 'MULTI', false, 3, 0, $4)`, f.group, f.household, f.store, now)
+	mustExec(t, d, `INSERT INTO options (id, household_id, store_id, group_id, name, price_delta, sort_order)
+		VALUES ($1, $2, $3, $4, 'Trân châu', 5000, 0)`, f.option, f.household, f.store, f.group)
+	mustExec(t, d, `INSERT INTO option_ingredients (household_id, store_id, option_id, product_id, quantity)
+		VALUES ($1, $2, $3, $4, 30000)`, f.household, f.store, f.option, f.product)
+	mustExec(t, d, `INSERT INTO product_option_groups (household_id, store_id, product_id, group_id, sort_order)
+		VALUES ($1, $2, $3, $4, 0)`, f.household, f.store, f.drink, f.group)
+	mustExec(t, d, "INSERT INTO option_group_seeds (household_id, store_id, seeded_at) VALUES ($1, $2, $3)", f.household, f.store, now)
+	mustExec(t, d, `INSERT INTO recipe_lines (household_id, store_id, product_id, ingredient_id, quantity)
+		VALUES ($1, $2, $3, $4, 200000)`, f.household, f.store, f.drink, f.product)
+	mustExec(t, d, `INSERT INTO dining_tables (id, household_id, store_id, name, sort_order, created_at)
+		VALUES ($1, $2, $3, 'Bàn 1', 0, $4)`, f.table, f.household, f.store, now)
+	mustExec(t, d, `INSERT INTO open_orders (id, household_id, store_id, table_id, version, created_by, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, 1, $5, $6, $6)`, f.openOrder, f.household, f.store, f.table, f.user, now)
+	mustExec(t, d, `INSERT INTO open_order_lines (household_id, store_id, order_id, line_no, product_id, product_name, unit, quantity,
+		unit_price, options) VALUES ($1, $2, $3, 1, $4, 'Trà đào', 'ly', 2000, 30000,
+		jsonb_build_array(jsonb_build_object('optionId', $5::uuid, 'group', 'Topping', 'name', 'Trân châu', 'priceDelta', 5000)))`,
+		f.household, f.store, f.openOrder, f.drink, f.option)
 	return f
 }
 
@@ -353,6 +400,15 @@ func TestRLS_BR01_UnfilteredQueries(t *testing.T) {
 		"debt_collection_allocations": "INSERT INTO debt_collection_allocations (household_id, store_id, collection_id, receivable_id, amount) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.collection.String() + "', gen_random_uuid(), 1)",
 		"serial_units":                "INSERT INTO serial_units (id, household_id, store_id, product_id, serial, unit_cost, status, receipt_id, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '" + b.phone.String() + "', 'XYZ123', 0, 'IN_STOCK', '" + b.receipt.String() + "', now())",
 		"deposits":                    "INSERT INTO deposits (id, household_id, store_id, customer_id, serial_unit_id, amount, method, status, request_hash, created_by, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '" + b.customer.String() + "', '" + b.unit.String() + "', 1, 'CASH', 'CANCELLED', sha256('x'), '" + a.user.String() + "', now())",
+		"option_groups":               "INSERT INTO option_groups (id, household_id, store_id, name, selection, required, sort_order, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', 'x', 'SINGLE', false, 1, now())",
+		"options":                     "INSERT INTO options (id, household_id, store_id, group_id, name, price_delta, sort_order) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', '" + b.group.String() + "', 'x', 0, 1)",
+		"option_ingredients":          "INSERT INTO option_ingredients (household_id, store_id, option_id, product_id, quantity) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.option.String() + "', '" + b.drink.String() + "', 1)",
+		"product_option_groups":       "INSERT INTO product_option_groups (household_id, store_id, product_id, group_id, sort_order) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.product.String() + "', '" + b.group.String() + "', 1)",
+		"option_group_seeds":          "INSERT INTO option_group_seeds (household_id, store_id, seeded_at) VALUES ('" + b.household.String() + "', gen_random_uuid(), now())",
+		"recipe_lines":                "INSERT INTO recipe_lines (household_id, store_id, product_id, ingredient_id, quantity) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.phone.String() + "', '" + b.product.String() + "', 1)",
+		"dining_tables":               "INSERT INTO dining_tables (id, household_id, store_id, name, sort_order, created_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', 'x', 1, now())",
+		"open_orders":                 "INSERT INTO open_orders (id, household_id, store_id, version, created_by, created_at, updated_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + b.store.String() + "', 1, '" + a.user.String() + "', now(), now())",
+		"open_order_lines":            "INSERT INTO open_order_lines (household_id, store_id, order_id, line_no, product_id, product_name, unit, quantity, unit_price) VALUES ('" + b.household.String() + "', '" + b.store.String() + "', '" + b.openOrder.String() + "', 2, '" + b.drink.String() + "', 'x', 'ly', 1, 0)",
 		"audit_logs":                  "INSERT INTO audit_logs (id, household_id, actor_id, action, target_type, target_id, occurred_at) VALUES (gen_random_uuid(), '" + b.household.String() + "', '" + a.user.String() + "', 'x', 'x', gen_random_uuid(), now())",
 	}
 	for table := range tenantTables {

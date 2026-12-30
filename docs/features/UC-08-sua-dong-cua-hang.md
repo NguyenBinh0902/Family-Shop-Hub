@@ -11,7 +11,7 @@
 ## Ngoại lệ
 - Đổi chủ thể khi đã có giao dịch → lỗi `BR-04`.
 - Cửa hàng serial bật bán âm → vẫn lưu được, nhưng sản phẩm serial luôn chặn (BR-13).
-- Còn đơn `OPEN` (theo bàn) khi đóng hoặc tạm ngưng → yêu cầu xử lý xong đơn mở trước.
+- Còn đơn `OPEN` (theo bàn) khi đóng hoặc tạm ngưng → yêu cầu xử lý xong đơn mở trước: lỗi `OPEN_ORDERS_PENDING` kèm số đơn (M7 plan Q12).
 
 ## Tiêu chí chấp nhận
 - **Given** cửa hàng `SUSPENDED` **When** tạo đơn, nhập hàng, ghi phiếu chi **Then** đều bị từ chối; xem báo cáo vẫn được.

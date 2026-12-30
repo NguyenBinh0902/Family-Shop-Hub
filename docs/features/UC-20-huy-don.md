@@ -23,6 +23,7 @@
 - Cửa hàng tạm ngưng hoặc đã đóng → từ chối (BR-05). Hủy được đơn của bất kỳ ngày nào; phiếu đảo ghi vào ngày hủy (BR-29).
 - **Đơn ghi nợ (M5 plan Q9):** khoản nợ chưa thu đồng nào → Receivable `VOIDED` trong cùng transaction hủy; đã thu một phần → 409 `DEBT_COLLECTED`, không đổi gì.
 - **Đơn serial, đơn từ cọc (M6 plan Q10, Q11):** máy về `IN_STOCK` kèm movement `SALE_REVERSAL` +1 theo giá vốn snapshot, bỏ ngày bán và hạn bảo hành; đơn có khoản `DEPOSIT` thì phiếu cọc về `ACTIVE` và máy về `RESERVED`, không có phiếu thu chi mới.
+- **Đơn có công thức, tùy chọn mang nguyên liệu (M7 plan Q9):** mỗi movement `RECIPE_CONSUMPTION` của đơn được đảo thành `SALE_REVERSAL` cùng số lượng và giá vốn.
 - Nhật ký `sales_order.cancelled` kèm lý do (BR-26).
 - DB chỉ cho role ứng dụng đổi ba cột `status`, `cancelled_at`, `reversal_id` của đơn, và trigger chỉ cho chuyển `COMPLETED → CANCELLED`; dòng đơn, thanh toán, phiếu đảo không UPDATE/DELETE được (BR-15).
 
