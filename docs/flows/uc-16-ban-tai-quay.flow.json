@@ -90,7 +90,7 @@
       "label": "NewOrderDraft",
       "symbol": "internal/sales/domain.NewOrderDraft",
       "file": "internal/sales/domain/draft.go",
-      "line": 132,
+      "line": 139,
       "signature": "func NewOrderDraft(id uuid.UUID, in OrderInput) (OrderDraft, error)",
       "description": "Kiểm tra hình thức form, báo mọi lỗi một lần: số lượng, một sản phẩm một dòng, giảm giá, thanh toán (một khoản tiền mặt, tiền khách đưa, tài khoản chỉ với CK/ví). DEBT → BR-19, DEPOSIT → lỗi trường. Tính dấu sha256 nội dung.",
       "rules": [
@@ -126,7 +126,7 @@
       "label": "Order.CheckResend",
       "symbol": "internal/sales/domain.Order.CheckResend",
       "file": "internal/sales/domain/order.go",
-      "line": 384,
+      "line": 479,
       "signature": "func (o Order) CheckResend(storeID uuid.UUID, d OrderDraft) error",
       "description": "Đơn đã có với cùng id: cùng cửa hàng và cùng dấu nội dung thì trả đơn đó; khác thì DOCUMENT_ID_TAKEN.",
       "rules": [
@@ -159,7 +159,7 @@
       "label": "OrderDraft.Price",
       "symbol": "internal/sales/domain.OrderDraft.Price",
       "file": "internal/sales/domain/order.go",
-      "line": 91,
+      "line": 106,
       "signature": "func (d OrderDraft) Price(products map[uuid.UUID]Product, limit DiscountLimit) (PricedOrder, error)",
       "description": "Đối chiếu danh mục: sản phẩm của cửa hàng, đang bán, không phải serial; giá POS gửi phải bằng giá hiện tại (Q1); thành tiền, giảm giá làm tròn BR-33; trần giảm giá của Nhân viên (Q8); tổng thanh toán bằng tiền đơn (BR-18).",
       "rules": [
@@ -195,7 +195,7 @@
       "label": "PricedOrder.Complete",
       "symbol": "internal/sales/domain.PricedOrder.Complete",
       "file": "internal/sales/domain/order.go",
-      "line": 270,
+      "line": 334,
       "signature": "func (p PricedOrder) Complete(c Completion) (Order, error)",
       "description": "Gắn giá vốn cho dòng QUANTITY (thiếu giá vốn → 0 và cost_missing), dòng NONE giá vốn 0 không cảnh báo; ngày nghiệp vụ theo giờ Việt Nam và số yyMMdd-NNN.",
       "rules": [
@@ -559,7 +559,7 @@
       "label": "TakeDeposits",
       "symbol": "internal/sales/domain.(*PricedOrder).TakeDeposits",
       "file": "internal/sales/domain/order.go",
-      "line": 179,
+      "line": 240,
       "signature": "func (p *PricedOrder) TakeDeposits(deposits map[uuid.UUID]DepositRef) error",
       "description": "Phiếu ACTIVE, máy có trong đơn, đúng số tiền, đúng khách; khác đi → BR-18.",
       "rules": [
@@ -1302,7 +1302,7 @@
       "name": "SalesOrder",
       "symbol": "internal/sales/domain.OrderState",
       "file": "internal/sales/domain/order.go",
-      "line": 315,
+      "line": 410,
       "description": "Đơn bán; bán tại quầy tạo thẳng COMPLETED.",
       "fields": [
         {
@@ -1376,7 +1376,7 @@
       "name": "OrderLine",
       "symbol": "internal/sales/domain.Line",
       "file": "internal/sales/domain/order.go",
-      "line": 56,
+      "line": 63,
       "description": "Dòng đơn, snapshot lúc bán.",
       "fields": [
         {
@@ -1420,7 +1420,7 @@
       "name": "Payment",
       "symbol": "internal/sales/domain.Payment",
       "file": "internal/sales/domain/draft.go",
-      "line": 101,
+      "line": 105,
       "description": "Một khoản thanh toán của đơn (TAX-02).",
       "fields": [
         {
@@ -1632,21 +1632,21 @@
       "text": "Gửi lại cùng id trả đơn đã có, không tạo trùng; cùng id khác nội dung → 409 DOCUMENT_ID_TAKEN.",
       "symbol": "internal/sales/domain.Order.CheckResend",
       "file": "internal/sales/domain/order.go",
-      "line": 384
+      "line": 479
     },
     {
       "id": "Q1",
       "text": "Mỗi dòng gửi giá POS đã thấy; khác giá hiện tại → 409 PRICE_CHANGED kèm giá mới, không ghi gì.",
       "symbol": "internal/sales/domain.OrderDraft.Price",
       "file": "internal/sales/domain/order.go",
-      "line": 91
+      "line": 106
     },
     {
       "id": "Q8",
       "text": "Nhân viên: tiền giảm × 100 ≤ mức trần × tạm tính; Quản lý, Chủ hộ giảm tới tạm tính.",
       "symbol": "internal/sales/domain.OrderDraft.Price",
       "file": "internal/sales/domain/order.go",
-      "line": 91
+      "line": 106
     },
     {
       "id": "Q4",
@@ -1667,14 +1667,14 @@
       "text": "Sản phẩm không theo dõi tồn: giá vốn 0, không cảnh báo, không gọi Inventory.",
       "symbol": "internal/sales/domain.PricedOrder.Complete",
       "file": "internal/sales/domain/order.go",
-      "line": 270
+      "line": 334
     },
     {
       "id": "Q11",
       "text": "Số đơn yyMMdd-NNN cấp trong transaction của đơn; đơn lỗi không làm nhảy số.",
       "symbol": "internal/sales/domain.OrderNumber",
       "file": "internal/sales/domain/order.go",
-      "line": 264
+      "line": 328
     },
     {
       "id": "Q19",
@@ -1688,14 +1688,14 @@
       "text": "Có khoản DEBT thì phải có khách; nợ của đơn = Σ khoản DEBT, mở đúng một Receivable (M5 Q1).",
       "symbol": "internal/sales/domain.NewOrderDraft",
       "file": "internal/sales/domain/draft.go",
-      "line": 132
+      "line": 139
     },
     {
       "id": "BR-12",
       "text": "Hạn bảo hành = ngày bán (giờ VN) + số tháng bảo hành hiện tại của sản phẩm, kẹp cuối tháng.",
       "symbol": "internal/sales/domain.PricedOrder.Complete",
       "file": "internal/sales/domain/order.go",
-      "line": 270
+      "line": 334
     }
   ]
 }

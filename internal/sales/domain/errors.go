@@ -47,6 +47,27 @@ var (
 	// of another store or with other content (BR-17, Q7).
 	ErrDocumentIDTaken = &kernel.Error{Code: "DOCUMENT_ID_TAKEN", Kind: kernel.ErrorKindConflict,
 		Message: "Mã đơn đã được dùng cho một đơn khác. Hãy tải lại trang rồi thử lại."}
+	// ErrVersionConflict: the open order changed since the till read it
+	// (UC-17); the till loads it again.
+	ErrVersionConflict = &kernel.Error{Code: "VERSION_CONFLICT", Kind: kernel.ErrorKindConflict,
+		Message: "Đơn vừa được sửa ở máy khác. Hãy tải lại đơn rồi làm lại."}
+	ErrOpenOrderNotFound = &kernel.Error{Code: "OPEN_ORDER_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
+		Message: "Không tìm thấy đơn đang mở. Có thể đơn đã được thanh toán hoặc xóa."}
+	ErrTableNotFound = &kernel.Error{Code: "TABLE_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
+		Message: "Không tìm thấy bàn."}
+	// ErrTableTaken: moving or merging needs the target table free, or a
+	// table's open order.
+	ErrTableTaken = &kernel.Error{Code: "TABLE_TAKEN", Kind: kernel.ErrorKindConflict,
+		Message: "Bàn này đang có đơn."}
+	// ErrTableBusy: a table with an open order is not archived (Q10).
+	ErrTableBusy = &kernel.Error{Code: "TABLE_BUSY", Kind: kernel.ErrorKindConflict,
+		Message: "Bàn đang có đơn mở, chưa ngưng dùng được."}
+	ErrNoTables = &kernel.Error{Code: "CAPABILITY_MISSING", Kind: kernel.ErrorKindNotFound,
+		Message: "Cửa hàng này không bán theo bàn."}
+	// ErrOpenOrdersPending: a store with open orders is not suspended or
+	// closed (UC-08, M7 plan Q12).
+	ErrOpenOrdersPending = &kernel.Error{Code: "OPEN_ORDERS_PENDING", Kind: kernel.ErrorKindConflict,
+		Message: "Cửa hàng còn đơn mở theo bàn. Hãy thanh toán hoặc xóa các đơn đó trước."}
 	// ErrOrderOverflow guards sums that would leave int64; no real shop gets
 	// near it, so it means bad input.
 	ErrOrderOverflow = &kernel.Error{Code: "ORDER_OVERFLOW", Kind: kernel.ErrorKindInvalid,

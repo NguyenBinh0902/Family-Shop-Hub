@@ -102,3 +102,31 @@ func TestQuantity_MulMoney_BR33(t *testing.T) {
 		})
 	}
 }
+
+func TestQuantity_Mul_BR33_UC11(t *testing.T) {
+	tests := []struct {
+		name    string
+		q, o    Quantity
+		want    Quantity
+		wantErr error
+	}{
+		{"200 ml a cup, 3 cups", QuantityOf(200), QuantityOf(3), QuantityOf(600), nil},
+		{"30 g of pearls, 2 cups", QuantityOf(30), QuantityOf(2), QuantityOf(60), nil},
+		{"half a gram, 3 servings", 500, QuantityOf(3), 1500, nil},
+		{"fraction rounds half up", 333, 1500, 500, nil}, // 0.4995
+		{"below half rounds down", 1, 499, 0, nil},       // 0.000499
+		{"tiny amounts round to nothing", 1, 1, 0, nil},  // 0.000001
+		{"overflow is reported", Quantity(math.MaxInt64), QuantityOf(2), 0, ErrOverflow},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := tt.q.Mul(tt.o)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("%s × %s = %s, want %s", tt.q, tt.o, got, tt.want)
+			}
+		})
+	}
+}

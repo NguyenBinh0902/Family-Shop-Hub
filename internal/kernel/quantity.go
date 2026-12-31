@@ -69,6 +69,15 @@ func (q Quantity) MulMoney(m Money) (Money, error) {
 	return Money(v), err
 }
 
+// Mul returns q × o, both in thousandths, as thousandths: 0.2 l a serving ×
+// 3 servings = 0.6 l. The division by QuantityScale is rounded half away
+// from zero (BR-33, BR-34). It serves recipes (UC-11), where a serving's
+// amount times the quantity sold is what leaves the stock.
+func (q Quantity) Mul(o Quantity) (Quantity, error) {
+	v, err := MulDivRound(int64(q), int64(o), QuantityScale)
+	return Quantity(v), err
+}
+
 func isDigits(s string) bool {
 	for _, r := range s {
 		if r < '0' || r > '9' {

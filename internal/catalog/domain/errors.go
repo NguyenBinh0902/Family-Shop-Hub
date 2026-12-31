@@ -15,6 +15,20 @@ var (
 		Message: "Không tìm thấy sản phẩm."}
 	ErrCategoryNotFound = &kernel.Error{Code: "CATEGORY_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
 		Message: "Không tìm thấy nhóm sản phẩm."}
+	ErrOptionGroupNotFound = &kernel.Error{Code: "OPTION_GROUP_NOT_FOUND", Kind: kernel.ErrorKindNotFound,
+		Message: "Không tìm thấy nhóm tùy chọn."}
+	// ErrRecipeNotAllowed: only a product without stock of its own has a
+	// recipe (M7 plan Q7).
+	ErrRecipeNotAllowed = &kernel.Error{Code: "RECIPE_NOT_ALLOWED", Kind: kernel.ErrorKindInvalid,
+		Message: "Chỉ món không theo dõi tồn mới có công thức."}
+	// ErrProductIsIngredient: a recipe or an option takes the product from
+	// stock, so it stays (M7 plan Q7).
+	ErrProductIsIngredient = &kernel.Error{Code: "PRODUCT_IS_INGREDIENT", Kind: kernel.ErrorKindConflict,
+		Message: "Sản phẩm đang là nguyên liệu của công thức hoặc tùy chọn, không xóa được."}
+	ErrNoOptions = &kernel.Error{Code: "CAPABILITY_MISSING", Kind: kernel.ErrorKindNotFound,
+		Message: "Cửa hàng này không có tùy chọn món."}
+	ErrNoRecipes = &kernel.Error{Code: "CAPABILITY_MISSING", Kind: kernel.ErrorKindNotFound,
+		Message: "Cửa hàng này không dùng công thức."}
 )
 
 // Uniqueness is enforced by the database; the adapter turns a violation into
@@ -26,4 +40,6 @@ var (
 		Field: "sku", Message: "Mã SKU đã dùng cho sản phẩm khác"})
 	ErrCategoryNameTaken = kernel.NewValidationError(kernel.FieldError{
 		Field: "name", Message: "Đã có nhóm cùng tên"})
+	ErrOptionGroupNameTaken = kernel.NewValidationError(kernel.FieldError{
+		Field: "name", Message: "Đã có nhóm tùy chọn cùng tên"})
 )

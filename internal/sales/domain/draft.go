@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -50,13 +52,14 @@ const (
 )
 
 // LineInput is one line of the till: a product, a quantity as decimal text,
-// and the unit price the till showed (Q1). A serial product's line names
-// the unit sold, with quantity 1 (UC-18).
+// and the unit price the till showed (Q1), with its options in it (UC-10).
+// A serial product's line names the unit sold, with quantity 1 (UC-18).
 type LineInput struct {
 	ProductID    uuid.UUID
 	Quantity     string
 	UnitPrice    int64
 	SerialUnitID *uuid.UUID
+	OptionIDs    []uuid.UUID
 }
 
 // PaymentInput is one way the customer paid. Tendered is what they handed
@@ -94,7 +97,8 @@ type DraftLine struct {
 	ProductID    uuid.UUID
 	Quantity     kernel.Quantity
 	UnitPrice    kernel.Money
-	SerialUnitID *uuid.UUID `json:",omitempty"`
+	SerialUnitID *uuid.UUID  `json:",omitempty"`
+	OptionIDs    []uuid.UUID `json:",omitempty"`
 }
 
 // Payment is a checked payment.
@@ -118,7 +122,10 @@ func (p Payment) Change() kernel.Money {
 // OrderDraft is an order form whose shape is valid: what it says about
 // products and prices is checked by Price against the catalog.
 type OrderDraft struct {
-	id       uuid.UUID
+	id uuid.UUID
+	// saved holds the lines of an open order being paid, priced when they
+	// were saved (M7 plan Q11), line for line with lines; nil otherwise.
+	saved    []OpenLine
 	customer *uuid.UUID
 	note     string
 	discount DiscountInput
@@ -131,45 +138,30 @@ type OrderDraft struct {
 // M4 plan Q9 and Q10). id is the client's UUID v7 (BR-17).
 func NewOrderDraft(id uuid.UUID, in OrderInput) (OrderDraft, error) {
 	var f fieldErrors
-	d := OrderDraft{id: id, customer: in.CustomerID, note: f.text("note", in.Note, 0, 500), discount: in.Discount}
-
-	switch in.Discount.Type {
-	case DiscountNone:
-		if in.Discount.Value != 0 {
-			f.add("discount.value", "Không giảm giá thì để 0")
-		}
-	case DiscountAmount:
-		if in.Discount.Value < 0 || kernel.Money(in.Discount.Value) > maxAmount {
-			f.add("discount.value", "Số tiền giảm không hợp lệ")
-		}
-	case DiscountPercent:
-		if in.Discount.Value < 0 || in.Discount.Value > 100 {
-			f.add("discount.value", "Phần trăm giảm từ 0 đến 100")
-		}
-	default:
-		f.add("discount.type", "Cách giảm giá không hợp lệ")
-	}
-
+	d := OrderDraft{id: id}
 	switch {
 	case len(in.Lines) == 0:
 		f.add("lines", "Đơn cần ít nhất một món")
 	case len(in.Lines) > maxOrderLines:
 		f.add("lines", fmt.Sprintf("Một đơn tối đa %d dòng", maxOrderLines))
 	}
-	seen, units := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
+	seen, units := map[string]bool{}, map[uuid.UUID]bool{}
 	for i, l := range in.Lines {
 		field := fmt.Sprintf("lines[%d].", i)
-		line := DraftLine{LineNo: i + 1, ProductID: l.ProductID, UnitPrice: kernel.Money(l.UnitPrice), SerialUnitID: l.SerialUnitID}
-		// One line per product, but a serial product has a line per unit.
+		line := DraftLine{LineNo: i + 1, ProductID: l.ProductID, UnitPrice: kernel.Money(l.UnitPrice), SerialUnitID: l.SerialUnitID,
+			OptionIDs: checkOptionIDs(&f, field, l.OptionIDs)}
+		// One line per product and choice of options, but a serial product
+		// has a line per unit.
+		key := lineKey(line)
 		switch {
 		case l.SerialUnitID != nil && units[*l.SerialUnitID]:
 			f.add(field+"serialUnitId", "Máy này đã có ở dòng khác")
 		case l.SerialUnitID != nil:
 			units[*l.SerialUnitID] = true
-		case seen[l.ProductID]:
+		case seen[key]:
 			f.add(field+"productId", "Sản phẩm đã có ở dòng khác")
 		default:
-			seen[l.ProductID] = true
+			seen[key] = true
 		}
 		q, err := kernel.ParseQuantity(l.Quantity)
 		switch {
@@ -186,6 +178,73 @@ func NewOrderDraft(id uuid.UUID, in OrderInput) (OrderDraft, error) {
 			f.add(field+"unitPrice", "Giá bán không hợp lệ")
 		}
 		d.lines = append(d.lines, line)
+	}
+	return d.finish(&f, in)
+}
+
+// NewSavedOrderDraft is the draft that pays open order id: its lines as
+// saved, at the prices they were saved with (M7 plan Q11), and the rest
+// from in, whose lines are ignored (UC-17).
+func NewSavedOrderDraft(id uuid.UUID, in OrderInput, lines []OpenLine) (OrderDraft, error) {
+	var f fieldErrors
+	d := OrderDraft{id: id, saved: slices.Clone(lines)}
+	if len(lines) == 0 {
+		f.add("lines", "Đơn chưa có món")
+	}
+	for _, l := range lines {
+		d.lines = append(d.lines, DraftLine{LineNo: l.LineNo, ProductID: l.ProductID, Quantity: l.Quantity,
+			UnitPrice: l.UnitPrice, OptionIDs: optionIDs(l.Options)})
+	}
+	return d.finish(&f, in)
+}
+
+// checkOptionIDs checks the options a line names, each once (UC-10);
+// whether they suit the product is for Price.
+func checkOptionIDs(f *fieldErrors, field string, ids []uuid.UUID) []uuid.UUID {
+	if len(ids) > maxLineOptions {
+		f.add(field+"optionIds", fmt.Sprintf("Tối đa %d lựa chọn một món", maxLineOptions))
+		return nil
+	}
+	seen := map[uuid.UUID]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			f.add(field+"optionIds", "Một lựa chọn chỉ chọn một lần")
+			return nil
+		}
+		seen[id] = true
+	}
+	return slices.Clone(ids)
+}
+
+// lineKey identifies a line by product and set of options, in any order.
+func lineKey(l DraftLine) string {
+	ids := make([]string, len(l.OptionIDs))
+	for i, id := range l.OptionIDs {
+		ids[i] = id.String()
+	}
+	slices.Sort(ids)
+	return l.ProductID.String() + "/" + strings.Join(ids, ",")
+}
+
+// finish checks what every draft has besides its lines and fingerprints it.
+func (d OrderDraft) finish(f *fieldErrors, in OrderInput) (OrderDraft, error) {
+	d.customer, d.note, d.discount = in.CustomerID, f.text("note", in.Note, 0, 500), in.Discount
+
+	switch in.Discount.Type {
+	case DiscountNone:
+		if in.Discount.Value != 0 {
+			f.add("discount.value", "Không giảm giá thì để 0")
+		}
+	case DiscountAmount:
+		if in.Discount.Value < 0 || kernel.Money(in.Discount.Value) > maxAmount {
+			f.add("discount.value", "Số tiền giảm không hợp lệ")
+		}
+	case DiscountPercent:
+		if in.Discount.Value < 0 || in.Discount.Value > 100 {
+			f.add("discount.value", "Phần trăm giảm từ 0 đến 100")
+		}
+	default:
+		f.add("discount.type", "Cách giảm giá không hợp lệ")
 	}
 
 	switch {

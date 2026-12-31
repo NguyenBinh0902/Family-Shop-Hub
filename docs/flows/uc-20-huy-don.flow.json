@@ -786,7 +786,7 @@
       "name": "SalesOrder",
       "symbol": "internal/sales/domain.OrderState",
       "file": "internal/sales/domain/order.go",
-      "line": 315,
+      "line": 410,
       "description": "Đơn bán; khi hủy chỉ đổi trạng thái, thời điểm hủy và phiếu đảo.",
       "fields": [
         {
