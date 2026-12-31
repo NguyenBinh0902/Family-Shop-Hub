@@ -55,7 +55,7 @@
       "label": "GetOrder",
       "symbol": "internal/sales/adapter/http.(*Handler).GetOrder",
       "file": "internal/sales/adapter/http/orders.go",
-      "line": 115,
+      "line": 112,
       "signature": "func (h *Handler) GetOrder(ctx context.Context, req httpapi.GetOrderRequestObject) (httpapi.GetOrderResponseObject, error)",
       "description": "Gọi Order rồi đổi OrderView sang JSON: số lượng dạng chuỗi, tiền thối của khoản tiền mặt, phiếu đảo nếu đã hủy. Không có giá vốn.",
       "status": "implemented"
@@ -85,7 +85,7 @@
       "label": "StoreInfo",
       "symbol": "internal/sales/app.StoreInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 64,
+      "line": 67,
       "description": "Thông tin cửa hàng in trên hóa đơn: tên, địa chỉ, số điện thoại.",
       "status": "implemented"
     },
@@ -97,7 +97,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 293,
+      "line": 354,
       "description": "Đọc đơn kèm tên người bán, tài khoản nhận tiền, phiếu đảo.",
       "status": "implemented"
     },

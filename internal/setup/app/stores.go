@@ -217,8 +217,11 @@ func (s *Service) UpdateStore(ctx context.Context, scope tenant.Scope, p StorePa
 
 // SuspendStore makes the store read-only for a while (UC-08).
 func (s *Service) SuspendStore(ctx context.Context, scope tenant.Scope) (StoreView, error) {
-	return s.changeStore(ctx, scope, "store.suspended", func(_ context.Context, _ Repos, st *domain.Store) (bool, error) {
-		return true, st.Suspend(s.clock.Now())
+	return s.changeStore(ctx, scope, "store.suspended", func(ctx context.Context, r Repos, st *domain.Store) (bool, error) {
+		if err := st.Suspend(s.clock.Now()); err != nil {
+			return false, err
+		}
+		return true, noOpenOrders(ctx, r, scope)
 	})
 }
 
@@ -231,9 +234,23 @@ func (s *Service) ResumeStore(ctx context.Context, scope tenant.Scope) (StoreVie
 
 // CloseStore closes the store for good (UC-08, BR-05).
 func (s *Service) CloseStore(ctx context.Context, scope tenant.Scope, confirmName string) (StoreView, error) {
-	return s.changeStore(ctx, scope, "store.closed", func(_ context.Context, _ Repos, st *domain.Store) (bool, error) {
-		return true, st.Close(confirmName, s.clock.Now())
+	return s.changeStore(ctx, scope, "store.closed", func(ctx context.Context, r Repos, st *domain.Store) (bool, error) {
+		if err := st.Close(confirmName, s.clock.Now()); err != nil {
+			return false, err
+		}
+		return true, noOpenOrders(ctx, r, scope)
 	})
+}
+
+// noOpenOrders refuses to suspend or close a store with orders still open
+// at its tables (UC-08, M7 plan Q12): they are paid or deleted first.
+func noOpenOrders(ctx context.Context, r Repos, scope tenant.Scope) error {
+	n, err := r.OpenOrders.Count(ctx, scope.HouseholdID, scope.StoreID)
+	if err != nil || n == 0 {
+		return err
+	}
+	return domain.ErrOpenOrdersPending.WithMessage(
+		fmt.Sprintf("Cửa hàng còn %d đơn mở theo bàn. Hãy thanh toán hoặc xóa các đơn đó trước.", n))
 }
 
 // StoreReader lets other contexts read stores inside their own transaction:

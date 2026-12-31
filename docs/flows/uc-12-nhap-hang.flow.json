@@ -1674,7 +1674,7 @@
       "node": "uc.receiveTx",
       "symbol": "internal/setup/domain.ErrStoreClosed",
       "file": "internal/setup/domain/errors.go",
-      "line": 15
+      "line": 19
     },
     {
       "id": "err.refs",

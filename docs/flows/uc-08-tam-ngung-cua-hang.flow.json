@@ -1,0 +1,270 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-08-tam-ngung-cua-hang",
+    "name": "Tạm ngưng cửa hàng",
+    "summary": "Chủ hộ tạm ngưng cửa hàng: cửa hàng chỉ còn đọc (BR-05). Còn đơn mở theo bàn thì từ chối, kèm số đơn (M7 Q12). Đóng cửa hàng cũng kiểm như vậy.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/suspend",
+      "operationId": "suspendStore"
+    },
+    "useCases": [
+      "UC-08"
+    ],
+    "contexts": [
+      "setup",
+      "sales",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-31"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Chủ hộ",
+      "description": "Màn cài đặt cửa hàng.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.main",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "setup",
+      "label": "SuspendStore",
+      "symbol": "internal/setup/adapter/http.(*Handler).SuspendStore",
+      "file": "internal/setup/adapter/http/stores.go",
+      "line": 107,
+      "signature": "func (h *Handler) SuspendStore(ctx context.Context, _ httpapi.SuspendStoreRequestObject) (httpapi.SuspendStoreResponseObject, error)",
+      "description": "200 cửa hàng đã tạm ngưng.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.main",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "setup",
+      "label": "SuspendStore",
+      "symbol": "internal/setup/app.(*Service).SuspendStore",
+      "file": "internal/setup/app/stores.go",
+      "line": 219,
+      "signature": "func (s *Service) SuspendStore(ctx context.Context, scope tenant.Scope) (StoreView, error)",
+      "description": "Quyền store.manage; khóa cửa hàng; một transaction; ghi nhật ký store.suspended.",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.store",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "setup",
+      "label": "Store.Suspend",
+      "symbol": "internal/setup/domain.(*Store).Suspend",
+      "file": "internal/setup/domain/store.go",
+      "line": 176,
+      "signature": "func (s *Store) Suspend(now time.Time) error",
+      "description": "Chỉ cửa hàng đang hoạt động.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.check",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "setup",
+      "label": "noOpenOrders",
+      "symbol": "internal/setup/app.noOpenOrders",
+      "file": "internal/setup/app/stores.go",
+      "line": 247,
+      "signature": "func noOpenOrders(ctx context.Context, r Repos, scope tenant.Scope) error",
+      "description": "Còn đơn mở → OPEN_ORDERS_PENDING kèm số đơn.",
+      "rules": [
+        "Q12"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.open",
+      "kind": "port",
+      "layer": "application",
+      "context": "setup",
+      "label": "OpenOrders",
+      "symbol": "internal/setup/app.OpenOrders",
+      "file": "internal/setup/app/ports.go",
+      "line": 29,
+      "description": "Port setup khai, sales cài trên transaction của setup.",
+      "status": "implemented"
+    },
+    {
+      "id": "x.count",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "OpenOrderCounter.Count",
+      "symbol": "internal/sales/app.OpenOrderCounter.Count",
+      "file": "internal/sales/app/open_orders.go",
+      "line": 471,
+      "signature": "func (c OpenOrderCounter) Count(ctx context.Context, householdID, storeID uuid.UUID) (int, error)",
+      "description": "Số đơn mở của cửa hàng.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.open",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "open_orders",
+      "symbol": "table:open_orders",
+      "file": "db/migrations/0012_fnb.sql",
+      "line": 115,
+      "description": "Bản nháp (ADR-0006); mỗi bàn tối đa một đơn (partial UNIQUE).",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST /api/v1/stores/{storeId}/suspend",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.main",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.main",
+      "to": "uc.main",
+      "label": "SuspendStore(scope)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.main",
+      "to": "dom.store",
+      "label": "GetForUpdate, Suspend",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.main",
+      "to": "uc.check",
+      "label": "noOpenOrders",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.check",
+      "to": "port.open",
+      "label": "Count(cửa hàng)",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "port.open",
+      "to": "x.count",
+      "label": "OpenOrderCounter.Count",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "x.count",
+      "to": "tbl.open",
+      "label": "SELECT count(*)",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "uc.main",
+      "to": "h.main",
+      "label": "cửa hàng đã tạm ngưng",
+      "order": 9,
+      "path": "happy"
+    },
+    {
+      "id": "e10",
+      "from": "uc.check",
+      "to": "user",
+      "label": "409 OPEN_ORDERS_PENDING",
+      "order": 5,
+      "path": "error",
+      "condition": "còn đơn mở theo bàn"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.forbidden",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "không phải Chủ hộ (store.manage)",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.suspended",
+      "code": "STORE_SUSPENDED",
+      "status": 409,
+      "title": "Cửa hàng tạm ngưng",
+      "condition": "đã tạm ngưng hoặc đã đóng",
+      "node": "dom.store"
+    },
+    {
+      "id": "err.pending",
+      "code": "OPEN_ORDERS_PENDING",
+      "status": 409,
+      "title": "Còn đơn mở",
+      "condition": "còn đơn mở theo bàn: thanh toán hoặc xóa trước",
+      "node": "uc.check"
+    }
+  ],
+  "rules": [
+    {
+      "id": "Q12",
+      "text": "Tạm ngưng hoặc đóng cửa hàng còn đơn mở → OPEN_ORDERS_PENDING, kèm số đơn.",
+      "symbol": "internal/setup/app.noOpenOrders",
+      "file": "internal/setup/app/stores.go",
+      "line": 247
+    }
+  ]
+}

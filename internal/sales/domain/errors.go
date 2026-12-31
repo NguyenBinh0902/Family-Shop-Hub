@@ -62,12 +62,10 @@ var (
 	// ErrTableBusy: a table with an open order is not archived (Q10).
 	ErrTableBusy = &kernel.Error{Code: "TABLE_BUSY", Kind: kernel.ErrorKindConflict,
 		Message: "Bàn đang có đơn mở, chưa ngưng dùng được."}
+	ErrTableNameTaken = &kernel.Error{Code: "TABLE_NAME_TAKEN", Kind: kernel.ErrorKindConflict,
+		Message: "Đã có bàn tên này."}
 	ErrNoTables = &kernel.Error{Code: "CAPABILITY_MISSING", Kind: kernel.ErrorKindNotFound,
 		Message: "Cửa hàng này không bán theo bàn."}
-	// ErrOpenOrdersPending: a store with open orders is not suspended or
-	// closed (UC-08, M7 plan Q12).
-	ErrOpenOrdersPending = &kernel.Error{Code: "OPEN_ORDERS_PENDING", Kind: kernel.ErrorKindConflict,
-		Message: "Cửa hàng còn đơn mở theo bàn. Hãy thanh toán hoặc xóa các đơn đó trước."}
 	// ErrOrderOverflow guards sums that would leave int64; no real shop gets
 	// near it, so it means bad input.
 	ErrOrderOverflow = &kernel.Error{Code: "ORDER_OVERFLOW", Kind: kernel.ErrorKindInvalid,

@@ -79,16 +79,58 @@ type OpenOrderChange struct {
 	Note       string
 }
 
+// OpenTableOrder opens an order at table tableID with what was ordered so
+// far (UC-17): its first version.
+func OpenTableOrder(id, householdID, storeID, tableID, by uuid.UUID, at time.Time, c OpenOrderChange) (OpenOrder, error) {
+	o := NewOpenOrder(id, householdID, storeID, &tableID, by, at)
+	if err := o.set(c); err != nil {
+		return OpenOrder{}, err
+	}
+	return o, nil
+}
+
 // Update replaces the order's lines, customer and note (BR-35).
 func (o *OpenOrder) Update(c OpenOrderChange, at time.Time) error {
+	if err := o.set(c); err != nil {
+		return err
+	}
+	o.touch(at)
+	return nil
+}
+
+func (o *OpenOrder) set(c OpenOrderChange) error {
 	var f fieldErrors
 	note := f.text("note", c.Note, 0, 500)
 	if err := f.err(); err != nil {
 		return err
 	}
 	o.s.Lines, o.s.CustomerID, o.s.Note = numbered(c.Lines), c.CustomerID, note
-	o.touch(at)
 	return nil
+}
+
+// OptionIDs returns the options of every line, for marking them used (M7
+// plan Q5: used once on an open order).
+func (s OpenOrderState) OptionIDs() []uuid.UUID {
+	var ids []uuid.UUID
+	for _, l := range s.Lines {
+		ids = append(ids, optionIDs(l.Options)...)
+	}
+	return ids
+}
+
+// Total is what the order comes to so far, before any discount.
+func (s OpenOrderState) Total() kernel.Money {
+	var t kernel.Money
+	for _, l := range s.Lines {
+		t += l.Total() // each line is checked to fit (Q11); 200 of them fit too
+	}
+	return t
+}
+
+// Total is the line's amount, rounded half up (BR-33).
+func (l OpenLine) Total() kernel.Money {
+	t, _ := l.Quantity.MulMoney(l.UnitPrice) // checked when the line was priced
+	return t
 }
 
 // MoveTo moves the order to another table, which the caller has checked

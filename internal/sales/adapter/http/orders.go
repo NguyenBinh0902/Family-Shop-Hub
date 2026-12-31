@@ -49,12 +49,9 @@ func toOrder(v app.OrderView) httpapi.Order {
 		line := httpapi.OrderLine{
 			LineNo: l.LineNo, ProductId: l.ProductID, ProductName: l.ProductName, Unit: l.Unit,
 			Quantity: l.Quantity.String(), UnitPrice: int64(l.UnitPrice), LineTotal: int64(l.LineTotal),
-			SerialUnitId: l.SerialUnitID, Options: make([]httpapi.OrderLineOption, 0, len(l.Options)),
+			SerialUnitId: l.SerialUnitID,
 		}
-		for _, o := range l.Options {
-			line.Options = append(line.Options, httpapi.OrderLineOption{OptionId: o.OptionID, Group: o.Group, Name: o.Name,
-				PriceDelta: int64(o.PriceDelta)})
-		}
+		line.Options = lineOptions(l.Options)
 		if l.Serial != "" {
 			s := l.Serial.String()
 			line.Serial = &s
@@ -197,4 +194,12 @@ func (h *Handler) ListCustomerOrders(ctx context.Context, req httpapi.ListCustom
 		return nil, err
 	}
 	return httpapi.ListCustomerOrders200JSONResponse(orderPage(page)), nil
+}
+
+func lineOptions(opts []domain.LineOption) []httpapi.OrderLineOption {
+	out := make([]httpapi.OrderLineOption, 0, len(opts))
+	for _, o := range opts {
+		out = append(out, httpapi.OrderLineOption{OptionId: o.OptionID, Group: o.Group, Name: o.Name, PriceDelta: int64(o.PriceDelta)})
+	}
+	return out
 }

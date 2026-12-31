@@ -27,3 +27,7 @@ VALUES (@id, @household_id, @store_id, @name, @sort_order, @created_at);
 -- name: UpdateTable :execrows
 UPDATE dining_tables SET name = @name, sort_order = @sort_order, status = @status
 WHERE household_id = @household_id AND store_id = @store_id AND id = @id;
+
+-- name: GetTable :one
+SELECT * FROM dining_tables
+WHERE household_id = @household_id AND store_id = @store_id AND id = @id;

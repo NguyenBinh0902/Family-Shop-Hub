@@ -19,6 +19,11 @@ import (
 var constraintErrors = map[string]error{
 	"sales_orders_pkey": app.ErrDuplicate,
 	"deposits_pkey":     app.ErrDuplicate,
+	// UC-17: a resend of the same open order, or another one opened on the
+	// table at the same time.
+	"open_orders_pkey":          app.ErrDuplicate,
+	"open_orders_table":         app.ErrDuplicate,
+	"dining_tables_active_name": domain.ErrTableNameTaken,
 }
 
 func wrap(op string, err error) error {

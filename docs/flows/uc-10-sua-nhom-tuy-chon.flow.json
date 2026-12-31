@@ -365,7 +365,7 @@
       "node": "uc.main",
       "symbol": "internal/catalog/domain.ErrNoOptions",
       "file": "internal/catalog/domain/errors.go",
-      "line": 28
+      "line": 32
     },
     {
       "id": "err.suspended",

@@ -783,6 +783,168 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Các bàn theo thứ tự, kèm đơn đang mở của từng bàn (UC-17); cần sale.create */
+        get: operations["listTables"];
+        put?: never;
+        /** Thêm bàn, xếp cuối (UC-17, M7 Q10); cần catalog.manage */
+        post: operations["createTable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/tables/{tableId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                tableId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Đổi tên, thứ tự hoặc ngưng dùng bàn (M7 Q10); bàn còn đơn mở thì không ngưng được (409 TABLE_BUSY) */
+        patch: operations["updateTable"];
+        trace?: never;
+    };
+    "/stores/{storeId}/open-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Mọi đơn đang mở của cửa hàng, cũ trước (UC-17); đơn không bàn là đơn chờ thanh toán (M7 Q4) */
+        get: operations["listOpenOrders"];
+        put?: never;
+        /** Mở đơn ở một bàn trống (UC-17, M7 Q11). Gửi lại cùng id, hoặc bàn đã có đơn → 200 đơn đang có */
+        post: operations["createOpenOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/open-orders/{orderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        /** Một đơn đang mở (UC-17) */
+        get: operations["getOpenOrder"];
+        /** Lưu món, khách, ghi chú của đơn mở (BR-35, M7 Q11); version lệch → 409 VERSION_CONFLICT */
+        put: operations["updateOpenOrder"];
+        post?: never;
+        /** Xóa đơn mở, ghi nhật ký open_order.deleted (UC-17, M7 Q11) */
+        delete: operations["deleteOpenOrder"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/open-orders/{orderId}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chuyển đơn sang bàn trống (UC-17) */
+        post: operations["moveOpenOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/open-orders/{orderId}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gộp đơn nguồn vào đơn này rồi xóa đơn nguồn (UC-17); cần version của cả hai */
+        post: operations["mergeOpenOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/open-orders/{orderId}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tách dòng hoặc một phần số lượng sang đơn mở mới không gắn bàn (UC-17, M7 Q4) */
+        post: operations["splitOpenOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/open-orders/{orderId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Thanh toán đơn mở: tạo đơn bán cùng id theo giá đã lưu, trừ kho, ghi doanh thu, xóa đơn mở (UC-17, ADR-0006). Đơn đã thanh toán gửi lại → 200 đơn đã có */
+        post: operations["completeOpenOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -2647,6 +2809,152 @@ export interface components {
             /** @description Giá vốn ước tính một phần = Σ định lượng × giá vốn bình quân (BR-10); chỉ với cost.view và khi mọi nguyên liệu có giá vốn. */
             estimatedCost?: components["schemas"]["Money"];
         };
+        DiningTable: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            sortOrder: number;
+            status: components["schemas"]["SettingStatus"];
+            openOrder?: components["schemas"]["TableOpenOrder"];
+        };
+        /** @description Đơn đang mở ở bàn; không có khi bàn trống. */
+        TableOpenOrder: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** Format: date-time */
+            openedAt: string;
+            total: components["schemas"]["Money"];
+        };
+        TableInput: {
+            name: string;
+        };
+        TablePatch: {
+            name?: string;
+            sortOrder?: number;
+            /** @description true ngưng dùng */
+            archived?: boolean;
+        };
+        OpenOrderLineInput: {
+            /** @description Dòng đã lưu, giữ giá đã chốt, đổi số lượng (M7 Q11). Không có = dòng mới, tính giá như POS. */
+            lineNo?: number;
+            /** Format: uuid */
+            productId: string;
+            quantity: components["schemas"]["Quantity"];
+            /** @description Đơn giá máy đang hiển thị; dòng mới lệch giá → 409 PRICE_CHANGED. */
+            unitPrice: components["schemas"]["Money"];
+            optionIds?: string[];
+        };
+        OpenOrderCreate: {
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh (M7 Q11).
+             */
+            id: string;
+            /** Format: uuid */
+            tableId: string;
+            /** Format: uuid */
+            customerId?: string;
+            note?: string;
+            lines: components["schemas"]["OpenOrderLineInput"][];
+        };
+        OpenOrderUpdate: {
+            version: number;
+            /** Format: uuid */
+            customerId?: string;
+            note?: string;
+            lines: components["schemas"]["OpenOrderLineInput"][];
+        };
+        OpenOrderMove: {
+            version: number;
+            /**
+             * Format: uuid
+             * @description Bàn trống đang dùng.
+             */
+            tableId: string;
+        };
+        OpenOrderMerge: {
+            version: number;
+            /** Format: uuid */
+            sourceOrderId: string;
+            sourceVersion: number;
+        };
+        OpenOrderSplitPart: {
+            lineNo: number;
+            quantity: components["schemas"]["Quantity"];
+        };
+        OpenOrderSplit: {
+            version: number;
+            /**
+             * Format: uuid
+             * @description UUID v7 do client sinh cho đơn tách.
+             */
+            newOrderId: string;
+            lines: components["schemas"]["OpenOrderSplitPart"][];
+        };
+        OpenOrderSplitResult: {
+            order: components["schemas"]["OpenOrder"];
+            split: components["schemas"]["OpenOrder"];
+        };
+        OpenOrderComplete: {
+            version: number;
+            /**
+             * Format: uuid
+             * @description Khách mua; bắt buộc khi có khoản DEBT (BR-19).
+             */
+            customerId?: string;
+            note?: string;
+            discount?: components["schemas"]["OrderDiscount"];
+            payments: components["schemas"]["OrderPaymentInput"][];
+        };
+        OpenOrderLine: {
+            lineNo: number;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            unit: string;
+            quantity: components["schemas"]["Quantity"];
+            unitPrice: components["schemas"]["Money"];
+            lineTotal: components["schemas"]["Money"];
+            options: components["schemas"]["OrderLineOption"][];
+        };
+        OpenOrder: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Không có với đơn tách chờ thanh toán (M7 Q4).
+             */
+            tableId?: string;
+            tableName?: string;
+            /** Format: uuid */
+            customerId?: string;
+            note: string;
+            version: number;
+            lines: components["schemas"]["OpenOrderLine"][];
+            /** @description Tạm tính, chưa giảm giá. */
+            total: components["schemas"]["Money"];
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        OpenOrderSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tableId?: string;
+            tableName?: string;
+            version: number;
+            lineCount: number;
+            total: components["schemas"]["Money"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         PosCategory: {
             /** Format: uuid */
             id: string;
@@ -4125,6 +4433,343 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Recipe"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listTables: {
+        parameters: {
+            query?: {
+                /** @description true lấy cả bàn đã ngưng dùng. */
+                includeArchived?: boolean;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiningTable"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiningTable"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                tableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TablePatch"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiningTable"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listOpenOrders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenOrderSummary"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createOpenOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenOrderCreate"];
+            };
+        };
+        responses: {
+            /** @description Đơn đang có của id này hoặc của bàn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenOrder"];
+                };
+            };
+            /** @description Đã mở đơn */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenOrder"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getOpenOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenOrder"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateOpenOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenOrderUpdate"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenOrder"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteOpenOrder: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    moveOpenOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenOrderMove"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenOrder"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    mergeOpenOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenOrderMerge"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenOrder"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    splitOpenOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenOrderSplit"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenOrderSplitResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    completeOpenOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenOrderComplete"];
+            };
+        };
+        responses: {
+            /** @description Đơn đã thanh toán trước đó */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description Đã thanh toán */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
                 };
             };
             default: components["responses"]["Error"];

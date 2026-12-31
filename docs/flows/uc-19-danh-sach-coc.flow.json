@@ -78,7 +78,7 @@
       "label": "StoreInfo",
       "symbol": "internal/sales/app.StoreInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 64,
+      "line": 67,
       "description": "Cửa hàng có serial.deposit.",
       "status": "implemented"
     },
@@ -90,7 +90,7 @@
       "label": "DepositRepository",
       "symbol": "internal/sales/app.DepositRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 205,
+      "line": 208,
       "description": "Danh sách phiếu cọc.",
       "status": "implemented"
     },

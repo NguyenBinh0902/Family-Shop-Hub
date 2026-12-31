@@ -1,6 +1,23 @@
 {
   "flows": [
     {
+      "slug": "uc-08-tam-ngung-cua-hang",
+      "name": "Tạm ngưng cửa hàng",
+      "summary": "Chủ hộ tạm ngưng cửa hàng: cửa hàng chỉ còn đọc (BR-05). Còn đơn mở theo bàn thì từ chối, kèm số đơn (M7 Q12). Đóng cửa hàng cũng kiểm như vậy.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/suspend",
+        "operationId": "suspendStore"
+      },
+      "useCases": [
+        "UC-08"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 9,
+      "updatedAt": "2026-12-31"
+    },
+    {
       "slug": "uc-10-gan-tuy-chon",
       "name": "Gắn tùy chọn cho món",
       "summary": "Quản lý chọn các nhóm tùy chọn của một món và thứ tự hiện ở POS. Danh sách rỗng bỏ hết tùy chọn của món.",
@@ -195,6 +212,92 @@
       "implemented": 14,
       "updatedAt": "2026-12-31",
       "commit": "0ee7545"
+    },
+    {
+      "slug": "uc-17-gop-ban",
+      "name": "Gộp bàn",
+      "summary": "Dồn các dòng của đơn mở bàn nguồn vào đơn bàn đích, xóa đơn nguồn. Cần version của cả hai đơn; hai đơn được khóa theo thứ tự id.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/open-orders/{orderId}/merge",
+        "operationId": "mergeOpenOrder"
+      },
+      "useCases": [
+        "UC-17"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 8,
+      "updatedAt": "2026-12-31"
+    },
+    {
+      "slug": "uc-17-luu-don",
+      "name": "Lưu món của đơn bàn",
+      "summary": "Sửa món, khách, ghi chú của đơn mở rồi bấm \"Lưu đơn\". Mỗi lần lưu version tăng một; máy gửi version cũ nhận 409 và tải lại. Chưa trừ kho (BR-35).",
+      "entrypoint": {
+        "method": "PUT",
+        "path": "/api/v1/stores/{storeId}/open-orders/{orderId}",
+        "operationId": "updateOpenOrder"
+      },
+      "useCases": [
+        "UC-17"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 10,
+      "updatedAt": "2026-12-31"
+    },
+    {
+      "slug": "uc-17-mo-don",
+      "name": "Mở đơn ở bàn",
+      "summary": "Chọn bàn trống, gọi món rồi lưu: tạo đơn mở mang mã do máy sinh. Gửi lại cùng mã, hoặc bàn đã có đơn, thì trả đơn đang có. Chưa trừ kho, chưa ghi doanh thu (BR-35).",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/open-orders",
+        "operationId": "createOpenOrder"
+      },
+      "useCases": [
+        "UC-17"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 11,
+      "updatedAt": "2026-12-31"
+    },
+    {
+      "slug": "uc-17-tach-don",
+      "name": "Tách đơn",
+      "summary": "Chọn dòng hoặc một phần số lượng của đơn mở chuyển sang đơn mở mới không gắn bàn, để thanh toán riêng (M7 Q4). Đơn gốc phải còn món.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/open-orders/{orderId}/split",
+        "operationId": "splitOpenOrder"
+      },
+      "useCases": [
+        "UC-17"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 9,
+      "updatedAt": "2026-12-31"
+    },
+    {
+      "slug": "uc-17-thanh-toan",
+      "name": "Thanh toán đơn bàn",
+      "summary": "Thanh toán đơn mở: chạy đúng luồng tạo đơn của UC-16 với cùng mã, theo giá đã lưu, trừ kho và nguyên liệu, ghi doanh thu, rồi xóa đơn mở, trong một transaction (ADR-0006). Đã thanh toán thì trả đơn đã có.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/open-orders/{orderId}/complete",
+        "operationId": "completeOpenOrder"
+      },
+      "useCases": [
+        "UC-17",
+        "UC-16"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 10,
+      "updatedAt": "2026-12-31"
     },
     {
       "slug": "uc-18-danh-sach-may",

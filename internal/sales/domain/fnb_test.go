@@ -6,6 +6,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -554,5 +555,27 @@ func TestIngredientCosts_UC11_BR10(t *testing.T) {
 	_, err = domain.IngredientCosts(huge, []domain.LineCost{{UnitCost: 1 << 52}, {UnitCost: 1 << 52}})
 	if f := fieldsOf(t, err, domain.ErrOrderOverflow.Code); !slices.Equal(f, []string{"lines[1].quantity"}) {
 		t.Errorf("overflow fields = %v", f)
+	}
+}
+
+// TestOpenTableOrder_UC17: a table order opens at version 1 with its lines
+// numbered, and comes to the sum of its lines.
+func TestOpenTableOrder_UC17(t *testing.T) {
+	table, pho := kernel.NewID(), kernel.NewID()
+	o, err := domain.OpenTableOrder(kernel.NewID(), kernel.NewID(), kernel.NewID(), table, kernel.NewID(), time.Now(),
+		domain.OpenOrderChange{Note: "Ít hành", Lines: []domain.OpenLine{
+			{ProductID: pho, Quantity: kernel.QuantityOf(2), UnitPrice: 50000},
+			{ProductID: pho, Quantity: 1500, UnitPrice: 3333},
+		}})
+	s := o.State()
+	if err != nil || s.Version != 1 || *s.TableID != table || s.Lines[1].LineNo != 2 || s.Note != "Ít hành" {
+		t.Fatalf("open = %+v, %v", s, err)
+	}
+	if got := s.Total(); got != 105000 { // 100.000 + 1,5 × 3.333 = 4.999,5 → 5.000
+		t.Errorf("total = %d", got)
+	}
+	if _, err := domain.OpenTableOrder(kernel.NewID(), kernel.NewID(), kernel.NewID(), table, kernel.NewID(), time.Now(),
+		domain.OpenOrderChange{Note: strings.Repeat("x", 501)}); err == nil {
+		t.Error("long note accepted")
 	}
 }

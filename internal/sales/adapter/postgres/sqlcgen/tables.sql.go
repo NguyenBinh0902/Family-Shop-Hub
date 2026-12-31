@@ -12,6 +12,32 @@ import (
 	"github.com/google/uuid"
 )
 
+const getTable = `-- name: GetTable :one
+SELECT id, household_id, store_id, name, sort_order, status, created_at FROM dining_tables
+WHERE household_id = $1 AND store_id = $2 AND id = $3
+`
+
+type GetTableParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	ID          uuid.UUID
+}
+
+func (q *Queries) GetTable(ctx context.Context, arg GetTableParams) (DiningTable, error) {
+	row := q.db.QueryRow(ctx, getTable, arg.HouseholdID, arg.StoreID, arg.ID)
+	var i DiningTable
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.StoreID,
+		&i.Name,
+		&i.SortOrder,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getTableForUpdate = `-- name: GetTableForUpdate :one
 SELECT id, household_id, store_id, name, sort_order, status, created_at FROM dining_tables
 WHERE household_id = $1 AND store_id = $2 AND id = $3

@@ -30,6 +30,8 @@ type Repos struct {
 	Stock     Stock
 	Customers Customers
 	Deposits  DepositRepository
+	Tables    TableRepository
+	Open      OpenOrderRepository
 	Cash      Cash
 	Audit     AuditLogger
 }
@@ -44,6 +46,7 @@ type TxRunner interface {
 type Store struct {
 	POS                bool  // capability core.pos
 	Deposits           bool  // capability serial.deposit (UC-19)
+	Tables             bool  // capability fnb.table (UC-17)
 	AllowNegativeStock bool  // BR-13, shown by the till
 	StaffDiscountCap   int   // percent (Q8)
 	ReadOnly           error // why the store accepts no changes, or nil (BR-05)
@@ -266,6 +269,64 @@ type Customers interface {
 	// part of it was collected it returns domain.ErrDebtCollected and
 	// changes nothing (M5 plan Q9).
 	VoidSale(ctx context.Context, householdID, storeID, orderID uuid.UUID) error
+}
+
+// TableOrder is the open order on a table, as the table screen shows it.
+type TableOrder struct {
+	ID       uuid.UUID
+	Version  int
+	OpenedAt time.Time
+	Total    kernel.Money // before any discount
+}
+
+// TableView is a table with its open order, if any (UC-17).
+type TableView struct {
+	domain.DiningTable
+	Order *TableOrder
+}
+
+// TableRepository stores dining tables (UC-17).
+type TableRepository interface {
+	// List returns the store's tables in display order, archived ones
+	// only when asked.
+	List(ctx context.Context, householdID, storeID uuid.UUID, withArchived bool) ([]TableView, error)
+	Get(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.DiningTable, error)
+	// GetForUpdate locks the table: opening an order on it, moving one to
+	// it and archiving it take turns (Q10).
+	GetForUpdate(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.DiningTable, error)
+	NextSortOrder(ctx context.Context, householdID, storeID uuid.UUID) (int, error)
+	// Insert and Update return domain.ErrTableNameTaken for the name of
+	// another active table.
+	Insert(ctx context.Context, t domain.DiningTable) error
+	Update(ctx context.Context, t domain.DiningTable) error
+}
+
+// OpenOrderSummary is an open order in the list of a store (UC-17).
+type OpenOrderSummary struct {
+	ID                   uuid.UUID
+	TableID              *uuid.UUID
+	TableName            string
+	Version              int
+	LineCount            int
+	Total                kernel.Money
+	CreatedAt, UpdatedAt time.Time
+}
+
+// OpenOrderRepository stores open orders (UC-17, ADR-0006).
+type OpenOrderRepository interface {
+	Get(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.OpenOrder, error)
+	// GetForUpdate locks the order: every change and paying it take turns.
+	GetForUpdate(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.OpenOrder, error)
+	// OfTable returns the table's open order, or ErrNotFound.
+	OfTable(ctx context.Context, householdID, storeID, tableID uuid.UUID) (domain.OpenOrder, error)
+	List(ctx context.Context, householdID, storeID uuid.UUID) ([]OpenOrderSummary, error)
+	Count(ctx context.Context, householdID, storeID uuid.UUID) (int, error)
+	// Insert returns ErrDuplicate when the id or the table already has an
+	// open order.
+	Insert(ctx context.Context, o domain.OpenOrder) error
+	// Update saves the order changed from version read.
+	Update(ctx context.Context, o domain.OpenOrder, read int) error
+	Delete(ctx context.Context, householdID, storeID, id uuid.UUID) error
 }
 
 // AccountLabel names the account a payment went to, as printed.

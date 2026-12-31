@@ -58,7 +58,7 @@
       "label": "CancelOrder",
       "symbol": "internal/sales/adapter/http.(*Handler).CancelOrder",
       "file": "internal/sales/adapter/http/orders.go",
-      "line": 128,
+      "line": 125,
       "signature": "func (h *Handler) CancelOrder(ctx context.Context, req httpapi.CancelOrderRequestObject) (httpapi.CancelOrderResponseObject, error)",
       "description": "Đọc lý do từ body, gọi CancelOrder, trả đơn đã hủy kèm phiếu đảo.",
       "status": "implemented"
@@ -106,7 +106,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 293,
+      "line": 354,
       "description": "Đọc đơn có khóa, ghi phiếu đảo và đổi trạng thái.",
       "status": "implemented"
     },
@@ -194,7 +194,7 @@
       "label": "ProductInfo",
       "symbol": "internal/sales/app.ProductInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 72,
+      "line": 75,
       "description": "Hỏi catalog sản phẩm nào theo dõi tồn số lượng (không lưu trên dòng đơn vì không bao giờ đổi, BR-07).",
       "status": "implemented"
     },
@@ -218,7 +218,7 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 123,
+      "line": 126,
       "description": "Hoàn kho hàng số lượng và nguyên liệu của đơn.",
       "status": "implemented"
     },
@@ -261,7 +261,7 @@
       "label": "AuditLogger",
       "symbol": "internal/sales/app.AuditLogger",
       "file": "internal/sales/app/ports.go",
-      "line": 342,
+      "line": 403,
       "description": "Ghi nhật ký sales_order.cancelled: người hủy, lý do, trạng thái trước và sau.",
       "rules": [
         "BR-26"
@@ -291,7 +291,7 @@
       "label": "Customers",
       "symbol": "internal/sales/app.Customers",
       "file": "internal/sales/app/ports.go",
-      "line": 259,
+      "line": 262,
       "description": "Port sales khai để đọc khách (snapshot tên, SĐT) và mở/hủy khoản nợ của đơn, trên transaction của đơn (ADR-0004).",
       "status": "implemented"
     },
@@ -385,7 +385,7 @@
       "label": "DepositRepository",
       "symbol": "internal/sales/app.DepositRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 205,
+      "line": 208,
       "description": "Khóa và lưu phiếu cọc.",
       "status": "implemented"
     },

@@ -74,6 +74,7 @@ import (
 	"familyshop-hub/internal/setup/adapter/households"
 	setuphttp "familyshop-hub/internal/setup/adapter/http"
 	setuppg "familyshop-hub/internal/setup/adapter/postgres"
+	setupsales "familyshop-hub/internal/setup/adapter/sales"
 	setupapp "familyshop-hub/internal/setup/app"
 	"familyshop-hub/internal/setup/storetypes"
 )
@@ -272,6 +273,7 @@ func (b builders) setup(tx pgx.Tx) setupapp.Repos {
 		Catalog:  seeder,
 		// identity's own repositories, without stores: households need none.
 		Households: households.New(app.NewHouseholdGate(identitypg.NewRepos(tx, b.clock))),
+		OpenOrders: setupsales.New(salesapp.NewOpenOrderCounter(salespg.NewOpenOrders(tx))),
 		Audit:      audit.NewWriter(tx, b.clock),
 	}
 }
@@ -342,6 +344,8 @@ func (b builders) sales(tx pgx.Tx) salesapp.Repos {
 		// Customer's repositories, not b.customer, which reads sales back.
 		Customers: salescustomer.New(customerapp.NewLedger(customerpg.NewCustomers(tx), customerpg.NewReceivables(tx), b.clock)),
 		Deposits:  salespg.NewDeposits(tx),
+		Tables:    salespg.NewTables(tx),
+		Open:      salespg.NewOpenOrders(tx),
 		Cash:      salescash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
 		Audit:     audit.NewWriter(tx, b.clock),
 	}

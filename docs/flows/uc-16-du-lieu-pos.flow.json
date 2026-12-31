@@ -102,7 +102,7 @@
       "label": "StoreInfo",
       "symbol": "internal/sales/app.StoreInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 64,
+      "line": 67,
       "description": "Cửa hàng và tài khoản/ví nhận tiền (tên + 4 số cuối).",
       "status": "implemented"
     },
@@ -126,7 +126,7 @@
       "label": "ProductInfo",
       "symbol": "internal/sales/app.ProductInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 72,
+      "line": 75,
       "description": "Menu của cửa hàng: nhóm theo thứ tự sắp xếp, sản phẩm ACTIVE và isSellable.",
       "status": "implemented"
     },
@@ -164,7 +164,7 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 123,
+      "line": 126,
       "description": "Tồn hiện tại của sản phẩm QUANTITY.",
       "status": "implemented"
     },

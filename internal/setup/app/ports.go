@@ -21,7 +21,15 @@ type Repos struct {
 	Stores     StoreRepository
 	Catalog    CatalogSeeder
 	Households HouseholdGate
+	OpenOrders OpenOrders
 	Audit      AuditLogger
+}
+
+// OpenOrders is implemented by sales, which owns orders.
+type OpenOrders interface {
+	// Count returns how many orders are open at the store's tables
+	// (UC-17).
+	Count(ctx context.Context, householdID, storeID uuid.UUID) (int, error)
 }
 
 // TxRunner opens transactions. *db.TxRunner[Repos] implements it.
