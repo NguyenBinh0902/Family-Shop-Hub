@@ -18,15 +18,17 @@ VALUES (@id, @household_id, @store_id, @number, @business_date, 'COMPLETED', sql
 -- name: InsertOrderLines :exec
 -- COPY is refused on tables with row-level security: batches use unnest.
 -- serial_unit_ids, serials and warranty_untils carry the nil UUID, '' and
--- 0001-01-01 for "none" (M6): arrays from Go cannot hold NULL.
+-- 0001-01-01 for "none" (M6): arrays from Go cannot hold NULL. options is
+-- the snapshot of the line's options, a JSON array (UC-10, BR-16).
 INSERT INTO sales_order_lines (household_id, store_id, order_id, line_no, product_id, product_name, unit, quantity,
-    unit_price, line_total, unit_cost, cost_missing, serial_unit_id, serial, warranty_until)
+    unit_price, line_total, unit_cost, cost_missing, serial_unit_id, serial, warranty_until, options)
 SELECT @household_id, @store_id, @order_id, unnest(@line_nos::int[]), unnest(@product_ids::uuid[]),
     unnest(@product_names::text[]), unnest(@units::text[]), unnest(@quantities::bigint[]),
     unnest(@unit_prices::bigint[]), unnest(@line_totals::bigint[]), unnest(@unit_costs::bigint[]),
     unnest(@cost_missing::boolean[]),
     nullif(unnest(@serial_unit_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
-    nullif(unnest(@serials::text[]), ''), nullif(unnest(@warranty_untils::date[]), '0001-01-01'::date);
+    nullif(unnest(@serials::text[]), ''), nullif(unnest(@warranty_untils::date[]), '0001-01-01'::date),
+    unnest(@options::jsonb[]);
 
 -- name: InsertPayments :exec
 -- account_ids, deposit_ids and tendered carry the nil UUID and -1 for

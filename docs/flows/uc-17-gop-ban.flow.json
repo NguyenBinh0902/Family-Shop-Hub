@@ -1,0 +1,285 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-17-gop-ban",
+    "name": "Gộp bàn",
+    "summary": "Dồn các dòng của đơn mở bàn nguồn vào đơn bàn đích, xóa đơn nguồn. Cần version của cả hai đơn; hai đơn được khóa theo thứ tự id.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/open-orders/{orderId}/merge",
+      "operationId": "mergeOpenOrder"
+    },
+    "useCases": [
+      "UC-17"
+    ],
+    "contexts": [
+      "sales",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-31"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý",
+      "description": "Màn Bàn và màn đơn bàn ở cửa hàng có fnb.table.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.main",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "sales",
+      "label": "MergeOpenOrder",
+      "symbol": "internal/sales/adapter/http.(*Handler).MergeOpenOrder",
+      "file": "internal/sales/adapter/http/open_orders.go",
+      "line": 178,
+      "signature": "func (h *Handler) MergeOpenOrder(ctx context.Context, req httpapi.MergeOpenOrderRequestObject) (httpapi.MergeOpenOrderResponseObject, error)",
+      "description": "200 đơn đích sau khi gộp.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.main",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "MergeOpenOrder",
+      "symbol": "internal/sales/app.(*Service).MergeOpenOrder",
+      "file": "internal/sales/app/open_orders.go",
+      "line": 301,
+      "signature": "func (s *Service) MergeOpenOrder(ctx context.Context, scope tenant.Scope, id uuid.UUID, version int, srcID uuid.UUID, srcVersion int) (OpenOrderView, error)",
+      "description": "Quyền sale.create; khóa hai đơn theo thứ tự id để không deadlock; một transaction.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "StoreInfo",
+      "symbol": "internal/sales/app.StoreInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 67,
+      "description": "Cửa hàng có fnb.table và ghi được (BR-05).",
+      "status": "implemented"
+    },
+    {
+      "id": "port.open",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "OpenOrderRepository",
+      "symbol": "internal/sales/app.OpenOrderRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 316,
+      "description": "Đơn mở: khóa FOR UPDATE, lưu kèm version, xóa.",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.order",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "sales",
+      "label": "OpenOrder.Absorb",
+      "symbol": "internal/sales/domain.(*OpenOrder).Absorb",
+      "file": "internal/sales/domain/open_order.go",
+      "line": 150,
+      "signature": "func (o *OpenOrder) Absorb(src OpenOrder, at time.Time) error",
+      "description": "Dòng nguồn nối sau dòng đích; khách, ghi chú lấp chỗ trống; tối đa 200 dòng.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.open",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "open_orders",
+      "symbol": "table:open_orders",
+      "file": "db/migrations/0012_fnb.sql",
+      "line": 115,
+      "description": "Bản nháp (ADR-0006); mỗi bàn tối đa một đơn (partial UNIQUE).",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST …/open-orders/{orderId}/merge",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.main",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.main",
+      "to": "uc.main",
+      "label": "MergeOpenOrder(đích, version, nguồn, version nguồn)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.main",
+      "to": "port.stores",
+      "label": "Store: fnb.table, ghi được",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.main",
+      "to": "port.open",
+      "label": "GetForUpdate hai đơn theo thứ tự id, kiểm version",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.main",
+      "to": "dom.order",
+      "label": "Absorb(nguồn)",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.main",
+      "to": "port.open",
+      "label": "Delete(nguồn)",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.main",
+      "to": "port.open",
+      "label": "Update(đích)",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "port.open",
+      "to": "tbl.open",
+      "label": "DELETE, UPDATE, thay dòng",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "uc.main",
+      "to": "h.main",
+      "label": "đơn đã gộp",
+      "order": 10,
+      "path": "happy"
+    },
+    {
+      "id": "e11",
+      "from": "uc.main",
+      "to": "user",
+      "label": "409 VERSION_CONFLICT",
+      "order": 5,
+      "path": "error",
+      "condition": "một trong hai đơn đã bị sửa"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.forbidden",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "không có sale.create ở cửa hàng",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.cap",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không bán theo bàn",
+      "condition": "không có fnb.table",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.suspended",
+      "code": "STORE_SUSPENDED",
+      "status": 409,
+      "title": "Cửa hàng tạm ngưng",
+      "condition": "tạm ngưng hoặc đã đóng (BR-05)",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.notfound",
+      "code": "OPEN_ORDER_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy đơn mở",
+      "condition": "đơn đã thanh toán, đã xóa hoặc không có",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.version",
+      "code": "VERSION_CONFLICT",
+      "status": 409,
+      "title": "Đơn vừa được sửa ở máy khác",
+      "condition": "version gửi lên khác version đang lưu",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.form",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Không gộp được",
+      "condition": "gộp vào chính nó hoặc quá 200 dòng",
+      "node": "dom.order"
+    }
+  ],
+  "rules": [
+    {
+      "id": "UC-17",
+      "text": "Gộp bàn: chỉ còn đơn bàn đích chứa đủ dòng, bàn nguồn trống.",
+      "symbol": "internal/sales/domain.(*OpenOrder).Absorb",
+      "file": "internal/sales/domain/open_order.go",
+      "line": 150
+    }
+  ]
+}

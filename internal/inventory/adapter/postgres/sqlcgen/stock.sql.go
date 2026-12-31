@@ -100,6 +100,49 @@ func (q *Queries) InsertStockMovements(ctx context.Context, arg InsertStockMovem
 	return err
 }
 
+const listOrderStockMoves = `-- name: ListOrderStockMoves :many
+SELECT product_id, quantity_delta, unit_cost FROM stock_movements
+WHERE household_id = $1 AND store_id = $2
+  AND ref_type = 'sales_order' AND ref_id = $3 AND type IN ('SALE', 'RECIPE_CONSUMPTION')
+  AND serial_unit_id IS NULL
+ORDER BY id
+`
+
+type ListOrderStockMovesParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	OrderID     uuid.UUID
+}
+
+type ListOrderStockMovesRow struct {
+	ProductID     uuid.UUID
+	QuantityDelta int64
+	UnitCost      int64
+}
+
+// UC-20, M7 plan Q9: what an order took as counted stock and as
+// ingredients, to give back when it is cancelled, each at its own cost.
+// Serial units go back through their own movements (M6).
+func (q *Queries) ListOrderStockMoves(ctx context.Context, arg ListOrderStockMovesParams) ([]ListOrderStockMovesRow, error) {
+	rows, err := q.db.Query(ctx, listOrderStockMoves, arg.HouseholdID, arg.StoreID, arg.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOrderStockMovesRow
+	for rows.Next() {
+		var i ListOrderStockMovesRow
+		if err := rows.Scan(&i.ProductID, &i.QuantityDelta, &i.UnitCost); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStock = `-- name: ListStock :many
 SELECT p.id AS product_id, p.name, p.unit, p.category_id, p.status, p.min_stock,
        coalesce(s.on_hand, 0)::bigint AS on_hand, s.avg_cost

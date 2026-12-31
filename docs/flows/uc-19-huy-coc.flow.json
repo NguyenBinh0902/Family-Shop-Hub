@@ -80,7 +80,7 @@
       "label": "StoreInfo",
       "symbol": "internal/sales/app.StoreInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 64,
+      "line": 67,
       "description": "Cửa hàng ghi được; tài khoản hoàn tiền.",
       "status": "implemented"
     },
@@ -92,7 +92,7 @@
       "label": "DepositRepository",
       "symbol": "internal/sales/app.DepositRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 190,
+      "line": 208,
       "description": "Khóa và lưu phiếu cọc.",
       "status": "implemented"
     },
@@ -117,7 +117,7 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 109,
+      "line": 126,
       "description": "Trả máy về kho.",
       "status": "implemented"
     },
@@ -129,7 +129,7 @@
       "label": "StockService.ReleaseSerial",
       "symbol": "internal/inventory/app.(*StockService).ReleaseSerial",
       "file": "internal/inventory/app/stock_service.go",
-      "line": 398,
+      "line": 443,
       "signature": "func (s *StockService) ReleaseSerial(ctx context.Context, scope tenant.Scope, unitID, depositID uuid.UUID) error",
       "description": "RESERVED → IN_STOCK.",
       "status": "implemented"
@@ -142,7 +142,7 @@
       "label": "Cash",
       "symbol": "internal/sales/app.Cash",
       "file": "internal/sales/app/ports.go",
-      "line": 215,
+      "line": 233,
       "description": "Phiếu chi DEPOSIT_REFUND khi hoàn tiền.",
       "status": "implemented"
     },
@@ -154,7 +154,7 @@
       "label": "AuditLogger",
       "symbol": "internal/sales/app.AuditLogger",
       "file": "internal/sales/app/ports.go",
-      "line": 334,
+      "line": 403,
       "description": "deposit.cancelled kèm lý do (BR-26).",
       "rules": [
         "BR-26"

@@ -38,6 +38,7 @@ func (s Stores) Store(ctx context.Context, householdID, storeID uuid.UUID) (app.
 	return app.Store{
 		POS:                snap.Capabilities.Has(setupdomain.CorePOS),
 		Deposits:           snap.Capabilities.Has(setupdomain.SerialDeposit),
+		Tables:             snap.Capabilities.Has(setupdomain.FnbTable),
 		AllowNegativeStock: st.AllowNegativeStock,
 		StaffDiscountCap:   st.StaffDiscountCap,
 		ReadOnly:           snap.CheckWritable(),

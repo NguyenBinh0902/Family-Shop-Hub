@@ -96,7 +96,7 @@
       "label": "StoreInfo",
       "symbol": "internal/sales/app.StoreInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 64,
+      "line": 67,
       "description": "Cửa hàng có serial.deposit, ghi được (BR-05); tài khoản nhận tiền.",
       "status": "implemented"
     },
@@ -108,7 +108,7 @@
       "label": "Customers",
       "symbol": "internal/sales/app.Customers",
       "file": "internal/sales/app/ports.go",
-      "line": 244,
+      "line": 262,
       "description": "Khách của hộ.",
       "status": "implemented"
     },
@@ -120,7 +120,7 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 109,
+      "line": 126,
       "description": "Khóa máy, giữ cho phiếu cọc.",
       "status": "implemented"
     },
@@ -132,7 +132,7 @@
       "label": "StockService.SerialUnit",
       "symbol": "internal/inventory/app.(*StockService).SerialUnit",
       "file": "internal/inventory/app/stock_service.go",
-      "line": 378,
+      "line": 423,
       "signature": "func (s *StockService) SerialUnit(ctx context.Context, scope tenant.Scope, unitID uuid.UUID) (HeldUnit, error)",
       "description": "Khóa máy FOR UPDATE, trả sản phẩm và trạng thái.",
       "status": "implemented"
@@ -145,7 +145,7 @@
       "label": "StockService.ReserveSerial",
       "symbol": "internal/inventory/app.(*StockService).ReserveSerial",
       "file": "internal/inventory/app/stock_service.go",
-      "line": 393,
+      "line": 438,
       "signature": "func (s *StockService) ReserveSerial(ctx context.Context, scope tenant.Scope, unitID, depositID uuid.UUID) error",
       "description": "IN_STOCK → RESERVED; khác đi → BR-11.",
       "rules": [
@@ -161,7 +161,7 @@
       "label": "ProductInfo",
       "symbol": "internal/sales/app.ProductInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 72,
+      "line": 75,
       "description": "Giá bán hiện tại của sản phẩm của máy.",
       "status": "implemented"
     },
@@ -186,7 +186,7 @@
       "label": "DepositRepository",
       "symbol": "internal/sales/app.DepositRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 190,
+      "line": 208,
       "description": "Lưu phiếu cọc.",
       "status": "implemented"
     },
@@ -198,7 +198,7 @@
       "label": "Cash",
       "symbol": "internal/sales/app.Cash",
       "file": "internal/sales/app/ports.go",
-      "line": 215,
+      "line": 233,
       "description": "Phiếu thu DEPOSIT_RECEIVED (BR-30).",
       "rules": [
         "BR-30"

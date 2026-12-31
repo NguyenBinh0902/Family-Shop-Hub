@@ -752,6 +752,359 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Product" }
         default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/option-groups:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listOptionGroups
+      tags: [catalog]
+      summary: Nhóm tùy chọn món của cửa hàng, theo thứ tự (UC-10)
+      parameters:
+        - { name: includeArchived, in: query, description: true lấy cả nhóm đã ngưng dùng., schema: { type: boolean } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/OptionGroup" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createOptionGroup
+      tags: [catalog]
+      summary: Tạo nhóm tùy chọn cùng các lựa chọn, xếp cuối danh sách (UC-10, M7 Q5)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OptionGroupInput" }
+      responses:
+        "201":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OptionGroup" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/option-groups/order:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: reorderOptionGroups
+      tags: [catalog]
+      summary: Sắp xếp lại nhóm tùy chọn; danh sách phải có đủ mọi nhóm đang dùng, mỗi nhóm một lần
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryOrder" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/OptionGroup" } }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/option-groups/{groupId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: groupId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateOptionGroup
+      tags: [catalog]
+      summary: "Sửa nhóm, gửi lại cả danh sách lựa chọn (M7 Q5): có id thì giữ, không id thì thêm, vắng thì xóa hoặc ngưng dùng nếu đã bán"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OptionGroupInput" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OptionGroup" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteOptionGroup
+      tags: [catalog]
+      summary: Xóa nhóm; nhóm đã có trong đơn thì ngưng dùng thay vì xóa (M7 Q5)
+      responses:
+        "204":
+          description: Đã xóa hoặc ngưng dùng
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/products/{productId}/option-groups:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getProductOptionGroups
+      tags: [catalog]
+      summary: Các nhóm tùy chọn gắn với món, theo thứ tự hiện ở POS (UC-10)
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductOptionGroups" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: setProductOptionGroups
+      tags: [catalog]
+      summary: Gắn các nhóm tùy chọn đang dùng cho món, theo thứ tự; danh sách rỗng bỏ hết (UC-10)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductOptionGroups" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductOptionGroups" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/products/{productId}/recipe:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getRecipe
+      tags: [catalog]
+      summary: Công thức của món (UC-11); giá vốn ước tính chỉ với cost.view
+      responses:
+        "200":
+          description: Kết quả; món chưa có công thức thì lines rỗng
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recipe" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: setRecipe
+      tags: [catalog]
+      summary: "Thay cả công thức (UC-11, M7 Q7): chỉ món không theo dõi tồn; nguyên liệu là sản phẩm QUANTITY của cửa hàng; danh sách rỗng bỏ công thức"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecipeInput" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recipe" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/tables:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listTables
+      tags: [sales]
+      summary: "Các bàn theo thứ tự, kèm đơn đang mở của từng bàn (UC-17); cần sale.create"
+      parameters:
+        - { name: includeArchived, in: query, description: true lấy cả bàn đã ngưng dùng., schema: { type: boolean } }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/DiningTable" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createTable
+      tags: [sales]
+      summary: "Thêm bàn, xếp cuối (UC-17, M7 Q10); cần catalog.manage"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TableInput" }
+      responses:
+        "201":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiningTable" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/tables/{tableId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: tableId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: updateTable
+      tags: [sales]
+      summary: "Đổi tên, thứ tự hoặc ngưng dùng bàn (M7 Q10); bàn còn đơn mở thì không ngưng được (409 TABLE_BUSY)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TablePatch" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiningTable" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/open-orders:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listOpenOrders
+      tags: [sales]
+      summary: "Mọi đơn đang mở của cửa hàng, cũ trước (UC-17); đơn không bàn là đơn chờ thanh toán (M7 Q4)"
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/OpenOrderSummary" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createOpenOrder
+      tags: [sales]
+      summary: "Mở đơn ở một bàn trống (UC-17, M7 Q11). Gửi lại cùng id, hoặc bàn đã có đơn → 200 đơn đang có"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenOrderCreate" }
+      responses:
+        "201":
+          description: Đã mở đơn
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenOrder" }
+        "200":
+          description: Đơn đang có của id này hoặc của bàn
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenOrder" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/open-orders/{orderId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getOpenOrder
+      tags: [sales]
+      summary: "Một đơn đang mở (UC-17)"
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenOrder" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateOpenOrder
+      tags: [sales]
+      summary: "Lưu món, khách, ghi chú của đơn mở (BR-35, M7 Q11); version lệch → 409 VERSION_CONFLICT"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenOrderUpdate" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenOrder" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteOpenOrder
+      tags: [sales]
+      summary: "Xóa đơn mở, ghi nhật ký open_order.deleted (UC-17, M7 Q11)"
+      parameters:
+        - { name: version, in: query, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Đã xóa }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/open-orders/{orderId}/move:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: moveOpenOrder
+      tags: [sales]
+      summary: "Chuyển đơn sang bàn trống (UC-17)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenOrderMove" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenOrder" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/open-orders/{orderId}/merge:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: mergeOpenOrder
+      tags: [sales]
+      summary: "Gộp đơn nguồn vào đơn này rồi xóa đơn nguồn (UC-17); cần version của cả hai"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenOrderMerge" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenOrder" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/open-orders/{orderId}/split:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: splitOpenOrder
+      tags: [sales]
+      summary: "Tách dòng hoặc một phần số lượng sang đơn mở mới không gắn bàn (UC-17, M7 Q4)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenOrderSplit" }
+      responses:
+        "201":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenOrderSplitResult" }
+        default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/open-orders/{orderId}/complete:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: completeOpenOrder
+      tags: [sales]
+      summary: "Thanh toán đơn mở: tạo đơn bán cùng id theo giá đã lưu, trừ kho, ghi doanh thu, xóa đơn mở (UC-17, ADR-0006). Đơn đã thanh toán gửi lại → 200 đơn đã có"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenOrderComplete" }
+      responses:
+        "201":
+          description: Đã thanh toán
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "200":
+          description: Đơn đã thanh toán trước đó
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        default: { $ref: "#/components/responses/Error" }
   /me:
     get:
       operationId: getMe
@@ -2394,6 +2747,11 @@ components:
           type: string
           format: uuid
           description: "Máy bán ở dòng này (hàng serial, số lượng 1; UC-18). Máy đã bán hoặc đang giữ cọc → 409 BR-11."
+        optionIds:
+          type: array
+          maxItems: 20
+          description: "Lựa chọn của món (UC-10); đơn giá = giá bán + Σ giá cộng thêm (M7 Q6). Cùng món, cùng lựa chọn chỉ một dòng."
+          items: { type: string, format: uuid }
     OrderPaymentInput:
       type: object
       required: [method, amount]
@@ -2423,7 +2781,7 @@ components:
     OrderLine:
       type: object
       description: Snapshot lúc bán (BR-16); không có giá vốn.
-      required: [lineNo, productId, productName, unit, quantity, unitPrice, lineTotal]
+      required: [lineNo, productId, productName, unit, quantity, unitPrice, lineTotal, options]
       properties:
         lineNo: { type: integer }
         productId: { type: string, format: uuid }
@@ -2435,6 +2793,9 @@ components:
         serialUnitId: { type: string, format: uuid }
         serial: { type: string, description: IMEI/số khung của máy đã bán (snapshot). }
         warrantyUntil: { type: string, format: date, description: "Ngày cuối bảo hành (BR-12); không có khi không bảo hành." }
+        options:
+          type: array
+          items: { $ref: "#/components/schemas/OrderLineOption" }
     OrderPayment:
       type: object
       required: [method, amount, change]
@@ -2614,6 +2975,292 @@ components:
           type: array
           items: { $ref: "#/components/schemas/OrderSummary" }
         nextCursor: { type: string, format: uuid, description: Không có khi đã hết. }
+    OptionSelection:
+      type: string
+      enum: [SINGLE, MULTI]
+      description: SINGLE chọn tối đa một (Size); MULTI tối đa maxSelect (Topping).
+    SettingStatus:
+      type: string
+      enum: [ACTIVE, ARCHIVED]
+    OptionIngredientInput:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId: { type: string, format: uuid, description: Sản phẩm QUANTITY của cửa hàng. }
+        quantity: { $ref: "#/components/schemas/Quantity", description: "Lượng một phần lấy khỏi kho, theo đơn vị của nguyên liệu (BR-14, BR-34)." }
+    OptionIngredient:
+      type: object
+      required: [productId, productName, unit, quantity]
+      properties:
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        unit: { type: string }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+    OptionInput:
+      type: object
+      required: [name, priceDelta]
+      properties:
+        id: { type: string, format: uuid, description: Lựa chọn đang có của nhóm; bỏ trống để thêm mới. }
+        name: { type: string }
+        priceDelta: { $ref: "#/components/schemas/Money", description: "Cộng vào giá món, 0–100.000.000." }
+        ingredients:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/OptionIngredientInput" }
+    Option:
+      type: object
+      required: [id, name, priceDelta, status, ingredients]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        priceDelta: { $ref: "#/components/schemas/Money" }
+        status: { $ref: "#/components/schemas/SettingStatus" }
+        ingredients:
+          type: array
+          items: { $ref: "#/components/schemas/OptionIngredient" }
+    OptionGroupInput:
+      type: object
+      required: [name, selection, required, options]
+      properties:
+        name: { type: string }
+        selection: { $ref: "#/components/schemas/OptionSelection" }
+        required: { type: boolean, description: Phải chọn ít nhất một. }
+        maxSelect: { type: integer, description: "Chỉ với MULTI: tối đa bao nhiêu lựa chọn, 1..số lựa chọn." }
+        options:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/OptionInput" }
+    OptionGroup:
+      type: object
+      required: [id, name, selection, required, sortOrder, status, options]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        selection: { $ref: "#/components/schemas/OptionSelection" }
+        required: { type: boolean }
+        maxSelect: { type: integer }
+        sortOrder: { type: integer }
+        status: { $ref: "#/components/schemas/SettingStatus" }
+        options:
+          type: array
+          description: Lựa chọn đang dùng theo thứ tự, rồi tới lựa chọn đã ngưng dùng.
+          items: { $ref: "#/components/schemas/Option" }
+    ProductOptionGroups:
+      type: object
+      required: [groupIds]
+      properties:
+        groupIds:
+          type: array
+          maxItems: 10
+          items: { type: string, format: uuid }
+    PosOption:
+      type: object
+      required: [id, name, priceDelta]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        priceDelta: { $ref: "#/components/schemas/Money" }
+    PosOptionGroup:
+      type: object
+      required: [id, name, selection, required, options]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        selection: { $ref: "#/components/schemas/OptionSelection" }
+        required: { type: boolean }
+        maxSelect: { type: integer }
+        options:
+          type: array
+          items: { $ref: "#/components/schemas/PosOption" }
+    OrderLineOption:
+      type: object
+      description: Lựa chọn của dòng lúc bán (BR-16).
+      required: [optionId, group, name, priceDelta]
+      properties:
+        optionId: { type: string, format: uuid }
+        group: { type: string }
+        name: { type: string }
+        priceDelta: { $ref: "#/components/schemas/Money" }
+    RecipeInput:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/OptionIngredientInput" }
+    RecipeLine:
+      type: object
+      required: [productId, productName, unit, quantity]
+      properties:
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        unit: { type: string }
+        quantity: { $ref: "#/components/schemas/Quantity", description: "Lượng một phần, theo đơn vị của nguyên liệu (BR-34)." }
+        unitCost: { $ref: "#/components/schemas/Money", description: "Giá vốn bình quân một đơn vị nguyên liệu; chỉ với cost.view, không có khi chưa nhập có giá (BR-28)." }
+    Recipe:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/RecipeLine" }
+        estimatedCost:
+          allOf: [{ $ref: "#/components/schemas/Money" }]
+          description: "Giá vốn ước tính một phần = Σ định lượng × giá vốn bình quân (BR-10); chỉ với cost.view và khi mọi nguyên liệu có giá vốn."
+    DiningTable:
+      type: object
+      required: [id, name, sortOrder, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        sortOrder: { type: integer }
+        status: { $ref: "#/components/schemas/SettingStatus" }
+        openOrder: { $ref: "#/components/schemas/TableOpenOrder" }
+    TableOpenOrder:
+      type: object
+      description: Đơn đang mở ở bàn; không có khi bàn trống.
+      required: [id, version, openedAt, total]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        openedAt: { type: string, format: date-time }
+        total: { $ref: "#/components/schemas/Money" }
+    TableInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 30 }
+    TablePatch:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 30 }
+        sortOrder: { type: integer }
+        archived: { type: boolean, description: true ngưng dùng, false dùng lại. }
+    OpenOrderLineInput:
+      type: object
+      required: [productId, quantity, unitPrice]
+      properties:
+        lineNo: { type: integer, description: "Dòng đã lưu, giữ giá đã chốt, đổi số lượng (M7 Q11). Không có = dòng mới, tính giá như POS." }
+        productId: { type: string, format: uuid }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        unitPrice: { $ref: "#/components/schemas/Money", description: "Đơn giá máy đang hiển thị; dòng mới lệch giá → 409 PRICE_CHANGED." }
+        optionIds:
+          type: array
+          maxItems: 20
+          items: { type: string, format: uuid }
+    OpenOrderCreate:
+      type: object
+      required: [id, tableId, lines]
+      properties:
+        id: { type: string, format: uuid, description: UUID v7 do client sinh (M7 Q11). }
+        tableId: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        note: { type: string, maxLength: 500 }
+        lines:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/OpenOrderLineInput" }
+    OpenOrderUpdate:
+      type: object
+      required: [version, lines]
+      properties:
+        version: { type: integer }
+        customerId: { type: string, format: uuid }
+        note: { type: string, maxLength: 500 }
+        lines:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/OpenOrderLineInput" }
+    OpenOrderMove:
+      type: object
+      required: [version, tableId]
+      properties:
+        version: { type: integer }
+        tableId: { type: string, format: uuid, description: Bàn trống đang dùng. }
+    OpenOrderMerge:
+      type: object
+      required: [version, sourceOrderId, sourceVersion]
+      properties:
+        version: { type: integer }
+        sourceOrderId: { type: string, format: uuid }
+        sourceVersion: { type: integer }
+    OpenOrderSplitPart:
+      type: object
+      required: [lineNo, quantity]
+      properties:
+        lineNo: { type: integer }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+    OpenOrderSplit:
+      type: object
+      required: [version, newOrderId, lines]
+      properties:
+        version: { type: integer }
+        newOrderId: { type: string, format: uuid, description: UUID v7 do client sinh cho đơn tách. }
+        lines:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/OpenOrderSplitPart" }
+    OpenOrderSplitResult:
+      type: object
+      required: [order, split]
+      properties:
+        order: { $ref: "#/components/schemas/OpenOrder" }
+        split: { $ref: "#/components/schemas/OpenOrder" }
+    OpenOrderComplete:
+      type: object
+      required: [version, payments]
+      properties:
+        version: { type: integer }
+        customerId: { type: string, format: uuid, description: Khách mua; bắt buộc khi có khoản DEBT (BR-19). }
+        note: { type: string }
+        discount: { $ref: "#/components/schemas/OrderDiscount" }
+        payments:
+          type: array
+          items: { $ref: "#/components/schemas/OrderPaymentInput" }
+    OpenOrderLine:
+      type: object
+      required: [lineNo, productId, productName, unit, quantity, unitPrice, lineTotal, options]
+      properties:
+        lineNo: { type: integer }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        unit: { type: string }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        unitPrice: { $ref: "#/components/schemas/Money" }
+        lineTotal: { $ref: "#/components/schemas/Money" }
+        options:
+          type: array
+          items: { $ref: "#/components/schemas/OrderLineOption" }
+    OpenOrder:
+      type: object
+      required: [id, version, note, lines, total, createdBy, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        tableId: { type: string, format: uuid, description: Không có với đơn tách chờ thanh toán (M7 Q4). }
+        tableName: { type: string }
+        customerId: { type: string, format: uuid }
+        note: { type: string }
+        version: { type: integer }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/OpenOrderLine" }
+        total: { $ref: "#/components/schemas/Money", description: "Tạm tính, chưa giảm giá." }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    OpenOrderSummary:
+      type: object
+      required: [id, version, lineCount, total, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        tableId: { type: string, format: uuid }
+        tableName: { type: string }
+        version: { type: integer }
+        lineCount: { type: integer }
+        total: { $ref: "#/components/schemas/Money" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     PosCategory:
       type: object
       required: [id, name]
@@ -2622,7 +3269,7 @@ components:
         name: { type: string }
     PosProduct:
       type: object
-      required: [id, name, unit, sellPrice, stockTracking]
+      required: [id, name, unit, sellPrice, stockTracking, optionGroups]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -2630,6 +3277,10 @@ components:
         sellPrice: { $ref: "#/components/schemas/Money" }
         categoryId: { type: string, format: uuid }
         stockTracking: { $ref: "#/components/schemas/StockTracking" }
+        optionGroups:
+          type: array
+          description: Nhóm tùy chọn của món theo thứ tự, chỉ lựa chọn đang dùng (UC-10).
+          items: { $ref: "#/components/schemas/PosOptionGroup" }
         onHand:
           allOf: [{ $ref: "#/components/schemas/Quantity" }]
           description: Tồn hiện tại; chỉ có với sản phẩm QUANTITY.

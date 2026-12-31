@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -73,7 +74,7 @@ func TestOrder_UC16_CashSale(t *testing.T) {
 	}
 	want := domain.Line{LineNo: 1, ProductID: bread, ProductName: "Bánh mì", Unit: "cái", Tracking: domain.TrackingQuantity,
 		Quantity: 2000, UnitPrice: 15000, LineTotal: 30000, UnitCost: 9000}
-	if !slices.Equal(s.Lines, []domain.Line{want}) {
+	if !reflect.DeepEqual(s.Lines, []domain.Line{want}) {
 		t.Errorf("lines = %+v", s.Lines)
 	}
 	if len(s.Payments) != 1 || s.Payments[0].PaymentNo != 1 || s.Payments[0].Amount != 30000 || s.Payments[0].Change() != 20000 {
@@ -82,7 +83,7 @@ func TestOrder_UC16_CashSale(t *testing.T) {
 	if !bytes.Equal(s.RequestHash, d.Hash()) {
 		t.Error("request hash not kept")
 	}
-	if got := domain.RestoreOrder(s).State(); got.Number != s.Number || !slices.Equal(got.Lines, s.Lines) {
+	if got := domain.RestoreOrder(s).State(); got.Number != s.Number || !reflect.DeepEqual(got.Lines, s.Lines) {
 		t.Errorf("restore = %+v", got)
 	}
 }

@@ -17,8 +17,10 @@ import { CreateStorePage } from '@/features/stores/CreateStorePage'
 import { StoreHomePage } from '@/features/stores/StoreHomePage'
 import { StoreSettingsPage } from '@/features/stores/StoreSettingsPage'
 import { CategoriesPage } from '@/features/catalog/CategoriesPage'
+import { OptionGroupFormPage, OptionGroupsPage } from '@/features/catalog/OptionGroupsPage'
 import { ProductFormPage } from '@/features/catalog/ProductFormPage'
 import { ProductsPage } from '@/features/catalog/ProductsPage'
+import { RecipePage } from '@/features/catalog/RecipePage'
 import { CountPage } from '@/features/inventory/CountPage'
 import {
   CountDetailPage,
@@ -29,6 +31,8 @@ import {
 import { ReceiptFormPage } from '@/features/inventory/ReceiptFormPage'
 import { StockPage } from '@/features/inventory/StockPage'
 import { OrderPage, OrdersPage } from '@/features/sales/OrderPages'
+import { TableOrderRoute } from '@/features/sales/TableOrderPage'
+import { TablesEditPage, TablesPage } from '@/features/sales/TablesPage'
 import { PosPage } from '@/features/sales/PosPage'
 import { CashBookPage } from '@/features/cashbook/CashBookPage'
 import { CashEntryPage } from '@/features/cashbook/CashEntryPage'
@@ -72,8 +76,16 @@ export const router = createBrowserRouter([
           { path: 'stores/:storeId/products', element: <ProductsPage /> },
           { path: 'stores/:storeId/products/new', element: <ProductFormPage /> },
           { path: 'stores/:storeId/products/:productId', element: <ProductFormPage /> },
+          { path: 'stores/:storeId/products/:productId/recipe', element: <RecipePage /> },
           { path: 'stores/:storeId/categories', element: <CategoriesPage /> },
+          { path: 'stores/:storeId/option-groups', element: <OptionGroupsPage /> },
+          { path: 'stores/:storeId/option-groups/new', element: <OptionGroupFormPage /> },
+          { path: 'stores/:storeId/option-groups/:groupId', element: <OptionGroupFormPage /> },
           { path: 'stores/:storeId/pos', element: <PosPage /> },
+          { path: 'stores/:storeId/tables', element: <TablesPage /> },
+          { path: 'stores/:storeId/tables/edit', element: <TablesEditPage /> },
+          { path: 'stores/:storeId/tables/:tableId', element: <TableOrderRoute /> },
+          { path: 'stores/:storeId/open-orders/:orderId', element: <TableOrderRoute /> },
           { path: 'stores/:storeId/orders', element: <OrdersPage /> },
           { path: 'stores/:storeId/orders/:orderId', element: <OrderPage /> },
           { path: 'stores/:storeId/stock', element: <StockPage /> },

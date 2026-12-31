@@ -63,6 +63,8 @@ export function receiptRows(o: Order): ReceiptRow[] {
   rows.push({ kind: 'rule' })
   for (const l of o.lines) {
     rows.push({ kind: 'text', text: l.productName, bold: true })
+    // M7 plan Q14: the options under the name; their price is in the unit price.
+    if (l.options.length > 0) rows.push({ kind: 'text', text: optionText(l.options) })
     rows.push({
       kind: 'pair',
       left: `${formatQuantity(l.quantity)} ${l.unit} × ${money(l.unitPrice)}`,
@@ -237,4 +239,9 @@ export async function shareReceipt(r: Receipt): Promise<'shared' | 'downloaded' 
     URL.revokeObjectURL(url)
   }, 1000)
   return 'downloaded'
+}
+
+/** "L, Trân châu": a line's options as the receipt and the order show them. */
+export function optionText(options: { name: string }[]): string {
+  return options.map((o) => o.name).join(', ')
 }

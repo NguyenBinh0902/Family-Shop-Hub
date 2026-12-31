@@ -1,0 +1,336 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-17-thanh-toan",
+    "name": "Thanh toán đơn bàn",
+    "summary": "Thanh toán đơn mở: chạy đúng luồng tạo đơn của UC-16 với cùng mã, theo giá đã lưu, trừ kho và nguyên liệu, ghi doanh thu, rồi xóa đơn mở, trong một transaction (ADR-0006). Đã thanh toán thì trả đơn đã có.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/open-orders/{orderId}/complete",
+      "operationId": "completeOpenOrder"
+    },
+    "useCases": [
+      "UC-17",
+      "UC-16"
+    ],
+    "contexts": [
+      "sales",
+      "inventory",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-31"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý",
+      "description": "Màn Bàn và màn đơn bàn ở cửa hàng có fnb.table.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.main",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "sales",
+      "label": "CompleteOpenOrder",
+      "symbol": "internal/sales/adapter/http.(*Handler).CompleteOpenOrder",
+      "file": "internal/sales/adapter/http/open_orders.go",
+      "line": 210,
+      "signature": "func (h *Handler) CompleteOpenOrder(ctx context.Context, req httpapi.CompleteOpenOrderRequestObject) (httpapi.CompleteOpenOrderResponseObject, error)",
+      "description": "201 đơn bán mới; 200 đơn đã thanh toán trước đó.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.main",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "CompleteOpenOrder",
+      "symbol": "internal/sales/app.(*Service).CompleteOpenOrder",
+      "file": "internal/sales/app/open_orders.go",
+      "line": 417,
+      "signature": "func (s *Service) CompleteOpenOrder(ctx context.Context, scope tenant.Scope, id uuid.UUID, version int, in domain.OrderInput) (view OrderView, created bool, err error)",
+      "description": "Quyền sale.create; khóa đơn mở: hai máy cùng trả thì máy sau chờ khóa, thấy đơn mở đã mất và nhận đơn đã có.",
+      "rules": [
+        "ADR-0006"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "StoreInfo",
+      "symbol": "internal/sales/app.StoreInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 67,
+      "description": "Cửa hàng có fnb.table và ghi được (BR-05).",
+      "status": "implemented"
+    },
+    {
+      "id": "port.open",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "OpenOrderRepository",
+      "symbol": "internal/sales/app.OpenOrderRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 316,
+      "description": "Đơn mở: khóa FOR UPDATE, lưu kèm version, xóa.",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.order",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "sales",
+      "label": "OpenOrder.Draft",
+      "symbol": "internal/sales/domain.OpenOrder.Draft",
+      "file": "internal/sales/domain/open_order.go",
+      "line": 226,
+      "signature": "func (o OpenOrder) Draft(in OrderInput) (OrderDraft, error)",
+      "description": "OrderDraft cùng mã, dòng đã lưu theo giá đã chốt (Q11).",
+      "status": "implemented"
+    },
+    {
+      "id": "port.orders",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "OrderRepository",
+      "symbol": "internal/sales/app.OrderRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 354,
+      "description": "Đơn đã thanh toán của mã này, khi gửi lại.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.create",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "create (UC-16)",
+      "symbol": "internal/sales/app.(*Service).create",
+      "file": "internal/sales/app/orders.go",
+      "line": 99,
+      "signature": "func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft domain.OrderDraft) (OrderView, error)",
+      "description": "Luồng tạo đơn của bán tại quầy: khách, giá, cọc, số đơn, trừ kho và nguyên liệu, Complete, Insert, nợ (xem uc-16-ban-tai-quay).",
+      "rules": [
+        "BR-14",
+        "BR-15"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.open",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "open_orders",
+      "symbol": "table:open_orders",
+      "file": "db/migrations/0012_fnb.sql",
+      "line": 115,
+      "description": "Bản nháp (ADR-0006); mỗi bàn tối đa một đơn (partial UNIQUE).",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST …/open-orders/{orderId}/complete",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.main",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.main",
+      "to": "uc.main",
+      "label": "CompleteOpenOrder(id, version, thanh toán)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.main",
+      "to": "port.stores",
+      "label": "Store: fnb.table",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.main",
+      "to": "port.open",
+      "label": "GetForUpdate(id)",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.main",
+      "to": "port.orders",
+      "label": "Get(id): đơn đã thanh toán",
+      "order": 5,
+      "path": "alt",
+      "condition": "đơn mở không còn"
+    },
+    {
+      "id": "e7",
+      "from": "uc.main",
+      "to": "dom.order",
+      "label": "CheckVersion, Draft(thanh toán)",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.main",
+      "to": "uc.create",
+      "label": "create(draft)",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "uc.main",
+      "to": "port.open",
+      "label": "Delete(id)",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "port.open",
+      "to": "tbl.open",
+      "label": "DELETE open_orders (dòng xóa theo)",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "uc.main",
+      "to": "h.main",
+      "label": "đơn bán",
+      "order": 10,
+      "path": "happy"
+    },
+    {
+      "id": "e12",
+      "from": "dom.order",
+      "to": "user",
+      "label": "409 VERSION_CONFLICT",
+      "order": 6,
+      "path": "error",
+      "condition": "máy khác đã sửa đơn"
+    },
+    {
+      "id": "e13",
+      "from": "uc.create",
+      "to": "user",
+      "label": "lỗi của UC-16",
+      "order": 7,
+      "path": "error",
+      "condition": "BR-13, BR-19, tài khoản…"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.forbidden",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "không có sale.create ở cửa hàng",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.cap",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không bán theo bàn",
+      "condition": "không có fnb.table",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.notfound",
+      "code": "OPEN_ORDER_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy đơn mở",
+      "condition": "không có đơn mở và cũng chưa thanh toán",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.version",
+      "code": "VERSION_CONFLICT",
+      "status": 409,
+      "title": "Đơn vừa được sửa ở máy khác",
+      "condition": "version gửi lên khác version đang lưu",
+      "node": "dom.order"
+    },
+    {
+      "id": "err.suspended",
+      "code": "STORE_SUSPENDED",
+      "status": 409,
+      "title": "Cửa hàng tạm ngưng",
+      "condition": "tạm ngưng hoặc đã đóng (BR-05)",
+      "node": "uc.create"
+    }
+  ],
+  "rules": [
+    {
+      "id": "ADR-0006",
+      "text": "Đơn mở ở bảng riêng; thanh toán tạo đơn bán cùng mã rồi xóa đơn mở trong một transaction.",
+      "symbol": "internal/sales/app.(*Service).CompleteOpenOrder",
+      "file": "internal/sales/app/open_orders.go",
+      "line": 417
+    },
+    {
+      "id": "Q11",
+      "text": "Lúc thanh toán không tính lại giá; món ngưng bán sau khi gọi vẫn thanh toán được.",
+      "symbol": "internal/sales/domain.OpenOrder.Draft",
+      "file": "internal/sales/domain/open_order.go",
+      "line": 226
+    }
+  ]
+}

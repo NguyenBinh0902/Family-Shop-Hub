@@ -23,27 +23,41 @@ type Stock struct{ stock *inventoryapp.StockService }
 // New returns a Stock.
 func New(stock *inventoryapp.StockService) Stock { return Stock{stock} }
 
-// Consume implements app.Stock.
-func (s Stock) Consume(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, lines []app.StockLine) (map[int]domain.LineCost, error) {
-	in := make([]inventoryapp.ConsumeLine, len(lines))
-	for i, l := range lines {
-		in[i] = inventoryapp.ConsumeLine{ProductID: l.ProductID, Quantity: l.Quantity}
+// Consume implements app.Stock: the lines and the ingredients go to
+// inventory in one call, so all their stock levels are locked together, in
+// id order.
+func (s Stock) Consume(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, lines []app.StockLine, needs []domain.IngredientNeed) (app.StockCosts, error) {
+	in := make([]inventoryapp.ConsumeLine, 0, len(lines)+len(needs))
+	lineOf := make([]int, 0, len(lines)+len(needs)) // the order line of each of in
+	for _, l := range lines {
+		in = append(in, inventoryapp.ConsumeLine{ProductID: l.ProductID, Quantity: l.Quantity})
+		lineOf = append(lineOf, l.LineNo)
+	}
+	for _, n := range needs {
+		in = append(in, inventoryapp.ConsumeLine{ProductID: n.ProductID, Quantity: n.Quantity, Ingredient: true})
+		lineOf = append(lineOf, n.LineNo)
 	}
 	results, err := s.stock.Consume(ctx, scope, orderID, in)
 	if err != nil {
-		return nil, orderFields(err, lines)
+		return app.StockCosts{}, orderFields(err, lineOf)
 	}
-	out := make(map[int]domain.LineCost, len(results))
+	out := app.StockCosts{Lines: make(map[int]domain.LineCost, len(lines)), Ingredients: make([]domain.LineCost, 0, len(needs))}
 	for i, r := range results {
-		out[lines[i].LineNo] = domain.LineCost{UnitCost: r.UnitCost, Missing: r.CostMissing}
+		c := domain.LineCost{UnitCost: r.UnitCost, Missing: r.CostMissing}
+		if i < len(lines) {
+			out.Lines[lines[i].LineNo] = c
+		} else {
+			out.Ingredients = append(out.Ingredients, c)
+		}
 	}
 	return out, nil
 }
 
 // orderFields renames BR-13's field errors from inventory's lines, which
-// are only the order's QUANTITY lines, to the order's own lines, so the
-// till marks the right one.
-func orderFields(err error, lines []app.StockLine) error {
+// are the order's QUANTITY lines and then its ingredients, to the order's
+// own lines, so the till marks the right one. Two ingredients of one line
+// short both name it.
+func orderFields(err error, lineOf []int) error {
 	var e *kernel.Error
 	if !errors.Is(err, inventorydomain.ErrInsufficientStock) || !errors.As(err, &e) {
 		return err
@@ -51,23 +65,19 @@ func orderFields(err error, lines []app.StockLine) error {
 	fields := make([]kernel.FieldError, len(e.Fields))
 	for i, f := range e.Fields {
 		var n int
-		if _, scanErr := fmt.Sscanf(f.Field, "lines[%d].quantity", &n); scanErr != nil || n < 0 || n >= len(lines) {
+		if _, scanErr := fmt.Sscanf(f.Field, "lines[%d].quantity", &n); scanErr != nil || n < 0 || n >= len(lineOf) {
 			return fmt.Errorf("inventory field %q: %w", f.Field, err)
 		}
-		fields[i] = kernel.FieldError{Field: fmt.Sprintf("lines[%d].quantity", lines[n].LineNo-1), Message: f.Message}
+		fields[i] = kernel.FieldError{Field: fmt.Sprintf("lines[%d].quantity", lineOf[n]-1), Message: f.Message}
 	}
 	c := *e
 	c.Fields = fields
 	return &c
 }
 
-// Restore implements app.Stock.
-func (s Stock) Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []app.RestoreLine) error {
-	in := make([]inventoryapp.RestoreLine, len(lines))
-	for i, l := range lines {
-		in[i] = inventoryapp.RestoreLine{ProductID: l.ProductID, Quantity: l.Quantity, UnitCost: l.UnitCost}
-	}
-	return s.stock.Restore(ctx, scope, reversalID, in)
+// RestoreOrder implements app.Stock.
+func (s Stock) RestoreOrder(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID) error {
+	return s.stock.RestoreOrder(ctx, scope, orderID, reversalID)
 }
 
 // Levels implements app.Stock.

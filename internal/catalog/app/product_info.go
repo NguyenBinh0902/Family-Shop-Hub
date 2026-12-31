@@ -16,12 +16,14 @@ import (
 type ProductInfo struct {
 	products   ProductRepository
 	categories CategoryRepository
+	options    OptionGroupRepository
+	recipes    RecipeRepository
 }
 
-// NewProductInfo returns a ProductInfo over the products and categories of
-// one transaction.
-func NewProductInfo(products ProductRepository, categories CategoryRepository) ProductInfo {
-	return ProductInfo{products: products, categories: categories}
+// NewProductInfo returns a ProductInfo over the products, categories,
+// option groups and recipes of one transaction.
+func NewProductInfo(products ProductRepository, categories CategoryRepository, options OptionGroupRepository, recipes RecipeRepository) ProductInfo {
+	return ProductInfo{products: products, categories: categories, options: options, recipes: recipes}
 }
 
 // Menu is what a store sells: its categories in display order and its
@@ -65,4 +67,29 @@ func (pi ProductInfo) Products(ctx context.Context, householdID, storeID uuid.UU
 // their unit is locked (Q9).
 func (pi ProductInfo) MarkHaveTransactions(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error {
 	return pi.products.MarkHaveTransactions(ctx, householdID, storeID, ids)
+}
+
+// OptionGroups returns the active option groups of each product among ids,
+// in the product's order, with their active options (UC-10): what the till
+// offers and an order is checked against. A product without any is absent.
+func (pi ProductInfo) OptionGroups(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]domain.OptionGroup, error) {
+	return pi.options.Linked(ctx, householdID, storeID, ids)
+}
+
+// MarkOptionsUsed records that an order took the options, which are then
+// archived instead of deleted (M7 plan Q5).
+func (pi ProductInfo) MarkOptionsUsed(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error {
+	return pi.options.MarkUsed(ctx, householdID, storeID, ids)
+}
+
+// Recipes returns the recipe of each product among ids as it is now (M7 plan
+// Q8): what a serving takes from stock. A product without one is absent.
+func (pi ProductInfo) Recipes(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]domain.Ingredient, error) {
+	return pi.recipes.Lines(ctx, householdID, storeID, ids)
+}
+
+// OptionIngredients returns what each option among ids takes from stock as
+// it is now, archived options included (M7 plan Q8).
+func (pi ProductInfo) OptionIngredients(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]domain.Ingredient, error) {
+	return pi.options.Ingredients(ctx, householdID, storeID, ids)
 }

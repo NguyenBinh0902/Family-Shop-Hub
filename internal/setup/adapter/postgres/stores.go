@@ -131,3 +131,18 @@ func (r Stores) MarkHasTransactions(ctx context.Context, householdID, id uuid.UU
 		HouseholdID: householdID, ID: id,
 	}))
 }
+
+// AwaitingOptionSeeds implements app.StoreRepository through a SECURITY
+// DEFINER function, the only way past RLS (db/migrations/0012_fnb.sql).
+func (r Stores) AwaitingOptionSeeds(ctx context.Context) ([]app.StoreTypeRef, error) {
+	rows, err := r.q.StoresAwaitingOptionSeeds(ctx)
+	if err != nil {
+		return nil, wrap("stores awaiting option seeds", err)
+	}
+	out := make([]app.StoreTypeRef, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, app.StoreTypeRef{HouseholdID: row.HouseholdID, StoreID: row.StoreID,
+			TypeCode: row.StoreTypeCode, TypeVersion: int(row.StoreTypeVersion)})
+	}
+	return out, nil
+}

@@ -21,13 +21,23 @@ type Repos struct {
 	Stores     StoreRepository
 	Catalog    CatalogSeeder
 	Households HouseholdGate
+	OpenOrders OpenOrders
 	Audit      AuditLogger
+}
+
+// OpenOrders is implemented by sales, which owns orders.
+type OpenOrders interface {
+	// Count returns how many orders are open at the store's tables
+	// (UC-17).
+	Count(ctx context.Context, householdID, storeID uuid.UUID) (int, error)
 }
 
 // TxRunner opens transactions. *db.TxRunner[Repos] implements it.
 type TxRunner interface {
 	InTx(ctx context.Context, householdID uuid.UUID, fn func(context.Context, Repos) error) error
 	InReadTx(ctx context.Context, householdID uuid.UUID, fn func(context.Context, Repos) error) error
+	// InSystemTx runs fn without a household; RLS then hides every store.
+	InSystemTx(ctx context.Context, fn func(context.Context, Repos) error) error
 }
 
 // Household is what setup needs to know about a household.
@@ -82,6 +92,17 @@ type StoreRepository interface {
 	MarkCostingLocked(ctx context.Context, householdID, id uuid.UUID, at time.Time) error
 	// MarkHasTransactions records the store's first transaction (BR-04).
 	MarkHasTransactions(ctx context.Context, householdID, id uuid.UUID) error
+	// AwaitingOptionSeeds lists the stores of every household, closed
+	// ones aside, that never got sample option groups (M7 plan Q13). It
+	// works in a transaction without a household.
+	AwaitingOptionSeeds(ctx context.Context) ([]StoreTypeRef, error)
+}
+
+// StoreTypeRef names a store and the store type version it is pinned to.
+type StoreTypeRef struct {
+	HouseholdID, StoreID uuid.UUID
+	TypeCode             string
+	TypeVersion          int
 }
 
 // StoreSummary is what a store switcher shows.
@@ -95,6 +116,10 @@ type StoreSummary struct {
 // CatalogSeeder loads sample data into the catalog of a new store (UC-06).
 type CatalogSeeder interface {
 	SeedCategories(ctx context.Context, householdID, storeID uuid.UUID, names []string) error
+	// SeedOptionGroups loads sample option groups once per store, and
+	// reports whether it did: a store seeded before gets nothing, even
+	// with no groups left (M7 plan Q13).
+	SeedOptionGroups(ctx context.Context, householdID, storeID uuid.UUID, groups []domain.OptionGroupSeed) (bool, error)
 }
 
 // StoreTypes are the store types of this build. *storetypes.Registry

@@ -16,9 +16,14 @@ import (
 // Constraint names from db/migrations, turned into errors on the field the
 // user can fix.
 var constraintErrors = map[string]error{
-	"products_active_name":  domain.ErrNameTaken,
-	"products_sku":          domain.ErrSKUTaken,
-	"categories_store_name": domain.ErrCategoryNameTaken,
+	"products_active_name":      domain.ErrNameTaken,
+	"products_sku":              domain.ErrSKUTaken,
+	"categories_store_name":     domain.ErrCategoryNameTaken,
+	"option_groups_active_name": domain.ErrOptionGroupNameTaken,
+	// An ingredient of an option or a recipe stays (M7 plan Q7).
+	"option_ingredients_household_id_store_id_product_id_fkey": domain.ErrProductIsIngredient,
+	"recipe_lines_household_id_store_id_ingredient_id_fkey":    domain.ErrProductIsIngredient,
+	"open_order_lines_household_id_store_id_product_id_fkey":   domain.ErrProductInOpenOrder,
 	"products_household_id_store_id_category_id_fkey": kernel.NewValidationError(kernel.FieldError{
 		Field: "categoryId", Message: "Hãy chọn một nhóm của cửa hàng",
 	}),

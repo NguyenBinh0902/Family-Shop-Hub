@@ -22,11 +22,13 @@ export function StoreTabs({ store }: { store: Store }) {
     },
   ]
   if (store.capabilities.includes('core.pos') && can(store.role, 'sale.create')) {
+    // M7 Q2: with tables, selling starts from them; the till is "Bán mang về".
+    const tables = store.capabilities.includes('fnb.table')
     tabs.push({
-      to: `${base}/pos`,
+      to: tables ? `${base}/tables` : `${base}/pos`,
       label: 'Bán hàng',
       icon: ShoppingCart,
-      paths: ['pos', 'orders'],
+      paths: ['pos', 'orders', 'tables', 'open-orders'],
     })
   }
   tabs.push({

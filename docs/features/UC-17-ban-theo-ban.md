@@ -24,5 +24,14 @@
 - **Given** tách 1 trong 3 phở sang đơn mới **Then** đơn gốc còn 2, đơn mới 1, cả hai `OPEN`.
 - **Given** hai cập nhật cùng `version` **Then** cái thứ hai trả 409.
 
+## Quyết định M7 (plan Q1–Q4, Q10, Q11; ADR-0006)
+- Đơn mở là bản nháp ở bảng riêng (`open_orders`). Thanh toán chạy đúng luồng tạo đơn của UC-16 với cùng mã đơn rồi xóa đơn mở trong một transaction; số đơn cấp lúc đó (chủ repo chốt 28/12/2026).
+- Bàn: tên duy nhất trong các bàn đang dùng, có thứ tự; ngưng dùng thay vì xóa, bàn còn đơn mở thì không ngưng được. Khai báo bàn cần `catalog.manage`.
+- Mã đơn mở UUID v7 do client sinh; gửi lại cùng mã thì trả đơn đang có. Mọi thao tác sửa mang `version`, lệch → 409 `VERSION_CONFLICT`.
+- Đơn giá chốt lúc lưu món (vẫn kiểm `PRICE_CHANGED` như POS); lúc thanh toán không tính lại giá. Món ngưng bán sau khi đã gọi vẫn thanh toán được. Tối đa 200 dòng.
+- Gộp bàn cần `version` của cả hai đơn. Tách đơn tạo đơn mở mới không gắn bàn và mở ngay màn thu tiền; chưa trả thì đơn nằm ở "Đơn chờ thanh toán". Mỗi bàn vẫn tối đa một đơn mở (chủ repo chốt 28/12/2026).
+- Mọi thao tác cần `sale.create`, kể cả xóa đơn mở; xóa ghi nhật ký `open_order.deleted` kèm các dòng.
+- Giao diện: ở cửa hàng có `fnb.table`, tab Bán hàng mở màn Bàn (có "Bán mang về" tới POS). Gọi món sửa trên máy, bấm "Lưu đơn" mới gửi (chủ repo chốt 28/12/2026).
+
 ## API gợi ý
 `GET/POST /api/v1/stores/{storeId}/tables` · `POST .../orders` với `status=OPEN` · `PATCH .../orders/{id}` (có `version`) · `POST .../orders/{id}/complete` · `POST .../orders/{id}/move` · `.../merge` · `.../split` · `DELETE .../orders/{id}` (chỉ `OPEN`)

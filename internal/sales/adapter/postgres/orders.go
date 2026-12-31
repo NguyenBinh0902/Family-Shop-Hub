@@ -1,10 +1,10 @@
 package postgres
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"time"
-
-	"context"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -70,6 +70,11 @@ func (r Orders) Insert(ctx context.Context, o domain.Order) error {
 		lines.SerialUnitIds = append(lines.SerialUnitIds, unit)
 		lines.Serials = append(lines.Serials, l.Serial.String())
 		lines.WarrantyUntils = append(lines.WarrantyUntils, warranty)
+		options, err := lineOptions(l.Options)
+		if err != nil {
+			return err
+		}
+		lines.Options = append(lines.Options, options)
 	}
 	if err := r.q.InsertOrderLines(ctx, lines); err != nil {
 		return wrap("insert sales order lines", err)
@@ -310,6 +315,12 @@ func (r Orders) lines(ctx context.Context, householdID, storeID, id uuid.UUID) (
 		if l.Serial != nil {
 			line.Serial = kernel.Serial(*l.Serial)
 		}
+		if err := json.Unmarshal(l.Options, &line.Options); err != nil {
+			return nil, fmt.Errorf("sales order %s line %d options: %w", id, l.LineNo, err)
+		}
+		if len(line.Options) == 0 {
+			line.Options = nil // as the order was built: no options
+		}
 		if l.WarrantyUntil.Valid {
 			d := kernel.DateOf(l.WarrantyUntil.Time)
 			line.WarrantyUntil = &d
@@ -359,4 +370,17 @@ func (r Orders) Purchases(ctx context.Context, householdID, customerID uuid.UUID
 		out[row.StoreID] = app.Purchase{OrderCount: int(row.OrderCount), Total: kernel.Money(row.Total)}
 	}
 	return out, nil
+}
+
+// lineOptions encodes the options of a line as the JSON array the column
+// holds: [] for none, never null.
+func lineOptions(opts []domain.LineOption) ([]byte, error) {
+	if opts == nil {
+		opts = []domain.LineOption{}
+	}
+	b, err := json.Marshal(opts)
+	if err != nil {
+		return nil, fmt.Errorf("encode line options: %w", err)
+	}
+	return b, nil
 }

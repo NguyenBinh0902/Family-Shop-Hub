@@ -28,10 +28,14 @@ func NewStockService(r Repos, clock kernel.Clock) *StockService {
 	return &StockService{r: r, clock: clock}
 }
 
-// ConsumeLine is one order line that takes stock out.
+// ConsumeLine is one order line that takes stock out, or an ingredient
+// one of its servings takes (UC-11).
 type ConsumeLine struct {
 	ProductID uuid.UUID
 	Quantity  kernel.Quantity // > 0
+	// Ingredient makes it a RECIPE_CONSUMPTION movement instead of a SALE
+	// (BR-14).
+	Ingredient bool
 }
 
 // ConsumeResult is the cost to snapshot on the order line (BR-10). When
@@ -63,7 +67,7 @@ func (s *StockService) Consume(ctx context.Context, scope tenant.Scope, orderID 
 	for i, l := range lines {
 		qty[i] = l.Quantity
 	}
-	st, levels, err := s.prepare(ctx, scope, ids(lines, func(l ConsumeLine) uuid.UUID { return l.ProductID }), qty)
+	st, products, levels, err := s.prepare(ctx, scope, ids(lines, func(l ConsumeLine) uuid.UUID { return l.ProductID }), qty)
 	if err != nil {
 		return nil, err
 	}
@@ -76,15 +80,23 @@ func (s *StockService) Consume(ctx context.Context, scope tenant.Scope, orderID 
 		before := level.OnHand
 		cost, missing, err := level.Consume(l.Quantity, st.AllowNegativeStock)
 		if errors.Is(err, domain.ErrInsufficientStock) {
-			short = append(short, kernel.FieldError{Field: fmt.Sprintf("lines[%d].quantity", i), Message: "Tồn còn: " + before.String()})
+			msg := "Tồn còn: " + before.String()
+			if l.Ingredient {
+				msg = fmt.Sprintf("Thiếu nguyên liệu %s, tồn còn: %s %s", products[l.ProductID].Name, before, products[l.ProductID].Unit)
+			}
+			short = append(short, kernel.FieldError{Field: fmt.Sprintf("lines[%d].quantity", i), Message: msg})
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
 		results[i] = ConsumeResult{UnitCost: cost, CostMissing: missing}
+		kind := domain.MovementSale
+		if l.Ingredient {
+			kind = domain.MovementRecipeConsumption
+		}
 		moves = append(moves, domain.Movement{
-			ID: kernel.NewID(), ProductID: l.ProductID, Type: domain.MovementSale, QuantityDelta: -l.Quantity,
+			ID: kernel.NewID(), ProductID: l.ProductID, Type: kind, QuantityDelta: -l.Quantity,
 			UnitCost: cost, RefType: domain.RefSalesOrder, RefID: orderID, OccurredAt: now, CreatedBy: scope.UserID,
 		})
 	}
@@ -108,7 +120,7 @@ func (s *StockService) Restore(ctx context.Context, scope tenant.Scope, reversal
 			return fmt.Errorf("inventory: restore line %d has a negative cost", i)
 		}
 	}
-	_, levels, err := s.prepare(ctx, scope, ids(lines, func(l RestoreLine) uuid.UUID { return l.ProductID }), qty)
+	_, _, levels, err := s.prepare(ctx, scope, ids(lines, func(l RestoreLine) uuid.UUID { return l.ProductID }), qty)
 	if err != nil {
 		return err
 	}
@@ -124,6 +136,18 @@ func (s *StockService) Restore(ctx context.Context, scope tenant.Scope, reversal
 		})
 	}
 	return s.save(ctx, scope, levels, moves)
+}
+
+// RestoreOrder puts back what cancelled order orderID took as counted stock
+// and as ingredients (UC-20, M7 plan Q9): one SALE_REVERSAL movement of
+// reversal reversalID for each of its movements, at that movement's cost.
+// An order that took none changes nothing.
+func (s *StockService) RestoreOrder(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID) error {
+	lines, err := s.r.Stock.OrderMoves(ctx, scope.HouseholdID, scope.StoreID, orderID)
+	if err != nil || len(lines) == 0 {
+		return err
+	}
+	return s.Restore(ctx, scope, reversalID, lines)
 }
 
 // Levels returns the stock of every QUANTITY product of the store, 0 for
@@ -145,6 +169,27 @@ func (s *StockService) Levels(ctx context.Context, scope tenant.Scope) (map[uuid
 	}
 	for id, c := range counts {
 		out[id] = kernel.QuantityOf(int64(c.InStock))
+	}
+	return out, nil
+}
+
+// AverageCosts returns the average cost of the store's QUANTITY products
+// among ids that have one (BR-10); one never received with a cost is
+// absent (BR-28). The catalog prices recipes with it (UC-11).
+func (s *StockService) AverageCosts(ctx context.Context, scope tenant.Scope, ids []uuid.UUID) (map[uuid.UUID]kernel.Money, error) {
+	items, err := s.r.Stock.List(ctx, scope.HouseholdID, scope.StoreID, false)
+	if err != nil {
+		return nil, err
+	}
+	want := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	out := map[uuid.UUID]kernel.Money{}
+	for _, it := range items {
+		if want[it.ProductID] && it.AvgCost != nil {
+			out[it.ProductID] = *it.AvgCost
+		}
 	}
 	return out, nil
 }
@@ -315,31 +360,31 @@ func ids[L any](lines []L, product func(L) uuid.UUID) []uuid.UUID {
 // prepare checks the store and the lines and locks their stock levels.
 // Sales sends only QUANTITY products of the store with positive
 // quantities; anything else is a programming error, not a user's mistake.
-func (s *StockService) prepare(ctx context.Context, scope tenant.Scope, productIDs []uuid.UUID, qty []kernel.Quantity) (Store, map[uuid.UUID]*domain.StockLevel, error) {
+func (s *StockService) prepare(ctx context.Context, scope tenant.Scope, productIDs []uuid.UUID, qty []kernel.Quantity) (Store, map[uuid.UUID]Product, map[uuid.UUID]*domain.StockLevel, error) {
 	if len(productIDs) == 0 {
-		return Store{}, nil, errors.New("inventory: no stock lines")
+		return Store{}, nil, nil, errors.New("inventory: no stock lines")
 	}
 	st, err := quantityStore(ctx, s.r, scope)
 	if err != nil {
-		return Store{}, nil, err
+		return Store{}, nil, nil, err
 	}
 	if st.ReadOnly != nil {
-		return Store{}, nil, st.ReadOnly
+		return Store{}, nil, nil, st.ReadOnly
 	}
 	products, err := s.r.Products.Products(ctx, scope.HouseholdID, scope.StoreID, productIDs)
 	if err != nil {
-		return Store{}, nil, err
+		return Store{}, nil, nil, err
 	}
 	for i, id := range productIDs {
 		if p, ok := products[id]; !ok || !p.QuantityStock {
-			return Store{}, nil, fmt.Errorf("inventory: line %d: product %s is not a QUANTITY product of the store", i, id)
+			return Store{}, nil, nil, fmt.Errorf("inventory: line %d: product %s is not a QUANTITY product of the store", i, id)
 		}
 		if qty[i] <= 0 {
-			return Store{}, nil, fmt.Errorf("inventory: line %d: quantity %s is not positive", i, qty[i])
+			return Store{}, nil, nil, fmt.Errorf("inventory: line %d: quantity %s is not positive", i, qty[i])
 		}
 	}
 	levels, err := s.r.Stock.Lock(ctx, scope.HouseholdID, scope.StoreID, productIDs, s.clock.Now())
-	return st, levels, err
+	return st, products, levels, err
 }
 
 // save writes the movements and levels and marks the store and products

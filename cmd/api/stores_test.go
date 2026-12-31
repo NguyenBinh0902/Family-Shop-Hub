@@ -21,6 +21,7 @@ import (
 	"familyshop-hub/internal/platform/httpapi"
 	"familyshop-hub/internal/platform/httpserver"
 	setupapp "familyshop-hub/internal/setup/app"
+	setupdomain "familyshop-hub/internal/setup/domain"
 	"familyshop-hub/internal/setup/storetypes"
 )
 
@@ -187,6 +188,10 @@ var errSeed = errors.New("seed failed")
 
 func (failingSeeder) SeedCategories(context.Context, uuid.UUID, uuid.UUID, []string) error {
 	return errSeed
+}
+
+func (failingSeeder) SeedOptionGroups(context.Context, uuid.UUID, uuid.UUID, []setupdomain.OptionGroupSeed) (bool, error) {
+	return false, errSeed
 }
 
 func TestCreateStore_UC06_SeedFailureRollsBack(t *testing.T) {

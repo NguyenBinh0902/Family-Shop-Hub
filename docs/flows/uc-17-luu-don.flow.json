@@ -1,0 +1,356 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-17-luu-don",
+    "name": "Lưu món của đơn bàn",
+    "summary": "Sửa món, khách, ghi chú của đơn mở rồi bấm \"Lưu đơn\". Mỗi lần lưu version tăng một; máy gửi version cũ nhận 409 và tải lại. Chưa trừ kho (BR-35).",
+    "entrypoint": {
+      "method": "PUT",
+      "path": "/api/v1/stores/{storeId}/open-orders/{orderId}",
+      "operationId": "updateOpenOrder"
+    },
+    "useCases": [
+      "UC-17"
+    ],
+    "contexts": [
+      "sales",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-31"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý",
+      "description": "Màn Bàn và màn đơn bàn ở cửa hàng có fnb.table.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.main",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "sales",
+      "label": "UpdateOpenOrder",
+      "symbol": "internal/sales/adapter/http.(*Handler).UpdateOpenOrder",
+      "file": "internal/sales/adapter/http/open_orders.go",
+      "line": 138,
+      "signature": "func (h *Handler) UpdateOpenOrder(ctx context.Context, req httpapi.UpdateOpenOrderRequestObject) (httpapi.UpdateOpenOrderResponseObject, error)",
+      "description": "200 đơn sau khi lưu.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.main",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "UpdateOpenOrder",
+      "symbol": "internal/sales/app.(*Service).UpdateOpenOrder",
+      "file": "internal/sales/app/open_orders.go",
+      "line": 268,
+      "signature": "func (s *Service) UpdateOpenOrder(ctx context.Context, scope tenant.Scope, id uuid.UUID, version int, in OpenOrderInput) (OpenOrderView, error)",
+      "description": "Quyền sale.create; khóa đơn, kiểm version, giá dòng, khách; một transaction.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "StoreInfo",
+      "symbol": "internal/sales/app.StoreInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 67,
+      "description": "Cửa hàng có fnb.table và ghi được (BR-05).",
+      "status": "implemented"
+    },
+    {
+      "id": "port.open",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "OpenOrderRepository",
+      "symbol": "internal/sales/app.OpenOrderRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 316,
+      "description": "Đơn mở: khóa FOR UPDATE, lưu kèm version, xóa.",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.order",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "sales",
+      "label": "OpenOrder",
+      "symbol": "internal/sales/domain.OpenOrder",
+      "file": "internal/sales/domain/open_order.go",
+      "line": 52,
+      "description": "Đơn đang gọi món; version tăng mỗi lần sửa.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.products",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "ProductInfo",
+      "symbol": "internal/sales/app.ProductInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 75,
+      "description": "Sản phẩm của dòng mới và đánh dấu lựa chọn đã dùng (Q5).",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.price",
+      "kind": "domain-service",
+      "layer": "domain",
+      "context": "sales",
+      "label": "PriceOpenLines",
+      "symbol": "internal/sales/domain.PriceOpenLines",
+      "file": "internal/sales/domain/open_order.go",
+      "line": 249,
+      "signature": "func PriceOpenLines(in []OpenLineInput, saved []OpenLine, products map[uuid.UUID]Product) ([]OpenLine, error)",
+      "description": "Dòng đã lưu giữ giá đã chốt, chỉ đổi số lượng; dòng mới tính giá như POS, lệch → PRICE_CHANGED (Q11).",
+      "rules": [
+        "Q11",
+        "BR-16"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.open",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "open_orders",
+      "symbol": "table:open_orders",
+      "file": "db/migrations/0012_fnb.sql",
+      "line": 115,
+      "description": "Bản nháp (ADR-0006); mỗi bàn tối đa một đơn (partial UNIQUE).",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "PUT /api/v1/stores/{storeId}/open-orders/{orderId}",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.main",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.main",
+      "to": "uc.main",
+      "label": "UpdateOpenOrder(scope, id, version, lines)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.main",
+      "to": "port.stores",
+      "label": "Store: fnb.table, ghi được",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.main",
+      "to": "port.open",
+      "label": "GetForUpdate(id)",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.main",
+      "to": "dom.order",
+      "label": "CheckVersion(version)",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.main",
+      "to": "port.products",
+      "label": "Products(dòng mới)",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.main",
+      "to": "dom.price",
+      "label": "PriceOpenLines(dòng, dòng đã lưu)",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "uc.main",
+      "to": "dom.order",
+      "label": "Update: version + 1",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "uc.main",
+      "to": "port.open",
+      "label": "Update(đơn, version đã đọc)",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "port.open",
+      "to": "tbl.open",
+      "label": "UPDATE … WHERE version = đã đọc; thay dòng",
+      "order": 11,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e12",
+      "from": "uc.main",
+      "to": "port.products",
+      "label": "MarkOptionsUsed",
+      "order": 12,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e13",
+      "from": "uc.main",
+      "to": "h.main",
+      "label": "đơn đã lưu",
+      "order": 13,
+      "path": "happy"
+    },
+    {
+      "id": "e14",
+      "from": "dom.order",
+      "to": "user",
+      "label": "409 VERSION_CONFLICT",
+      "order": 6,
+      "path": "error",
+      "condition": "máy khác đã lưu trước"
+    },
+    {
+      "id": "e15",
+      "from": "dom.price",
+      "to": "user",
+      "label": "409 PRICE_CHANGED",
+      "order": 8,
+      "path": "error",
+      "condition": "giá dòng mới đã đổi"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.forbidden",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "không có sale.create ở cửa hàng",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.cap",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không bán theo bàn",
+      "condition": "không có fnb.table",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.suspended",
+      "code": "STORE_SUSPENDED",
+      "status": 409,
+      "title": "Cửa hàng tạm ngưng",
+      "condition": "tạm ngưng hoặc đã đóng (BR-05)",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.notfound",
+      "code": "OPEN_ORDER_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy đơn mở",
+      "condition": "đơn đã thanh toán, đã xóa hoặc không có",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.version",
+      "code": "VERSION_CONFLICT",
+      "status": 409,
+      "title": "Đơn vừa được sửa ở máy khác",
+      "condition": "version gửi lên khác version đang lưu",
+      "node": "dom.order"
+    },
+    {
+      "id": "err.price",
+      "code": "PRICE_CHANGED",
+      "status": 409,
+      "title": "Giá đã đổi",
+      "condition": "dòng mới gửi giá khác giá hiện tại",
+      "node": "dom.price"
+    }
+  ],
+  "rules": [
+    {
+      "id": "BR-35",
+      "text": "Đơn mở sửa tự do, không trừ kho, không ghi doanh thu.",
+      "symbol": "internal/sales/domain.OpenOrder",
+      "file": "internal/sales/domain/open_order.go",
+      "line": 52
+    },
+    {
+      "id": "Q11",
+      "text": "Dòng đã lưu giữ giá đã chốt; version lệch → 409.",
+      "symbol": "internal/sales/domain.PriceOpenLines",
+      "file": "internal/sales/domain/open_order.go",
+      "line": 249
+    }
+  ]
+}

@@ -42,9 +42,16 @@ export function ProductsPage() {
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">Sản phẩm</h1>
         {manage && (
-          <Button asChild variant="outline" className="h-11">
-            <Link to={`/stores/${storeId}/categories`}>Nhóm</Link>
-          </Button>
+          <div className="flex gap-2">
+            {store?.capabilities.includes('fnb.options') && (
+              <Button asChild variant="outline" className="h-11">
+                <Link to={`/stores/${storeId}/option-groups`}>Tùy chọn</Link>
+              </Button>
+            )}
+            <Button asChild variant="outline" className="h-11">
+              <Link to={`/stores/${storeId}/categories`}>Nhóm</Link>
+            </Button>
+          </div>
         )}
       </div>
       <div className="relative">

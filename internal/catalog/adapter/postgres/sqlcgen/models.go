@@ -19,6 +19,32 @@ type Category struct {
 	CreatedAt   time.Time
 }
 
+type Option struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	GroupID     uuid.UUID
+	Name        string
+	PriceDelta  int64
+	SortOrder   int32
+	Status      string
+	Used        bool
+}
+
+type OptionGroup struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	Name        string
+	Selection   string
+	Required    bool
+	MaxSelect   *int32
+	SortOrder   int32
+	Status      string
+	Used        bool
+	CreatedAt   time.Time
+}
+
 type Product struct {
 	ID              uuid.UUID
 	HouseholdID     uuid.UUID

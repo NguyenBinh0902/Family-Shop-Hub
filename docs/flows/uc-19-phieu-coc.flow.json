@@ -78,7 +78,7 @@
       "label": "StoreInfo",
       "symbol": "internal/sales/app.StoreInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 64,
+      "line": 67,
       "description": "Cửa hàng, để in.",
       "status": "implemented"
     },
@@ -90,7 +90,7 @@
       "label": "DepositRepository",
       "symbol": "internal/sales/app.DepositRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 190,
+      "line": 208,
       "description": "Đọc phiếu cọc.",
       "status": "implemented"
     },

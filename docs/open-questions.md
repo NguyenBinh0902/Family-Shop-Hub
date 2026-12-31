@@ -22,7 +22,7 @@
 | Nhóm sản phẩm (M3) | Tên duy nhất trong cửa hàng; xóa nhóm đưa sản phẩm về "Chưa phân nhóm" |
 | Giá bán đổi khi đang bấm đơn (M4) | Dòng đơn gửi kèm giá đã thấy; khác giá hiện tại → 409 `PRICE_CHANGED`, POS cập nhật rồi bấm lại |
 | Nhân viên xem đơn (M4) | Chỉ đơn mình tạo; doanh thu cả cửa hàng cần `report.store` |
-| Giá vốn sản phẩm không theo dõi tồn (M4) | 0, không đánh dấu thiếu giá vốn, cho tới khi có công thức (M7) |
+| Giá vốn sản phẩm không theo dõi tồn (M4) | 0, không đánh dấu thiếu giá vốn; món có công thức lấy giá vốn từ nguyên liệu (M7) |
 | Tài khoản nhận chuyển khoản/ví khi bán (M4) | Bắt buộc chọn nếu chủ thể có tài khoản (ví) đang dùng cùng loại |
 | Chia sẻ hóa đơn (M4) | Ảnh vẽ bằng canvas ở client, không thêm thư viện |
 | Nhà cung cấp (M3) | Dữ liệu cấp hộ, xem và tạo qua route cửa hàng với `stock.receive`; SĐT không bắt duy nhất |
@@ -62,3 +62,7 @@ Các mục dưới đây đã được viết vào tài liệu và **được á
 | Quét IMEI | Máy quét cầm tay và gõ tay; camera qua `BarcodeDetector` khi trình duyệt có, không thêm thư viện (chủ repo chốt 26/12/2026). Quét camera chưa cần ở quy mô hiện tại, làm cụ thể khi cần (chủ repo chốt 27/12/2026) | UC-13, UC-18 |
 | Hoàn cọc | Luôn hoàn đủ; hình thức mặc định như lúc nhận, đổi được (chủ repo chốt 26/12/2026) | UC-19 |
 | Tồn hàng serial | Không có mức tồn; mỗi máy một movement ±1 theo giá nhập của máy (M6 plan Q8) | domain/inventory.md |
+| Lưu đơn mở theo bàn | Bảng riêng, thanh toán thành đơn bán cùng mã (chủ repo chốt 28/12/2026, ADR-0006) | UC-17 |
+| Tách đơn | Đơn tách không gắn bàn, thanh toán ngay; mỗi bàn tối đa một đơn mở (chủ repo chốt 28/12/2026) | UC-17 |
+| Gọi món theo bàn | Sửa trên máy, bấm "Lưu đơn" mới gửi; tab Bán hàng mở màn Bàn (chủ repo chốt 28/12/2026) | UC-17 |
+| Công thức trên sản phẩm nào | Chỉ sản phẩm không theo dõi tồn; nguyên liệu là sản phẩm theo số lượng, nên không lồng (M7 plan Q7) | UC-11 |

@@ -1,6 +1,74 @@
 {
   "flows": [
     {
+      "slug": "uc-08-tam-ngung-cua-hang",
+      "name": "Tạm ngưng cửa hàng",
+      "summary": "Chủ hộ tạm ngưng cửa hàng: cửa hàng chỉ còn đọc (BR-05). Còn đơn mở theo bàn thì từ chối, kèm số đơn (M7 Q12). Đóng cửa hàng cũng kiểm như vậy.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/suspend",
+        "operationId": "suspendStore"
+      },
+      "useCases": [
+        "UC-08"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 9,
+      "updatedAt": "2026-12-31"
+    },
+    {
+      "slug": "uc-10-gan-tuy-chon",
+      "name": "Gắn tùy chọn cho món",
+      "summary": "Quản lý chọn các nhóm tùy chọn của một món và thứ tự hiện ở POS. Danh sách rỗng bỏ hết tùy chọn của món.",
+      "entrypoint": {
+        "method": "PUT",
+        "path": "/api/v1/stores/{storeId}/products/{productId}/option-groups",
+        "operationId": "setProductOptionGroups"
+      },
+      "useCases": [
+        "UC-10"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 9,
+      "updatedAt": "2026-12-31"
+    },
+    {
+      "slug": "uc-10-sua-nhom-tuy-chon",
+      "name": "Sửa nhóm tùy chọn",
+      "summary": "Quản lý sửa một nhóm tùy chọn món (Size, Topping) cùng toàn bộ lựa chọn: giữ, thêm, xóa; lựa chọn đã bán thì ngưng dùng để đơn cũ vẫn đúng. Mỗi lựa chọn có giá cộng thêm và nguyên liệu kèm.",
+      "entrypoint": {
+        "method": "PUT",
+        "path": "/api/v1/stores/{storeId}/option-groups/{groupId}",
+        "operationId": "updateOptionGroup"
+      },
+      "useCases": [
+        "UC-10"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 11,
+      "updatedAt": "2026-12-31"
+    },
+    {
+      "slug": "uc-11-cong-thuc",
+      "name": "Sửa công thức món",
+      "summary": "Quản lý khai báo công thức của một món không theo dõi tồn: các nguyên liệu (sản phẩm QUANTITY) và định lượng một phần. Lúc bán, hoàn tất đơn trừ nguyên liệu theo công thức (UC-16). Màn công thức hiện giá vốn ước tính khi có cost.view.",
+      "entrypoint": {
+        "method": "PUT",
+        "path": "/api/v1/stores/{storeId}/products/{productId}/recipe",
+        "operationId": "setRecipe"
+      },
+      "useCases": [
+        "UC-11"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 13,
+      "updatedAt": "2026-12-31"
+    },
+    {
       "slug": "uc-12-nhap-hang",
       "name": "Nhập hàng theo số lượng và serial",
       "summary": "Nhân viên trở lên ghi phiếu nhập: hàng số lượng vào kho, giá vốn bình quân tính lại từ thành tiền; hàng serial vào kho từng máy với giá nhập riêng, IMEI không trùng trong hộ; tiền trả nhà cung cấp vào sổ thu chi, tất cả trong một transaction. Gửi lại cùng id không nhập lần hai.",
@@ -97,13 +165,15 @@
       },
       "useCases": [
         "UC-16",
+        "UC-10",
         "UC-18",
-        "UC-19"
+        "UC-19",
+        "UC-11"
       ],
       "status": "implemented",
       "planned": 0,
-      "implemented": 39,
-      "updatedAt": "2026-12-26"
+      "implemented": 44,
+      "updatedAt": "2026-12-31"
     },
     {
       "slug": "uc-16-danh-sach-don",
@@ -134,13 +204,100 @@
         "operationId": "getPosCatalog"
       },
       "useCases": [
+        "UC-16",
+        "UC-10"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 14,
+      "updatedAt": "2026-12-31",
+      "commit": "0ee7545"
+    },
+    {
+      "slug": "uc-17-gop-ban",
+      "name": "Gộp bàn",
+      "summary": "Dồn các dòng của đơn mở bàn nguồn vào đơn bàn đích, xóa đơn nguồn. Cần version của cả hai đơn; hai đơn được khóa theo thứ tự id.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/open-orders/{orderId}/merge",
+        "operationId": "mergeOpenOrder"
+      },
+      "useCases": [
+        "UC-17"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 8,
+      "updatedAt": "2026-12-31"
+    },
+    {
+      "slug": "uc-17-luu-don",
+      "name": "Lưu món của đơn bàn",
+      "summary": "Sửa món, khách, ghi chú của đơn mở rồi bấm \"Lưu đơn\". Mỗi lần lưu version tăng một; máy gửi version cũ nhận 409 và tải lại. Chưa trừ kho (BR-35).",
+      "entrypoint": {
+        "method": "PUT",
+        "path": "/api/v1/stores/{storeId}/open-orders/{orderId}",
+        "operationId": "updateOpenOrder"
+      },
+      "useCases": [
+        "UC-17"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 10,
+      "updatedAt": "2026-12-31"
+    },
+    {
+      "slug": "uc-17-mo-don",
+      "name": "Mở đơn ở bàn",
+      "summary": "Chọn bàn trống, gọi món rồi lưu: tạo đơn mở mang mã do máy sinh. Gửi lại cùng mã, hoặc bàn đã có đơn, thì trả đơn đang có. Chưa trừ kho, chưa ghi doanh thu (BR-35).",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/open-orders",
+        "operationId": "createOpenOrder"
+      },
+      "useCases": [
+        "UC-17"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 11,
+      "updatedAt": "2026-12-31"
+    },
+    {
+      "slug": "uc-17-tach-don",
+      "name": "Tách đơn",
+      "summary": "Chọn dòng hoặc một phần số lượng của đơn mở chuyển sang đơn mở mới không gắn bàn, để thanh toán riêng (M7 Q4). Đơn gốc phải còn món.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/open-orders/{orderId}/split",
+        "operationId": "splitOpenOrder"
+      },
+      "useCases": [
+        "UC-17"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 9,
+      "updatedAt": "2026-12-31"
+    },
+    {
+      "slug": "uc-17-thanh-toan",
+      "name": "Thanh toán đơn bàn",
+      "summary": "Thanh toán đơn mở: chạy đúng luồng tạo đơn của UC-16 với cùng mã, theo giá đã lưu, trừ kho và nguyên liệu, ghi doanh thu, rồi xóa đơn mở, trong một transaction (ADR-0006). Đã thanh toán thì trả đơn đã có.",
+      "entrypoint": {
+        "method": "POST",
+        "path": "/api/v1/stores/{storeId}/open-orders/{orderId}/complete",
+        "operationId": "completeOpenOrder"
+      },
+      "useCases": [
+        "UC-17",
         "UC-16"
       ],
       "status": "implemented",
       "planned": 0,
-      "implemented": 13,
-      "updatedAt": "2026-12-19",
-      "commit": "0ee7545"
+      "implemented": 10,
+      "updatedAt": "2026-12-31"
     },
     {
       "slug": "uc-18-danh-sach-may",
@@ -238,12 +395,13 @@
       },
       "useCases": [
         "UC-19",
-        "UC-20"
+        "UC-20",
+        "UC-11"
       ],
       "status": "implemented",
       "planned": 0,
       "implemented": 27,
-      "updatedAt": "2026-12-26"
+      "updatedAt": "2026-12-31"
     },
     {
       "slug": "uc-21-chi-tiet-don",

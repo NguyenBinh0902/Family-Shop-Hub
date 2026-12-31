@@ -1,0 +1,464 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-11-cong-thuc",
+    "name": "Sửa công thức món",
+    "summary": "Quản lý khai báo công thức của một món không theo dõi tồn: các nguyên liệu (sản phẩm QUANTITY) và định lượng một phần. Lúc bán, hoàn tất đơn trừ nguyên liệu theo công thức (UC-16). Màn công thức hiện giá vốn ước tính khi có cost.view.",
+    "entrypoint": {
+      "method": "PUT",
+      "path": "/api/v1/stores/{storeId}/products/{productId}/recipe",
+      "operationId": "setRecipe"
+    },
+    "useCases": [
+      "UC-11"
+    ],
+    "contexts": [
+      "catalog",
+      "inventory",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-31"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Quản lý / Chủ hộ",
+      "description": "Màn Công thức của một món trong tab Sản phẩm.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.main",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "catalog",
+      "label": "SetRecipe",
+      "symbol": "internal/catalog/adapter/http.(*Handler).SetRecipe",
+      "file": "internal/catalog/adapter/http/recipes.go",
+      "line": 43,
+      "signature": "func (h *Handler) SetRecipe(ctx context.Context, req httpapi.SetRecipeRequestObject) (httpapi.SetRecipeResponseObject, error)",
+      "description": "200 công thức kèm tên, đơn vị nguyên liệu; giá vốn ước tính khi có cost.view.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.main",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "catalog",
+      "label": "SetRecipe",
+      "symbol": "internal/catalog/app.(*Service).SetRecipe",
+      "file": "internal/catalog/app/recipes.go",
+      "line": 66,
+      "signature": "func (s *Service) SetRecipe(ctx context.Context, scope tenant.Scope, productID uuid.UUID, lines []domain.IngredientInput) (RecipeView, error)",
+      "description": "Quyền catalog.manage, capability fnb.recipe; một transaction.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "catalog",
+      "label": "StoreInfo",
+      "symbol": "internal/catalog/app.StoreInfo",
+      "file": "internal/catalog/app/ports.go",
+      "line": 47,
+      "description": "Cửa hàng ghi được và có fnb.recipe.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.products",
+      "kind": "port",
+      "layer": "application",
+      "context": "catalog",
+      "label": "ProductRepository",
+      "symbol": "internal/catalog/app.ProductRepository",
+      "file": "internal/catalog/app/ports.go",
+      "line": 65,
+      "description": "Khóa món; kiểu theo dõi tồn của các nguyên liệu.",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.recipe",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "catalog",
+      "label": "NewRecipe",
+      "symbol": "internal/catalog/domain.NewRecipe",
+      "file": "internal/catalog/domain/recipe.go",
+      "line": 25,
+      "signature": "func NewRecipe(id uuid.UUID, tracking StockTracking, lines []IngredientInput, kinds IngredientKinds) (Recipe, error)",
+      "description": "Chỉ món NONE; nguyên liệu QUANTITY của cửa hàng, khác chính nó, mỗi cái một dòng, tối đa 30 (M7 Q7).",
+      "rules": [
+        "Q7",
+        "BR-34"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.recipes",
+      "kind": "port",
+      "layer": "application",
+      "context": "catalog",
+      "label": "RecipeRepository",
+      "symbol": "internal/catalog/app.RecipeRepository",
+      "file": "internal/catalog/app/ports.go",
+      "line": 138,
+      "description": "Thay cả công thức.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.recipe",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "catalog",
+      "label": "recipe_lines",
+      "symbol": "table:recipe_lines",
+      "file": "db/migrations/0012_fnb.sql",
+      "line": 85,
+      "description": "Định lượng phần nghìn; nguyên liệu không xóa được (RESTRICT).",
+      "status": "implemented"
+    },
+    {
+      "id": "port.audit",
+      "kind": "port",
+      "layer": "application",
+      "context": "catalog",
+      "label": "AuditLogger",
+      "symbol": "internal/catalog/app.AuditLogger",
+      "file": "internal/catalog/app/ports.go",
+      "line": 154,
+      "description": "product.recipe_changed kèm công thức cũ và mới.",
+      "rules": [
+        "BR-26"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.costs",
+      "kind": "port",
+      "layer": "application",
+      "context": "catalog",
+      "label": "CostInfo",
+      "symbol": "internal/catalog/app.CostInfo",
+      "file": "internal/catalog/app/ports.go",
+      "line": 147,
+      "description": "Giá vốn bình quân của nguyên liệu, chỉ khi có cost.view.",
+      "status": "implemented"
+    },
+    {
+      "id": "x.costs",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "inventory",
+      "label": "StockService.AverageCosts",
+      "symbol": "internal/inventory/app.(*StockService).AverageCosts",
+      "file": "internal/inventory/app/stock_service.go",
+      "line": 179,
+      "signature": "func (s *StockService) AverageCosts(ctx context.Context, scope tenant.Scope, ids []uuid.UUID) (map[uuid.UUID]kernel.Money, error)",
+      "description": "Giá vốn bình quân hiện tại; chưa nhập có giá thì không có (BR-28).",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.cost",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "catalog",
+      "label": "Recipe.Cost",
+      "symbol": "internal/catalog/domain.Recipe.Cost",
+      "file": "internal/catalog/domain/recipe.go",
+      "line": 41,
+      "signature": "func (r Recipe) Cost(costs map[uuid.UUID]kernel.Money) (cost kernel.Money, missing bool, err error)",
+      "description": "Σ định lượng × giá vốn, làm tròn tới đồng (BR-10, BR-33).",
+      "rules": [
+        "BR-10"
+      ],
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "PUT /api/v1/stores/{storeId}/products/{productId}/recipe",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.main",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.main",
+      "to": "uc.main",
+      "label": "SetRecipe(scope, productId, lines)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.main",
+      "to": "port.stores",
+      "label": "Store: ghi được, fnb.recipe",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.main",
+      "to": "port.products",
+      "label": "GetForUpdate: khóa món",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.main",
+      "to": "port.products",
+      "label": "GetMany: nguyên liệu",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.main",
+      "to": "dom.recipe",
+      "label": "NewRecipe(món, kiểu tồn, dòng, kinds)",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.main",
+      "to": "port.recipes",
+      "label": "Replace(công thức)",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "port.recipes",
+      "to": "tbl.recipe",
+      "label": "xóa rồi ghi lại",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "uc.main",
+      "to": "port.audit",
+      "label": "product.recipe_changed",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "uc.main",
+      "to": "port.costs",
+      "label": "AverageCosts(nguyên liệu)",
+      "order": 11,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e12",
+      "from": "port.costs",
+      "to": "x.costs",
+      "label": "StockService.AverageCosts",
+      "order": 12,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e13",
+      "from": "uc.main",
+      "to": "dom.cost",
+      "label": "Cost(giá vốn)",
+      "order": 13,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e14",
+      "from": "uc.main",
+      "to": "h.main",
+      "label": "công thức, giá vốn ước tính",
+      "order": 14,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e15",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 1,
+      "path": "error",
+      "condition": "không phải thành viên của cửa hàng"
+    },
+    {
+      "id": "e16",
+      "from": "uc.main",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 3,
+      "path": "error",
+      "condition": "Nhân viên (không có catalog.manage)"
+    },
+    {
+      "id": "e17",
+      "from": "uc.main",
+      "to": "user",
+      "label": "404 CAPABILITY_MISSING",
+      "order": 4,
+      "path": "error",
+      "condition": "cửa hàng không có fnb.recipe"
+    },
+    {
+      "id": "e18",
+      "from": "uc.main",
+      "to": "user",
+      "label": "409 STORE_SUSPENDED",
+      "order": 4,
+      "path": "error",
+      "condition": "tạm ngưng hoặc đã đóng (BR-05)"
+    },
+    {
+      "id": "e19",
+      "from": "uc.main",
+      "to": "user",
+      "label": "404 PRODUCT_NOT_FOUND",
+      "order": 5,
+      "path": "error",
+      "condition": "không có món này ở cửa hàng"
+    },
+    {
+      "id": "e20",
+      "from": "dom.recipe",
+      "to": "user",
+      "label": "422 RECIPE_NOT_ALLOWED",
+      "order": 7,
+      "path": "error",
+      "condition": "món theo dõi tồn"
+    },
+    {
+      "id": "e21",
+      "from": "dom.recipe",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 7,
+      "path": "error",
+      "condition": "nguyên liệu không phải QUANTITY của cửa hàng, là chính nó, trùng, định lượng sai"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "không phải thành viên của cửa hàng",
+      "node": "h.tenant"
+    },
+    {
+      "id": "err.noPermission",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "Nhân viên (không có catalog.manage)",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.capability",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không dùng công thức",
+      "condition": "không có fnb.recipe",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.suspended",
+      "code": "STORE_SUSPENDED",
+      "status": 409,
+      "title": "Cửa hàng tạm ngưng",
+      "condition": "tạm ngưng hoặc đã đóng (BR-05)",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.notFound",
+      "code": "PRODUCT_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy sản phẩm",
+      "condition": "không có món này ở cửa hàng",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.notAllowed",
+      "code": "RECIPE_NOT_ALLOWED",
+      "status": 422,
+      "title": "Món này không có công thức",
+      "condition": "món theo dõi tồn (QUANTITY, SERIAL)",
+      "node": "dom.recipe"
+    },
+    {
+      "id": "err.form",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Công thức không hợp lệ",
+      "condition": "nguyên liệu không phải QUANTITY của cửa hàng, là chính nó, trùng, định lượng sai, quá 30 dòng",
+      "node": "dom.recipe"
+    }
+  ],
+  "rules": [
+    {
+      "id": "Q7",
+      "text": "Chỉ món không theo dõi tồn có công thức; nguyên liệu là sản phẩm QUANTITY cùng cửa hàng nên không lồng công thức.",
+      "symbol": "internal/catalog/domain.NewRecipe",
+      "file": "internal/catalog/domain/recipe.go",
+      "line": 25
+    },
+    {
+      "id": "BR-10",
+      "text": "Giá vốn một phần = Σ định lượng × giá vốn bình quân, làm tròn tới đồng; nguyên liệu chưa có giá vốn thì không ước tính được (BR-28).",
+      "symbol": "internal/catalog/domain.Recipe.Cost",
+      "file": "internal/catalog/domain/recipe.go",
+      "line": 41
+    }
+  ]
+}

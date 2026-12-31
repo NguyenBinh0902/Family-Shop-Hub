@@ -1,0 +1,308 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-17-tach-don",
+    "name": "Tách đơn",
+    "summary": "Chọn dòng hoặc một phần số lượng của đơn mở chuyển sang đơn mở mới không gắn bàn, để thanh toán riêng (M7 Q4). Đơn gốc phải còn món.",
+    "entrypoint": {
+      "method": "POST",
+      "path": "/api/v1/stores/{storeId}/open-orders/{orderId}/split",
+      "operationId": "splitOpenOrder"
+    },
+    "useCases": [
+      "UC-17"
+    ],
+    "contexts": [
+      "sales",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-31"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Nhân viên / Quản lý",
+      "description": "Màn Bàn và màn đơn bàn ở cửa hàng có fnb.table.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.main",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "sales",
+      "label": "SplitOpenOrder",
+      "symbol": "internal/sales/adapter/http.(*Handler).SplitOpenOrder",
+      "file": "internal/sales/adapter/http/open_orders.go",
+      "line": 192,
+      "signature": "func (h *Handler) SplitOpenOrder(ctx context.Context, req httpapi.SplitOpenOrderRequestObject) (httpapi.SplitOpenOrderResponseObject, error)",
+      "description": "201 đơn gốc và đơn tách.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.main",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "sales",
+      "label": "SplitOpenOrder",
+      "symbol": "internal/sales/app.(*Service).SplitOpenOrder",
+      "file": "internal/sales/app/open_orders.go",
+      "line": 336,
+      "signature": "func (s *Service) SplitOpenOrder(ctx context.Context, scope tenant.Scope, id uuid.UUID, version int, newID uuid.UUID, parts []domain.SplitPart) (order, split OpenOrderView, err error)",
+      "description": "Quyền sale.create; mã đơn tách UUID v7 chưa dùng; một transaction.",
+      "rules": [
+        "Q4"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "StoreInfo",
+      "symbol": "internal/sales/app.StoreInfo",
+      "file": "internal/sales/app/ports.go",
+      "line": 67,
+      "description": "Cửa hàng có fnb.table và ghi được (BR-05).",
+      "status": "implemented"
+    },
+    {
+      "id": "port.open",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "OpenOrderRepository",
+      "symbol": "internal/sales/app.OpenOrderRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 316,
+      "description": "Đơn mở: khóa FOR UPDATE, lưu kèm version, xóa.",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.order",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "sales",
+      "label": "OpenOrder.SplitOff",
+      "symbol": "internal/sales/domain.(*OpenOrder).SplitOff",
+      "file": "internal/sales/domain/open_order.go",
+      "line": 178,
+      "signature": "func (o *OpenOrder) SplitOff(id uuid.UUID, parts []SplitPart, by uuid.UUID, at time.Time) (OpenOrder, error)",
+      "description": "Chuyển phần số lượng sang đơn mới không bàn; tách hết thì báo thanh toán luôn đơn này.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.orders",
+      "kind": "port",
+      "layer": "application",
+      "context": "sales",
+      "label": "OrderRepository",
+      "symbol": "internal/sales/app.OrderRepository",
+      "file": "internal/sales/app/ports.go",
+      "line": 354,
+      "description": "Mã đơn tách chưa là của đơn đã thanh toán.",
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.open",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "sales",
+      "label": "open_orders",
+      "symbol": "table:open_orders",
+      "file": "db/migrations/0012_fnb.sql",
+      "line": 115,
+      "description": "Bản nháp (ADR-0006); mỗi bàn tối đa một đơn (partial UNIQUE).",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "POST …/open-orders/{orderId}/split",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.main",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.main",
+      "to": "uc.main",
+      "label": "SplitOpenOrder(id, version, newOrderId, phần)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.main",
+      "to": "port.stores",
+      "label": "Store: fnb.table, ghi được",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.main",
+      "to": "port.open",
+      "label": "GetForUpdate(id), kiểm version",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.main",
+      "to": "port.orders",
+      "label": "Get(newOrderId): chưa dùng",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.main",
+      "to": "dom.order",
+      "label": "SplitOff(newOrderId, phần)",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.main",
+      "to": "port.open",
+      "label": "Update(gốc), Insert(đơn tách)",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "port.open",
+      "to": "tbl.open",
+      "label": "UPDATE, INSERT",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "uc.main",
+      "to": "h.main",
+      "label": "đơn gốc, đơn tách",
+      "order": 10,
+      "path": "happy"
+    },
+    {
+      "id": "e11",
+      "from": "dom.order",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 7,
+      "path": "error",
+      "condition": "dòng không còn, số lượng sai, hoặc tách hết"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.forbidden",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "không có sale.create ở cửa hàng",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.cap",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không bán theo bàn",
+      "condition": "không có fnb.table",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.suspended",
+      "code": "STORE_SUSPENDED",
+      "status": 409,
+      "title": "Cửa hàng tạm ngưng",
+      "condition": "tạm ngưng hoặc đã đóng (BR-05)",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.notfound",
+      "code": "OPEN_ORDER_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy đơn mở",
+      "condition": "đơn đã thanh toán, đã xóa hoặc không có",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.version",
+      "code": "VERSION_CONFLICT",
+      "status": 409,
+      "title": "Đơn vừa được sửa ở máy khác",
+      "condition": "version gửi lên khác version đang lưu",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.taken",
+      "code": "DOCUMENT_ID_TAKEN",
+      "status": 409,
+      "title": "Mã đơn đã dùng",
+      "condition": "mã đơn tách đã là của đơn khác",
+      "node": "uc.main"
+    },
+    {
+      "id": "err.form",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Không tách được",
+      "condition": "dòng không còn, số lượng sai, hoặc tách hết",
+      "node": "dom.order"
+    }
+  ],
+  "rules": [
+    {
+      "id": "Q4",
+      "text": "Đơn tách không gắn bàn, nằm ở \"Đơn chờ thanh toán\" tới khi trả.",
+      "symbol": "internal/sales/domain.(*OpenOrder).SplitOff",
+      "file": "internal/sales/domain/open_order.go",
+      "line": 178
+    }
+  ]
+}

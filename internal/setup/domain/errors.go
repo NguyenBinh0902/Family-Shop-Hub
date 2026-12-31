@@ -12,6 +12,10 @@ var (
 		Message: "Loại hình này không có hoặc chưa mở."}
 	ErrStoreSuspended = &kernel.Error{Code: "STORE_SUSPENDED", Kind: kernel.ErrorKindConflict,
 		Message: "Cửa hàng đang tạm ngưng, chỉ xem được. Hãy mở lại trước."}
+	// ErrOpenOrdersPending: a store with open orders is not suspended or
+	// closed (UC-08, M7 plan Q12); the message says how many.
+	ErrOpenOrdersPending = &kernel.Error{Code: "OPEN_ORDERS_PENDING", Kind: kernel.ErrorKindConflict,
+		Message: "Cửa hàng còn đơn mở theo bàn. Hãy thanh toán hoặc xóa các đơn đó trước."}
 	ErrStoreClosed = &kernel.Error{Code: "BR-05", Kind: kernel.ErrorKindConflict,
 		Message: "Cửa hàng đã đóng, chỉ xem được và không mở lại được."}
 	ErrStoreNotSuspended = &kernel.Error{Code: "STORE_NOT_SUSPENDED", Kind: kernel.ErrorKindConflict,

@@ -21,7 +21,7 @@ import { charCount } from '@/lib/text'
 
 import { useCancelOrder, useOrder, useOrders, type OrderStatus } from './api'
 import { orderStatusLabel, payLabel } from './labels'
-import { formatDay, orderReceipt } from './receipt'
+import { formatDay, optionText, orderReceipt } from './receipt'
 import { ReceiptActions } from './ReceiptActions'
 
 const rowClass = 'hover:bg-muted flex min-h-14 items-center justify-between gap-3 px-3 py-2'
@@ -173,6 +173,7 @@ export function OrderPage() {
           <li key={l.lineNo} className="flex justify-between gap-3 px-3 py-2">
             <span className="flex min-w-0 flex-col">
               <span className="font-medium">{l.productName}</span>
+              {l.options.length > 0 && <span className="text-sm">{optionText(l.options)}</span>}
               <span className="text-muted-foreground text-sm">
                 {formatQuantity(l.quantity)} {l.unit} × {formatMoney(l.unitPrice)}
               </span>

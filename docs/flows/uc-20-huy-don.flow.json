@@ -12,7 +12,8 @@
     },
     "useCases": [
       "UC-19",
-      "UC-20"
+      "UC-20",
+      "UC-11"
     ],
     "contexts": [
       "catalog",
@@ -23,7 +24,7 @@
       "setup"
     ],
     "status": "implemented",
-    "updatedAt": "2026-12-26"
+    "updatedAt": "2026-12-31"
   },
   "nodes": [
     {
@@ -57,7 +58,7 @@
       "label": "CancelOrder",
       "symbol": "internal/sales/adapter/http.(*Handler).CancelOrder",
       "file": "internal/sales/adapter/http/orders.go",
-      "line": 124,
+      "line": 125,
       "signature": "func (h *Handler) CancelOrder(ctx context.Context, req httpapi.CancelOrderRequestObject) (httpapi.CancelOrderResponseObject, error)",
       "description": "Đọc lý do từ body, gọi CancelOrder, trả đơn đã hủy kèm phiếu đảo.",
       "status": "implemented"
@@ -105,7 +106,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 285,
+      "line": 354,
       "description": "Đọc đơn có khóa, ghi phiếu đảo và đổi trạng thái.",
       "status": "implemented"
     },
@@ -117,7 +118,7 @@
       "label": "postgres.Orders",
       "symbol": "internal/sales/adapter/postgres.Orders.Cancel",
       "file": "internal/sales/adapter/postgres/orders.go",
-      "line": 225,
+      "line": 230,
       "signature": "func (r Orders) Cancel(ctx context.Context, cancelled domain.Order, reversal domain.Reversal) error",
       "description": "Cài đặt bằng sqlc trên transaction hiện tại.",
       "status": "implemented"
@@ -193,7 +194,7 @@
       "label": "ProductInfo",
       "symbol": "internal/sales/app.ProductInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 72,
+      "line": 75,
       "description": "Hỏi catalog sản phẩm nào theo dõi tồn số lượng (không lưu trên dòng đơn vì không bao giờ đổi, BR-07).",
       "status": "implemented"
     },
@@ -217,8 +218,8 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 109,
-      "description": "Hoàn kho dòng QUANTITY.",
+      "line": 126,
+      "description": "Hoàn kho hàng số lượng và nguyên liệu của đơn.",
       "status": "implemented"
     },
     {
@@ -227,11 +228,11 @@
       "layer": "adapter-out",
       "context": "sales",
       "label": "inventory.Stock",
-      "symbol": "internal/sales/adapter/inventory.Stock.Restore",
+      "symbol": "internal/sales/adapter/inventory.Stock.RestoreOrder",
       "file": "internal/sales/adapter/inventory/inventory.go",
-      "line": 65,
-      "signature": "func (s Stock) Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []app.RestoreLine) error",
-      "description": "Gọi StockService.Restore trên transaction của việc hủy.",
+      "line": 79,
+      "signature": "func (s Stock) RestoreOrder(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID) error",
+      "description": "Gọi StockService.RestoreOrder trên transaction của việc hủy.",
       "status": "implemented"
     },
     {
@@ -239,15 +240,16 @@
       "kind": "usecase",
       "layer": "application",
       "context": "inventory",
-      "label": "StockService.Restore",
-      "symbol": "internal/inventory/app.(*StockService).Restore",
+      "label": "StockService.RestoreOrder",
+      "symbol": "internal/inventory/app.(*StockService).RestoreOrder",
       "file": "internal/inventory/app/stock_service.go",
-      "line": 103,
-      "signature": "func (s *StockService) Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []RestoreLine) error",
-      "description": "Khóa tồn, cộng lại, một movement SALE_REVERSAL mỗi dòng theo giá vốn lúc bán; giá vốn bình quân không đổi.",
+      "line": 145,
+      "signature": "func (s *StockService) RestoreOrder(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID) error",
+      "description": "Đọc các movement SALE và RECIPE_CONSUMPTION của đơn (trừ máy serial), khóa tồn, cộng lại, một movement SALE_REVERSAL mỗi movement theo giá vốn của nó; giá vốn bình quân không đổi (M7 Q9).",
       "rules": [
         "BR-15",
-        "BR-37"
+        "BR-37",
+        "Q9"
       ],
       "status": "implemented"
     },
@@ -259,7 +261,7 @@
       "label": "AuditLogger",
       "symbol": "internal/sales/app.AuditLogger",
       "file": "internal/sales/app/ports.go",
-      "line": 334,
+      "line": 403,
       "description": "Ghi nhật ký sales_order.cancelled: người hủy, lý do, trạng thái trước và sau.",
       "rules": [
         "BR-26"
@@ -289,7 +291,7 @@
       "label": "Customers",
       "symbol": "internal/sales/app.Customers",
       "file": "internal/sales/app/ports.go",
-      "line": 244,
+      "line": 262,
       "description": "Port sales khai để đọc khách (snapshot tên, SĐT) và mở/hủy khoản nợ của đơn, trên transaction của đơn (ADR-0004).",
       "status": "implemented"
     },
@@ -341,7 +343,7 @@
       "label": "StockService.UnsellSerials",
       "symbol": "internal/inventory/app.(*StockService).UnsellSerials",
       "file": "internal/inventory/app/stock_service.go",
-      "line": 256,
+      "line": 301,
       "signature": "func (s *StockService) UnsellSerials(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID, lines []UnsoldSerial) error",
       "description": "Máy của đơn về IN_STOCK (hoặc RESERVED nếu đơn trừ cọc), bỏ ngày bán, hạn bảo hành; movement SALE_REVERSAL +1 theo giá vốn snapshot.",
       "rules": [
@@ -383,7 +385,7 @@
       "label": "DepositRepository",
       "symbol": "internal/sales/app.DepositRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 190,
+      "line": 208,
       "description": "Khóa và lưu phiếu cọc.",
       "status": "implemented"
     },
@@ -492,7 +494,7 @@
       "id": "e11",
       "from": "uc.cancel",
       "to": "port.stock",
-      "label": "Restore(dòng QUANTITY, giá vốn lúc bán)",
+      "label": "RestoreOrder(đơn, phiếu đảo)",
       "order": 18,
       "path": "happy",
       "group": "tx"
@@ -501,7 +503,7 @@
       "id": "e12",
       "from": "port.stock",
       "to": "ad.inventory",
-      "label": "Restore",
+      "label": "RestoreOrder",
       "order": 19,
       "path": "happy",
       "group": "tx"
@@ -510,7 +512,7 @@
       "id": "e13",
       "from": "ad.inventory",
       "to": "x.restore",
-      "label": "StockService.Restore",
+      "label": "StockService.RestoreOrder",
       "order": 20,
       "path": "happy",
       "group": "tx"
@@ -786,7 +788,7 @@
       "name": "SalesOrder",
       "symbol": "internal/sales/domain.OrderState",
       "file": "internal/sales/domain/order.go",
-      "line": 315,
+      "line": 410,
       "description": "Đơn bán; khi hủy chỉ đổi trạng thái, thời điểm hủy và phiếu đảo.",
       "fields": [
         {
@@ -986,6 +988,13 @@
       "symbol": "internal/customer/app.Ledger.VoidSale",
       "file": "internal/customer/app/ledger.go",
       "line": 64
+    },
+    {
+      "id": "Q9",
+      "text": "Hủy đơn hoàn cả nguyên liệu đã trừ theo công thức, theo giá vốn lúc trừ.",
+      "symbol": "internal/inventory/app.(*StockService).RestoreOrder",
+      "file": "internal/inventory/app/stock_service.go",
+      "line": 145
     }
   ]
 }

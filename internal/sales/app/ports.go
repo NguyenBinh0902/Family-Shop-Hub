@@ -30,6 +30,8 @@ type Repos struct {
 	Stock     Stock
 	Customers Customers
 	Deposits  DepositRepository
+	Tables    TableRepository
+	Open      OpenOrderRepository
 	Cash      Cash
 	Audit     AuditLogger
 }
@@ -44,6 +46,7 @@ type TxRunner interface {
 type Store struct {
 	POS                bool  // capability core.pos
 	Deposits           bool  // capability serial.deposit (UC-19)
+	Tables             bool  // capability fnb.table (UC-17)
 	AllowNegativeStock bool  // BR-13, shown by the till
 	StaffDiscountCap   int   // percent (Q8)
 	ReadOnly           error // why the store accepts no changes, or nil (BR-05)
@@ -70,10 +73,17 @@ type StoreInfo interface {
 
 // ProductInfo is implemented by catalog, which owns products.
 type ProductInfo interface {
-	// Products returns the products of the store among ids, by id; ids of
-	// other stores are absent.
+	// Products returns the products of the store among ids, by id, with
+	// their option groups (UC-10) and recipes as they are now (UC-11); ids
+	// of other stores are absent.
 	Products(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]domain.Product, error)
 	MarkHaveTransactions(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error // BR-06
+	// MarkOptionsUsed records that an order took the options, which are
+	// archived instead of deleted from then on (M7 plan Q5).
+	MarkOptionsUsed(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error
+	// OptionIngredients returns what each option among ids takes from
+	// stock as it is now, archived options included (M7 plan Q8).
+	OptionIngredients(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]domain.Ingredient, error)
 	// Menu returns the store's categories in display order and the
 	// products the till sells, by name (Q9, Q17).
 	Menu(ctx context.Context, householdID, storeID uuid.UUID) (Menu, error)
@@ -104,17 +114,25 @@ type StockLine struct {
 	Quantity  kernel.Quantity
 }
 
+// StockCosts is what Consume took: the cost of each QUANTITY line, by line
+// number, and the average cost of each need's ingredient, in need order.
+type StockCosts struct {
+	Lines       map[int]domain.LineCost
+	Ingredients []domain.LineCost
+}
+
 // Stock is implemented by inventory, which owns stock. It runs on the
 // order's transaction, so stock and order commit together.
 type Stock interface {
-	// Consume takes the lines out of stock and returns their costs by line
-	// number (BR-10, BR-28). When the store refuses to sell without stock
-	// and some lines lack it, nothing changes and the error is BR-13 with
-	// a field error per order line short of stock.
-	Consume(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, lines []StockLine) (map[int]domain.LineCost, error)
-	// Restore puts the lines of a cancelled order back into stock at the
-	// cost they were sold with (BR-15).
-	Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []RestoreLine) error
+	// Consume takes the lines and the ingredients their servings need out
+	// of stock (BR-14), locking every stock level at once, and returns
+	// what they cost (BR-10, BR-28). When the store refuses to sell without
+	// stock and some lack it, nothing changes and the error is BR-13 with a
+	// field error per order line short of stock or of an ingredient.
+	Consume(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, lines []StockLine, needs []domain.IngredientNeed) (StockCosts, error)
+	// RestoreOrder puts back what a cancelled order took as counted stock
+	// and as ingredients, each at the cost it was taken at (BR-15, UC-20).
+	RestoreOrder(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID) error
 	// Levels returns the stock of the store's QUANTITY products, and the
 	// units in stock of its serial products.
 	Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)
@@ -253,11 +271,62 @@ type Customers interface {
 	VoidSale(ctx context.Context, householdID, storeID, orderID uuid.UUID) error
 }
 
-// RestoreLine is a cancelled order line going back to counted stock.
-type RestoreLine struct {
-	ProductID uuid.UUID
-	Quantity  kernel.Quantity
-	UnitCost  kernel.Money // the order line's snapshot
+// TableOrder is the open order on a table, as the table screen shows it.
+type TableOrder struct {
+	ID       uuid.UUID
+	Version  int
+	OpenedAt time.Time
+	Total    kernel.Money // before any discount
+}
+
+// TableView is a table with its open order, if any (UC-17).
+type TableView struct {
+	domain.DiningTable
+	Order *TableOrder
+}
+
+// TableRepository stores dining tables (UC-17).
+type TableRepository interface {
+	// List returns the store's tables in display order, archived ones
+	// only when asked.
+	List(ctx context.Context, householdID, storeID uuid.UUID, withArchived bool) ([]TableView, error)
+	Get(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.DiningTable, error)
+	// GetForUpdate locks the table: opening an order on it, moving one to
+	// it and archiving it take turns (Q10).
+	GetForUpdate(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.DiningTable, error)
+	NextSortOrder(ctx context.Context, householdID, storeID uuid.UUID) (int, error)
+	// Insert and Update return domain.ErrTableNameTaken for the name of
+	// another active table.
+	Insert(ctx context.Context, t domain.DiningTable) error
+	Update(ctx context.Context, t domain.DiningTable) error
+}
+
+// OpenOrderSummary is an open order in the list of a store (UC-17).
+type OpenOrderSummary struct {
+	ID                   uuid.UUID
+	TableID              *uuid.UUID
+	TableName            string
+	Version              int
+	LineCount            int
+	Total                kernel.Money
+	CreatedAt, UpdatedAt time.Time
+}
+
+// OpenOrderRepository stores open orders (UC-17, ADR-0006).
+type OpenOrderRepository interface {
+	Get(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.OpenOrder, error)
+	// GetForUpdate locks the order: every change and paying it take turns.
+	GetForUpdate(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.OpenOrder, error)
+	// OfTable returns the table's open order, or ErrNotFound.
+	OfTable(ctx context.Context, householdID, storeID, tableID uuid.UUID) (domain.OpenOrder, error)
+	List(ctx context.Context, householdID, storeID uuid.UUID) ([]OpenOrderSummary, error)
+	Count(ctx context.Context, householdID, storeID uuid.UUID) (int, error)
+	// Insert returns ErrDuplicate when the id or the table already has an
+	// open order.
+	Insert(ctx context.Context, o domain.OpenOrder) error
+	// Update saves the order changed from version read.
+	Update(ctx context.Context, o domain.OpenOrder, read int) error
+	Delete(ctx context.Context, householdID, storeID, id uuid.UUID) error
 }
 
 // AccountLabel names the account a payment went to, as printed.

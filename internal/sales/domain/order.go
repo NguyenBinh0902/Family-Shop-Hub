@@ -2,7 +2,9 @@ package domain
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,6 +34,11 @@ type Product struct {
 	// WarrantyMonths is how long a unit sold now is under warranty (BR-12):
 	// 0 without one, or in a store without serial.warranty.
 	WarrantyMonths int
+	// OptionGroups are the groups of options the product carries, in
+	// display order (UC-10); Recipe is what a serving takes from stock
+	// (UC-11), empty without one.
+	OptionGroups []OptionGroup
+	Recipe       []Ingredient
 }
 
 // DiscountLimit is the largest discount a seller may give, in percent of the
@@ -69,6 +76,11 @@ type Line struct {
 	SerialUnitID  *uuid.UUID
 	Serial        kernel.Serial
 	WarrantyUntil *kernel.Date
+	// Options are the options chosen, in UnitPrice already (BR-16).
+	Options []LineOption
+	// recipe is what a serving takes from stock as the order is priced;
+	// not stored: the movements are the record (M7 plan Q9).
+	recipe []Ingredient
 }
 
 // PricedOrder is a draft checked against the catalog, before stock is taken.
@@ -81,6 +93,9 @@ type PricedOrder struct {
 	warranty map[int]int
 	// deposits is the deposit holding each unit, set by TakeDeposits.
 	deposits map[uuid.UUID]uuid.UUID
+	// needs marks the lines that take ingredients, set by IngredientNeeds;
+	// nil until it runs.
+	needs map[int]bool
 }
 
 // Price checks the draft against the store's products and prices it
@@ -95,37 +110,20 @@ func (d OrderDraft) Price(products map[uuid.UUID]Product, limit DiscountLimit) (
 	for i, l := range d.lines {
 		field := fmt.Sprintf("lines[%d].", i)
 		prod, ok := products[l.ProductID]
-		switch {
-		case !ok || !prod.Sellable:
-			f.add(field+"productId", "Sản phẩm không còn bán")
-			continue
-		case prod.Tracking == TrackingSerial && l.SerialUnitID == nil:
-			f.add(field+"serialUnitId", "Hãy chọn máy cần bán")
-			continue
-		case prod.Tracking != TrackingSerial && l.SerialUnitID != nil:
-			f.add(field+"serialUnitId", "Sản phẩm này không bán theo serial")
-			continue
-		case prod.Tracking != TrackingNone && prod.Tracking != TrackingQuantity && prod.Tracking != TrackingSerial:
-			f.add(field+"productId", "Sản phẩm không bán được")
-			continue
-		case prod.SellPrice != l.UnitPrice:
-			moved = append(moved, kernel.FieldError{Field: field + "unitPrice",
-				Message: "Giá mới: " + prod.SellPrice.String()})
+		var line Line
+		if d.saved != nil {
+			line, ok = priceSaved(&f, field, d.saved[i], prod, ok)
+		} else {
+			line, ok = priceLine(&f, &moved, field, l, prod, ok)
 		}
-		total, err := l.Quantity.MulMoney(l.UnitPrice)
-		if err != nil || total > maxAmount {
-			f.add(field+"quantity", "Thành tiền quá lớn")
+		if !ok {
 			continue
 		}
-		p.lines = append(p.lines, Line{
-			LineNo: l.LineNo, ProductID: l.ProductID, ProductName: prod.Name, Unit: prod.Unit,
-			Tracking: prod.Tracking, Quantity: l.Quantity, UnitPrice: l.UnitPrice, LineTotal: total,
-			SerialUnitID: l.SerialUnitID,
-		})
+		p.lines = append(p.lines, line)
 		if l.SerialUnitID != nil {
 			p.warranty[l.LineNo] = prod.WarrantyMonths
 		}
-		p.subtotal += total // at most 200 × 100 billion: no overflow
+		p.subtotal += line.LineTotal // at most 200 × 100 billion: no overflow
 	}
 	if err := f.err(); err != nil {
 		return PricedOrder{}, err
@@ -159,6 +157,69 @@ func (d OrderDraft) Price(products map[uuid.UUID]Product, limit DiscountLimit) (
 			"Khách trả %s đ nhưng đơn là %s đ.", paid, total))
 	}
 	return p, nil
+}
+
+// priceLine checks a line of the till against its product (ok: found in
+// the store) and prices it with its options (UC-10, UC-16). A price that
+// moved is added to moved (Q1); other problems to f, returning false.
+func priceLine(f *fieldErrors, moved *[]kernel.FieldError, field string, l DraftLine, prod Product, ok bool) (Line, bool) {
+	switch {
+	case !ok || !prod.Sellable:
+		f.add(field+"productId", "Sản phẩm không còn bán")
+		return Line{}, false
+	case prod.Tracking == TrackingSerial && l.SerialUnitID == nil:
+		f.add(field+"serialUnitId", "Hãy chọn máy cần bán")
+		return Line{}, false
+	case prod.Tracking != TrackingSerial && l.SerialUnitID != nil:
+		f.add(field+"serialUnitId", "Sản phẩm này không bán theo serial")
+		return Line{}, false
+	case prod.Tracking != TrackingNone && prod.Tracking != TrackingQuantity && prod.Tracking != TrackingSerial:
+		f.add(field+"productId", "Sản phẩm không bán được")
+		return Line{}, false
+	}
+	opts, delta, problem := prod.chooseOptions(l.OptionIDs)
+	if problem != "" {
+		f.add(field+"optionIds", problem)
+		return Line{}, false
+	}
+	if price := prod.SellPrice + delta; price != l.UnitPrice {
+		*moved = append(*moved, kernel.FieldError{Field: field + "unitPrice", Message: "Giá mới: " + price.String()})
+	}
+	total, err := l.Quantity.MulMoney(l.UnitPrice)
+	if err != nil || total > maxAmount {
+		f.add(field+"quantity", "Thành tiền quá lớn")
+		return Line{}, false
+	}
+	return Line{
+		LineNo: l.LineNo, ProductID: l.ProductID, ProductName: prod.Name, Unit: prod.Unit,
+		Tracking: prod.Tracking, Quantity: l.Quantity, UnitPrice: l.UnitPrice, LineTotal: total,
+		SerialUnitID: l.SerialUnitID, Options: opts, recipe: prod.Recipe,
+	}, true
+}
+
+// priceSaved takes a line of an open order as it was saved: its name,
+// price and options then, so a product no longer sold is still paid for
+// (M7 plan Q11). What it takes from stock is the product's recipe now
+// (BR-14).
+func priceSaved(f *fieldErrors, field string, l OpenLine, prod Product, ok bool) (Line, bool) {
+	switch {
+	case !ok:
+		f.add(field+"productId", "Không tìm thấy sản phẩm ở cửa hàng")
+		return Line{}, false
+	case prod.Tracking != TrackingNone && prod.Tracking != TrackingQuantity:
+		f.add(field+"productId", "Đơn theo bàn không bán hàng có serial")
+		return Line{}, false
+	}
+	total, err := l.Quantity.MulMoney(l.UnitPrice)
+	if err != nil || total > maxAmount {
+		f.add(field+"quantity", "Thành tiền quá lớn")
+		return Line{}, false
+	}
+	return Line{
+		LineNo: l.LineNo, ProductID: l.ProductID, ProductName: l.ProductName, Unit: l.Unit,
+		Tracking: prod.Tracking, Quantity: l.Quantity, UnitPrice: l.UnitPrice, LineTotal: total,
+		Options: slices.Clone(l.Options), recipe: prod.Recipe,
+	}, true
 }
 
 // Lines returns the priced lines, without cost yet.
@@ -247,6 +308,9 @@ type Completion struct {
 	Costs map[int]LineCost
 	// Serials holds the unit of every serial line, by line number.
 	Serials map[int]SerialCost
+	// Ingredients holds the cost of a serving's ingredients for every line
+	// IngredientNeeds found taking some, by line number (UC-11).
+	Ingredients map[int]LineCost
 	// Customer is the draft's customer as they are now, nil without one.
 	Customer *Customer
 }
@@ -275,9 +339,21 @@ func (p PricedOrder) Complete(c Completion) (Order, error) {
 	if (d.customer == nil) != (c.Customer == nil) || (d.customer != nil && *d.customer != c.Customer.ID) {
 		return Order{}, fmt.Errorf("sales: customer %v given for draft customer %v", c.Customer, d.customer)
 	}
+	if p.needs == nil && p.mayNeedIngredients() {
+		return Order{}, errors.New("sales: complete before IngredientNeeds")
+	}
+	for no := range c.Ingredients {
+		if !p.needs[no] {
+			return Order{}, fmt.Errorf("sales: line %d: ingredient cost given for no ingredients", no)
+		}
+	}
 	day := kernel.BusinessDate(c.At)
 	lines := make([]Line, len(p.lines))
 	for i, l := range p.lines {
+		ing, ok := c.Ingredients[l.LineNo]
+		if ok != p.needs[l.LineNo] || ing.UnitCost < 0 || (ing.Missing && ing.UnitCost != 0) {
+			return Order{}, fmt.Errorf("sales: line %d: ingredient cost given %v (%+v)", l.LineNo, ok, ing)
+		}
 		unit, ok := c.Serials[l.LineNo]
 		if ok != (l.Tracking == TrackingSerial) || (ok && (unit.Serial == "" || unit.UnitCost < 0)) {
 			return Order{}, fmt.Errorf("sales: line %d: unit given %v (%+v) for tracking %d", l.LineNo, ok, unit, l.Tracking)
@@ -289,7 +365,7 @@ func (p PricedOrder) Complete(c Completion) (Order, error) {
 				until := day.AddMonthsClamped(m)
 				l.WarrantyUntil = &until
 			}
-			lines[i] = l
+			lines[i] = l.addCost(ing)
 			continue
 		}
 		cost, ok := c.Costs[l.LineNo]
@@ -300,7 +376,7 @@ func (p PricedOrder) Complete(c Completion) (Order, error) {
 			return Order{}, fmt.Errorf("sales: line %d: bad cost %+v", l.LineNo, cost)
 		}
 		l.UnitCost, l.CostMissing = cost.UnitCost, cost.Missing
-		lines[i] = l
+		lines[i] = l.addCost(ing)
 	}
 	return Order{OrderState{
 		ID: d.id, HouseholdID: c.HouseholdID, StoreID: c.StoreID, Number: OrderNumber(day, c.Seq),
@@ -309,6 +385,25 @@ func (p PricedOrder) Complete(c Completion) (Order, error) {
 		CreatedBy: c.By, CreatedAt: c.At, CompletedBy: &c.By, CompletedAt: &c.At,
 		Lines: lines, Payments: d.payments,
 	}}, nil
+}
+
+// mayNeedIngredients reports whether a line has a recipe or options, whose
+// ingredients IngredientNeeds must work out before Complete.
+func (p PricedOrder) mayNeedIngredients() bool {
+	return slices.ContainsFunc(p.lines, func(l Line) bool { return len(l.recipe) > 0 || len(l.Options) > 0 })
+}
+
+// addCost adds what a serving's ingredients cost to the line's own cost
+// (M7 plan Q8). An ingredient without a cost leaves the whole line without
+// one (BR-28), stored as 0.
+func (l Line) addCost(ing LineCost) Line {
+	switch {
+	case ing.Missing || l.CostMissing:
+		l.UnitCost, l.CostMissing = 0, l.CostMissing || ing.Missing
+	default:
+		l.UnitCost += ing.UnitCost // both far below int64 limits
+	}
+	return l
 }
 
 // OrderState is the stored form of an Order.
@@ -343,6 +438,21 @@ func (s OrderState) SerialLines() []Line {
 		}
 	}
 	return out
+}
+
+// OptionIDs lists the options the order's lines took, each once (UC-10).
+func (s OrderState) OptionIDs() []uuid.UUID {
+	var ids []uuid.UUID
+	seen := map[uuid.UUID]bool{}
+	for _, l := range s.Lines {
+		for _, o := range l.Options {
+			if !seen[o.OptionID] {
+				seen[o.OptionID] = true
+				ids = append(ids, o.OptionID)
+			}
+		}
+	}
+	return ids
 }
 
 // DepositIDs lists the deposits the order took off.

@@ -122,7 +122,7 @@
       "label": "StockItem",
       "symbol": "internal/inventory/app.StockItem",
       "file": "internal/inventory/app/ports.go",
-      "line": 197,
+      "line": 200,
       "description": "Kiểu đọc của app (không phải domain): một dòng màn Tồn kho — sản phẩm, đơn vị, nhóm, trạng thái, min_stock, tồn, giá vốn, cờ Sắp hết.",
       "status": "implemented"
     },
@@ -376,7 +376,7 @@
       "name": "StockItem",
       "symbol": "internal/inventory/app.StockItem",
       "file": "internal/inventory/app/ports.go",
-      "line": 197,
+      "line": 200,
       "description": "Một dòng màn Tồn kho (kiểu đọc của app).",
       "fields": [
         {

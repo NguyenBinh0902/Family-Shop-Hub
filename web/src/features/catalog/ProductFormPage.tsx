@@ -1,5 +1,6 @@
+import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 
 import { ChoiceCard } from '@/components/form/ChoiceCard'
 import { Field } from '@/components/form/Field'
@@ -9,15 +10,19 @@ import { fieldError, formError } from '@/components/form/serverErrors'
 import { Button } from '@/components/ui/button'
 import { useStore, type Store } from '@/features/stores/api'
 import { errorMessage } from '@/lib/api/client'
+import { can } from '@/lib/permissions'
 import { parseMoneyInput, parseQuantityInput } from '@/lib/quantity'
 
 import {
   useAttributes,
   useCategories,
   useCreateCategory,
+  useOptionGroups,
   useProduct,
   useProductAction,
+  useProductOptionGroups,
   useSaveProduct,
+  useSetProductOptionGroups,
   type AttributeDefinition,
   type Product,
   type ProductInput,
@@ -47,22 +52,44 @@ export function ProductFormPage() {
   const { storeId = '', productId } = useParams()
   const store = useStore(storeId)
   const product = useProduct(storeId, productId)
-  if (store.isPending || (productId && product.isPending)) {
+  // Options and recipes are for those who manage the catalog (M7 plan §6).
+  const fnbOptions =
+    !!store.data &&
+    store.data.capabilities.includes('fnb.options') &&
+    can(store.data.role, 'catalog.manage')
+  const links = useProductOptionGroups(storeId, productId ?? '', fnbOptions && !!productId)
+  if (store.isPending || (productId && product.isPending) || links.isLoading) {
     return <p className="text-muted-foreground p-4">Đang tải…</p>
   }
-  const err = store.error ?? product.error
+  const err = store.error ?? product.error ?? links.error
   if (err || !store.data) return <p className="text-destructive p-4">{errorMessage(err)}</p>
   // Keyed so the form restarts from the saved values after a status change.
   return (
-    <ProductForm key={product.data?.updatedAt ?? 'new'} store={store.data} product={product.data} />
+    <ProductForm
+      key={product.data?.updatedAt ?? 'new'}
+      store={store.data}
+      product={product.data}
+      groupIds={links.data?.groupIds ?? []}
+    />
   )
 }
 
-function ProductForm({ store, product }: { store: Store; product: Product | undefined }) {
+function ProductForm({
+  store,
+  product,
+  groupIds: savedGroupIds,
+}: {
+  store: Store
+  product: Product | undefined
+  groupIds: string[]
+}) {
   const navigate = useNavigate()
   const categories = useCategories(store.id)
   const attributes = useAttributes(store.id)
   const save = useSaveProduct(store.id, product?.id)
+  const link = useSetProductOptionGroups(store.id)
+  // UC-10: the option groups of the dish, saved right after the product.
+  const [groupIds, setGroupIds] = useState(savedGroupIds)
   const [form, setForm] = useState({
     stockTracking: product?.stockTracking ?? 'NONE',
     name: product?.name ?? '',
@@ -78,6 +105,14 @@ function ProductForm({ store, product }: { store: Store; product: Product | unde
   // M6 plan Q14: months of warranty for serial products of stores with serial.warranty.
   const hasWarranty =
     form.stockTracking === 'SERIAL' && store.capabilities.includes('serial.warranty')
+  const manages = can(store.role, 'catalog.manage')
+  const hasOptions = manages && store.capabilities.includes('fnb.options')
+  // UC-11: only a dish without stock of its own has a recipe (M7 plan Q7).
+  const hasRecipe =
+    manages &&
+    !!product &&
+    product.stockTracking === 'NONE' &&
+    store.capabilities.includes('fnb.recipe')
   const [localError, setLocalError] = useState<Partial<Record<string, string>>>({})
   const error = (field: string) => localError[field] ?? fieldError(save.error, field)
   const choices = trackingChoices.filter(
@@ -112,9 +147,18 @@ function ProductForm({ store, product }: { store: Store; product: Product | unde
     if (form.sku.trim()) body.sku = form.sku
     if (form.stockTracking === 'QUANTITY' && minStock) body.minStock = minStock
     if (hasWarranty && months) body.warrantyMonths = Number(months)
+    const offersOptions = hasOptions && form.stockTracking !== 'SERIAL'
+    const groupsChanged = groupIds.join() !== savedGroupIds.join()
     save.mutate(body, {
-      onSuccess: () => {
-        void navigate(`/stores/${store.id}/products`)
+      onSuccess: (saved) => {
+        const done = () => {
+          void navigate(`/stores/${store.id}/products`)
+        }
+        if (!offersOptions || !groupsChanged) {
+          done()
+          return
+        }
+        link.mutate({ productId: saved.id, groupIds }, { onSuccess: done })
       },
     })
   }
@@ -255,13 +299,124 @@ function ProductForm({ store, product }: { store: Store; product: Product | unde
             }}
           />
         ))}
+        {hasOptions && form.stockTracking !== 'SERIAL' && (
+          <OptionLinks
+            storeId={store.id}
+            value={groupIds}
+            error={fieldError(link.error, 'groupIds') ?? formError(link.error)}
+            onChange={setGroupIds}
+          />
+        )}
+        {hasRecipe && (
+          <Button asChild variant="outline" className="h-11">
+            <Link to={`/stores/${store.id}/products/${product.id}/recipe`}>Công thức</Link>
+          </Button>
+        )}
         <FormError message={formError(save.error)} />
-        <Button type="submit" className="h-11 text-base" disabled={save.isPending}>
+        <Button
+          type="submit"
+          className="h-11 text-base"
+          disabled={save.isPending || link.isPending}
+        >
           {product ? 'Lưu thay đổi' : 'Thêm sản phẩm'}
         </Button>
       </form>
       {product && <ProductActions storeId={store.id} product={product} />}
     </section>
+  )
+}
+
+/**
+ * UC-10: the option groups a dish offers at the till, in order: pick from
+ * the store's groups, ↑ ↓ to order, × to take one off.
+ */
+function OptionLinks(props: {
+  storeId: string
+  value: string[]
+  error?: string
+  onChange: (ids: string[]) => void
+}) {
+  const groups = useOptionGroups(props.storeId).data ?? []
+  const name = new Map(groups.map((g) => [g.id, g.name]))
+  const free = groups.filter((g) => !props.value.includes(g.id))
+  const swap = (i: number, by: -1 | 1) => {
+    const ids = [...props.value]
+    ;[ids[i], ids[i + by]] = [ids[i + by], ids[i]]
+    props.onChange(ids)
+  }
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1.5 text-sm font-medium">Tùy chọn món</legend>
+      {props.value.length > 0 && (
+        <ul className="flex flex-col divide-y rounded-xl border">
+          {props.value.map((id, i) => (
+            <li key={id} className="flex min-h-12 items-center gap-1 pl-3">
+              <span className="min-w-0 flex-1 truncate">
+                {name.get(id) ?? 'Nhóm đã ngưng dùng'}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                className="size-11"
+                aria-label={`Đưa ${name.get(id) ?? ''} lên`}
+                disabled={i === 0}
+                onClick={() => {
+                  swap(i, -1)
+                }}
+              >
+                <ArrowUp aria-hidden />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="size-11"
+                aria-label={`Đưa ${name.get(id) ?? ''} xuống`}
+                disabled={i === props.value.length - 1}
+                onClick={() => {
+                  swap(i, 1)
+                }}
+              >
+                <ArrowDown aria-hidden />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="size-11"
+                aria-label={`Bỏ ${name.get(id) ?? ''}`}
+                onClick={() => {
+                  props.onChange(props.value.filter((x) => x !== id))
+                }}
+              >
+                <X aria-hidden />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {free.length > 0 && (
+        <select
+          aria-label="Thêm nhóm tùy chọn"
+          className="border-input bg-background h-11 rounded-lg border px-3 text-base"
+          value=""
+          onChange={(e) => {
+            if (e.target.value) props.onChange([...props.value, e.target.value])
+          }}
+        >
+          <option value="">+ Thêm nhóm tùy chọn</option>
+          {free.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {groups.length === 0 && (
+        <p className="text-muted-foreground text-sm">
+          Chưa có nhóm tùy chọn: tạo ở Sản phẩm → Tùy chọn.
+        </p>
+      )}
+      {props.error && <p className="text-destructive text-sm">{props.error}</p>}
+    </fieldset>
   )
 }
 

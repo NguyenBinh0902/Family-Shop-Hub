@@ -11,7 +11,8 @@
       "operationId": "getPosCatalog"
     },
     "useCases": [
-      "UC-16"
+      "UC-16",
+      "UC-10"
     ],
     "contexts": [
       "sales",
@@ -21,7 +22,7 @@
       "platform"
     ],
     "status": "implemented",
-    "updatedAt": "2026-12-19",
+    "updatedAt": "2026-12-31",
     "commit": "0ee7545"
   },
   "nodes": [
@@ -101,7 +102,7 @@
       "label": "StoreInfo",
       "symbol": "internal/sales/app.StoreInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 64,
+      "line": 67,
       "description": "Cửa hàng và tài khoản/ví nhận tiền (tên + 4 số cuối).",
       "status": "implemented"
     },
@@ -125,7 +126,7 @@
       "label": "ProductInfo",
       "symbol": "internal/sales/app.ProductInfo",
       "file": "internal/sales/app/ports.go",
-      "line": 72,
+      "line": 75,
       "description": "Menu của cửa hàng: nhóm theo thứ tự sắp xếp, sản phẩm ACTIVE và isSellable.",
       "status": "implemented"
     },
@@ -137,9 +138,9 @@
       "label": "catalog.Products",
       "symbol": "internal/sales/adapter/catalog.Products.Menu",
       "file": "internal/sales/adapter/catalog/catalog.go",
-      "line": 56,
+      "line": 90,
       "signature": "func (p Products) Menu(ctx context.Context, householdID, storeID uuid.UUID) (app.Menu, error)",
-      "description": "Đổi nhóm và sản phẩm của catalog sang kiểu của sales; bỏ sản phẩm serial (Q9).",
+      "description": "Đổi nhóm và sản phẩm của catalog sang kiểu của sales; bỏ sản phẩm serial (Q9). Kèm nhóm tùy chọn đang dùng của từng món (UC-10).",
       "status": "implemented"
     },
     {
@@ -150,7 +151,7 @@
       "label": "catalog ProductInfo.Menu",
       "symbol": "internal/catalog/app.ProductInfo.Menu",
       "file": "internal/catalog/app/product_info.go",
-      "line": 35,
+      "line": 37,
       "signature": "func (pi ProductInfo) Menu(ctx context.Context, householdID, storeID uuid.UUID) (Menu, error)",
       "description": "Mới: nhóm của cửa hàng và sản phẩm đang bán, xếp theo tên không dấu.",
       "status": "implemented"
@@ -163,7 +164,7 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 109,
+      "line": 126,
       "description": "Tồn hiện tại của sản phẩm QUANTITY.",
       "status": "implemented"
     },
@@ -175,7 +176,7 @@
       "label": "inventory.Stock",
       "symbol": "internal/sales/adapter/inventory.Stock.Levels",
       "file": "internal/sales/adapter/inventory/inventory.go",
-      "line": 74,
+      "line": 84,
       "signature": "func (s Stock) Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)",
       "description": "Gọi StockService.Levels.",
       "status": "implemented"
@@ -188,9 +189,25 @@
       "label": "StockService.Levels",
       "symbol": "internal/inventory/app.(*StockService).Levels",
       "file": "internal/inventory/app/stock_service.go",
-      "line": 133,
+      "line": 157,
       "signature": "func (s *StockService) Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)",
       "description": "Mới: tồn mọi sản phẩm QUANTITY của cửa hàng (chưa nhập thì 0), không khóa, không giá vốn.",
+      "status": "implemented"
+    },
+    {
+      "id": "x.options",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "catalog",
+      "label": "ProductInfo.OptionGroups",
+      "symbol": "internal/catalog/app.ProductInfo.OptionGroups",
+      "file": "internal/catalog/app/product_info.go",
+      "line": 75,
+      "signature": "func (pi ProductInfo) OptionGroups(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]domain.OptionGroup, error)",
+      "description": "Nhóm tùy chọn đang dùng của các món, theo thứ tự gắn, kèm lựa chọn đang dùng (UC-10).",
+      "rules": [
+        "UC-10"
+      ],
       "status": "implemented"
     }
   ],
@@ -351,6 +368,15 @@
       "order": 4,
       "path": "error",
       "condition": "cửa hàng không có core.pos"
+    },
+    {
+      "id": "e19",
+      "from": "ad.catalog",
+      "to": "x.options",
+      "label": "OptionGroups(ids món)",
+      "order": 9,
+      "path": "happy",
+      "group": "read"
     }
   ],
   "groups": [
@@ -414,7 +440,14 @@
       "text": "POS chỉ hiện sản phẩm ACTIVE, isSellable, không serial.",
       "symbol": "internal/sales/adapter/catalog.Products.Menu",
       "file": "internal/sales/adapter/catalog/catalog.go",
-      "line": 56
+      "line": 90
+    },
+    {
+      "id": "UC-10",
+      "text": "POS nhận nhóm tùy chọn của món: radio cho chọn một, checkbox cho chọn nhiều với số tối đa.",
+      "symbol": "internal/sales/adapter/catalog.Products.Menu",
+      "file": "internal/sales/adapter/catalog/catalog.go",
+      "line": 90
     }
   ]
 }
