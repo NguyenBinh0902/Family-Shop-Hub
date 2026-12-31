@@ -17,6 +17,8 @@ export type CartLine = {
   serial?: string
   /** UC-10: the options chosen, in the till's order; in unitPrice already. */
   options?: CartOption[]
+  /** UC-17: a line saved on an open order keeps its price (M7 Q11). */
+  lineNo?: number
 }
 
 export type CartOption = { optionId: string; name: string; priceDelta: number }
@@ -28,6 +30,12 @@ export type CartOption = { optionId: string; name: string; priceDelta: number }
  */
 export function lineKey(l: CartLine): string {
   if (l.serialUnitId) return l.serialUnitId
+  // Two saved lines may be the same dish, after tables are merged.
+  return l.lineNo === undefined ? dishKey(l) : `${dishKey(l)}#${String(l.lineNo)}`
+}
+
+/** The dish a line is: the product and its options. */
+function dishKey(l: CartLine): string {
   const ids = (l.options ?? []).map((o) => o.optionId).sort()
   return ids.length ? `${l.productId}/${ids.join(',')}` : l.productId
 }
@@ -96,10 +104,11 @@ export function addOne(lines: CartLine[], p: PosProduct, options: CartOption[] =
     quantity: '1',
     ...(options.length ? { options } : {}),
   }
-  const key = lineKey(line)
-  const i = lines.findIndex((l) => lineKey(l) === key)
+  // One more of a dish already saved on a table goes on its line.
+  const key = dishKey(line)
+  const i = lines.findIndex((l) => !l.serialUnitId && dishKey(l) === key)
   if (i < 0) return [...lines, line]
-  return setQuantity(lines, key, String(Math.floor(Number(lines[i].quantity)) + 1))
+  return setQuantity(lines, lineKey(lines[i]), String(Math.floor(Number(lines[i].quantity)) + 1))
 }
 
 /** The options the groups offer, by id, as a cart line keeps them. */
@@ -130,7 +139,8 @@ export function remove(lines: CartLine[], key: string): CartLine[] {
 export function reprice(lines: CartLine[], products: PosProduct[]): CartLine[] {
   return lines.map((l) => {
     const p = products.find((x) => x.id === l.productId)
-    if (!p) return l
+    // A saved line keeps the price it was ordered at (M7 Q11).
+    if (!p || l.lineNo !== undefined) return l
     // An option no longer offered keeps its old price: the server says why.
     const now = optionsById(p.optionGroups)
     const options = l.options?.map((o) => now.get(o.optionId) ?? o)

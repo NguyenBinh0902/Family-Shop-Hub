@@ -31,6 +31,8 @@ import {
 import { ReceiptFormPage } from '@/features/inventory/ReceiptFormPage'
 import { StockPage } from '@/features/inventory/StockPage'
 import { OrderPage, OrdersPage } from '@/features/sales/OrderPages'
+import { TableOrderRoute } from '@/features/sales/TableOrderPage'
+import { TablesEditPage, TablesPage } from '@/features/sales/TablesPage'
 import { PosPage } from '@/features/sales/PosPage'
 import { CashBookPage } from '@/features/cashbook/CashBookPage'
 import { CashEntryPage } from '@/features/cashbook/CashEntryPage'
@@ -80,6 +82,10 @@ export const router = createBrowserRouter([
           { path: 'stores/:storeId/option-groups/new', element: <OptionGroupFormPage /> },
           { path: 'stores/:storeId/option-groups/:groupId', element: <OptionGroupFormPage /> },
           { path: 'stores/:storeId/pos', element: <PosPage /> },
+          { path: 'stores/:storeId/tables', element: <TablesPage /> },
+          { path: 'stores/:storeId/tables/edit', element: <TablesEditPage /> },
+          { path: 'stores/:storeId/tables/:tableId', element: <TableOrderRoute /> },
+          { path: 'stores/:storeId/open-orders/:orderId', element: <TableOrderRoute /> },
           { path: 'stores/:storeId/orders', element: <OrdersPage /> },
           { path: 'stores/:storeId/orders/:orderId', element: <OrderPage /> },
           { path: 'stores/:storeId/stock', element: <StockPage /> },

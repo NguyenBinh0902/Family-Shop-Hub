@@ -150,3 +150,141 @@ test('M7: options and recipe → sell L + pearls → receipt and stock', async (
   expect(left('Sữa tươi')).toBe('800')
   expect(left('Trân châu đen')).toBe('970')
 })
+
+/**
+ * M7 at 360 px, restaurant: tables, an order saved at table 3 that leaves
+ * stock alone, a second phone that saves first (409), move to table 4,
+ * merge it into table 1, pay part on its own, pay the rest, delete another
+ * table's order (UC-17, BR-35, M7 Q2, Q4, Q11).
+ */
+test('M7: tables → save → 409 → move → merge → split → pay → delete', async ({ page }) => {
+  await page.goto('/register')
+  await fill(page, {
+    'Họ tên': 'Chủ Quán Phở',
+    'Số điện thoại': randomPhone(),
+    'Mật khẩu': password,
+    'Tên hộ kinh doanh': 'Hộ Quán Phở',
+  })
+  await page.getByRole('button', { name: 'Đăng ký' }).click()
+  const store = await createStore(page, 'Quán ăn', 'Phở Gánh', 'Cam')
+  await fill(page, { 'Tên hộ kinh doanh': 'HKD Phở', 'Người đứng tên': 'Chủ Quán Phở' })
+  await page.getByRole('button', { name: 'Lưu chủ thể' }).click()
+  await expect(page.getByRole('radio', { name: 'HKD Phở' })).toBeVisible()
+  await store.finish()
+  const tabs = page.getByRole('navigation', { name: 'Chức năng cửa hàng' })
+
+  await tabs.getByRole('link', { name: 'Sản phẩm' }).click()
+  for (const [name, price] of [
+    ['Phở bò', '50000'],
+    ['Trà đá', '5000'],
+  ]) {
+    await page.getByRole('link', { name: 'Thêm sản phẩm' }).click()
+    await fill(page, { 'Tên sản phẩm': name, 'Đơn vị tính': 'phần', 'Giá bán': price })
+    await page.getByRole('button', { name: 'Thêm sản phẩm' }).click()
+    await expect(page.getByRole('link', { name: new RegExp(name) })).toBeVisible()
+  }
+
+  // Q2, Q10: Bán hàng opens the tables; the manager adds four.
+  await tabs.getByRole('link', { name: 'Bán hàng' }).click()
+  await expect(page.getByRole('heading', { name: 'Bàn' })).toBeVisible()
+  await page.getByRole('link', { name: 'Sửa bàn' }).click()
+  for (const n of ['Bàn 1', 'Bàn 2', 'Bàn 3', 'Bàn 4']) {
+    await page.getByLabel('Tên bàn mới').fill(n)
+    await page.getByRole('button', { name: 'Thêm bàn' }).click()
+    await expect(page.getByLabel(`Tên ${n}`)).toBeVisible()
+  }
+  await expectNoHorizontalScroll(page)
+  await shot(page, 'm7-8-tables-edit')
+  await page.getByRole('link', { name: 'Về màn bàn' }).click()
+  const tables = page.getByRole('list', { name: 'Các bàn' })
+  const table = (n: string) => tables.getByRole('link', { name: new RegExp(`^${n}`) })
+
+  // BR-35: two phở and a tea at table 3, saved; it stays open.
+  await table('Bàn 3').click()
+  await expect(page.getByRole('heading', { name: 'Bàn 3' })).toBeVisible()
+  const pho = page.getByRole('button', { name: /^Phở bò/ })
+  const tea = page.getByRole('button', { name: /^Trà đá/ })
+  await pho.click()
+  await pho.click()
+  await tea.click()
+  await expect(page.getByRole('button', { name: 'Xem món của bàn' })).toContainText(
+    /chưa lưu\s*105\.000/,
+  )
+  await page.getByRole('button', { name: 'Lưu đơn' }).first().click()
+  await expect(page.getByText('Đã lưu đơn.')).toBeVisible()
+  await expectNoHorizontalScroll(page)
+  await shot(page, 'm7-9-table-order')
+
+  // A second phone saves first: this one is told and loads the order again.
+  const other = await page.context().newPage()
+  await other.goto(page.url())
+  await other.getByRole('button', { name: /^Trà đá/ }).click()
+  await other.getByRole('button', { name: 'Lưu đơn' }).first().click()
+  await expect(other.getByText('Đã lưu đơn.')).toBeVisible()
+  await other.close()
+  await pho.click()
+  await page.getByRole('button', { name: 'Lưu đơn' }).first().click()
+  await expect(page.getByText(/Đơn vừa được sửa ở máy khác/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Xem món của bàn' })).toContainText(/110\.000/)
+  await shot(page, 'm7-10-conflict')
+
+  // Move to table 4.
+  await page.getByRole('button', { name: 'Thao tác với đơn' }).click()
+  await shot(page, 'm7-11-actions')
+  await page.getByRole('button', { name: 'Chuyển bàn' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Bàn 4' }).click()
+  await expect(page.getByRole('heading', { name: 'Bàn 4' })).toBeVisible()
+
+  // Table 1 has a tea; table 4 is merged into it.
+  await page.getByRole('link', { name: 'Về màn bàn' }).click()
+  await expect(table('Bàn 3')).toContainText('Trống')
+  await expect(table('Bàn 4')).toContainText('110.000')
+  await table('Bàn 1').click()
+  await tea.click()
+  await page.getByRole('button', { name: 'Lưu đơn' }).first().click()
+  await expect(page.getByText('Đã lưu đơn.')).toBeVisible()
+  await page.getByRole('button', { name: 'Thao tác với đơn' }).click()
+  await page.getByRole('button', { name: 'Gộp bàn' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /Bàn 4/ }).click()
+  await expect(page.getByText('Đã gộp Bàn 4 vào Bàn 1.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Xem món của bàn' })).toContainText(/115\.000/)
+
+  // Q4: one phở paid on its own, then the rest.
+  await page.getByRole('button', { name: 'Thao tác với đơn' }).click()
+  await page.getByRole('button', { name: 'Tách đơn' }).click()
+  await page.getByLabel('Tách Phở bò').fill('1')
+  await expectNoHorizontalScroll(page)
+  await shot(page, 'm7-12-split')
+  await page.getByRole('button', { name: 'Thanh toán riêng' }).click()
+  await expect(page.getByText(/Cần thu/)).toBeVisible()
+  await page.getByRole('button', { name: 'Đủ tiền' }).click()
+  await page.getByRole('button', { name: /Hoàn tất 50\.000/ }).click()
+  await expect(page.getByRole('heading', { name: /Đã bán · Đơn/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Về màn bàn' }).click()
+  await expect(table('Bàn 1')).toContainText('65.000')
+  await table('Bàn 1').click()
+  await page.getByRole('button', { name: 'Thanh toán' }).first().click()
+  await page.getByRole('button', { name: 'Đủ tiền' }).click()
+  await page.getByRole('button', { name: /Hoàn tất 65\.000/ }).click()
+  await expect(page.getByRole('heading', { name: /Đã bán · Đơn/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Về màn bàn' }).click()
+  await expect(table('Bàn 1')).toContainText('Trống')
+
+  // Table 2's order is deleted.
+  await table('Bàn 2').click()
+  await tea.click()
+  await page.getByRole('button', { name: 'Lưu đơn' }).first().click()
+  await expect(page.getByText('Đã lưu đơn.')).toBeVisible()
+  page.once('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Thao tác với đơn' }).click()
+  await page.getByRole('button', { name: 'Hủy đơn mở' }).click()
+  await expect(page.getByRole('heading', { name: 'Bàn' })).toBeVisible()
+  await expect(table('Bàn 2')).toContainText('Trống')
+  await expectNoHorizontalScroll(page)
+  await shot(page, 'm7-13-tables')
+
+  // Two sales today: the part paid on its own and the rest.
+  await page.getByRole('link', { name: 'Đơn hôm nay' }).click()
+  await expect(page.getByText(/^50\.000\s₫$/)).toBeVisible()
+  await expect(page.getByText(/^65\.000\s₫$/)).toBeVisible()
+})
