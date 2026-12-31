@@ -10,6 +10,7 @@ import { fieldError, formError } from '@/components/form/serverErrors'
 import { Button } from '@/components/ui/button'
 import { useStore, type Store } from '@/features/stores/api'
 import { errorMessage } from '@/lib/api/client'
+import { can } from '@/lib/permissions'
 import { parseMoneyInput, parseQuantityInput } from '@/lib/quantity'
 
 import {
@@ -51,7 +52,11 @@ export function ProductFormPage() {
   const { storeId = '', productId } = useParams()
   const store = useStore(storeId)
   const product = useProduct(storeId, productId)
-  const fnbOptions = store.data?.capabilities.includes('fnb.options') ?? false
+  // Options and recipes are for those who manage the catalog (M7 plan §6).
+  const fnbOptions =
+    !!store.data &&
+    store.data.capabilities.includes('fnb.options') &&
+    can(store.data.role, 'catalog.manage')
   const links = useProductOptionGroups(storeId, productId ?? '', fnbOptions && !!productId)
   if (store.isPending || (productId && product.isPending) || links.isLoading) {
     return <p className="text-muted-foreground p-4">Đang tải…</p>
@@ -100,10 +105,14 @@ function ProductForm({
   // M6 plan Q14: months of warranty for serial products of stores with serial.warranty.
   const hasWarranty =
     form.stockTracking === 'SERIAL' && store.capabilities.includes('serial.warranty')
-  const hasOptions = store.capabilities.includes('fnb.options')
+  const manages = can(store.role, 'catalog.manage')
+  const hasOptions = manages && store.capabilities.includes('fnb.options')
   // UC-11: only a dish without stock of its own has a recipe (M7 plan Q7).
   const hasRecipe =
-    !!product && product.stockTracking === 'NONE' && store.capabilities.includes('fnb.recipe')
+    manages &&
+    !!product &&
+    product.stockTracking === 'NONE' &&
+    store.capabilities.includes('fnb.recipe')
   const [localError, setLocalError] = useState<Partial<Record<string, string>>>({})
   const error = (field: string) => localError[field] ?? fieldError(save.error, field)
   const choices = trackingChoices.filter(
