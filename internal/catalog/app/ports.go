@@ -18,6 +18,7 @@ var ErrNotFound = errors.New("catalog: not found")
 type Repos struct {
 	Products   ProductRepository
 	Categories CategoryRepository
+	Options    OptionGroupRepository
 	Stores     StoreInfo
 	Audit      AuditLogger
 }
@@ -93,6 +94,37 @@ type CategoryRepository interface {
 	// SetOrder gives each category its position in ids.
 	SetOrder(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error
 	NextSortOrder(ctx context.Context, householdID, storeID uuid.UUID) (int, error)
+}
+
+// OptionGroupRepository stores option groups with their options and the
+// options' ingredients (UC-10). A group comes with all its options, the
+// archived ones after the active ones. Create and Update return
+// domain.ErrOptionGroupNameTaken for the name of another active group.
+type OptionGroupRepository interface {
+	List(ctx context.Context, householdID, storeID uuid.UUID, withArchived bool) ([]domain.OptionGroup, error)
+	Get(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.OptionGroup, error)
+	GetForUpdate(ctx context.Context, householdID, storeID, id uuid.UUID) (domain.OptionGroup, error)
+	NextSortOrder(ctx context.Context, householdID, storeID uuid.UUID) (int, error)
+	Create(ctx context.Context, g domain.OptionGroup) error
+	// Update saves the group as Replace or Retire left it: options it no
+	// longer has are deleted, unless an order took them meanwhile, in
+	// which case they stay archived.
+	Update(ctx context.Context, g domain.OptionGroup) error
+	// Delete deletes a group never ordered; false when an order took one of
+	// its options since it was read, and nothing changed.
+	Delete(ctx context.Context, householdID, storeID, id uuid.UUID) (bool, error)
+	// SetOrder gives each group its position in ids.
+	SetOrder(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error
+	// Linked returns the active groups of each product among ids, in the
+	// product's order, with their active options only.
+	Linked(ctx context.Context, householdID, storeID uuid.UUID, productIDs []uuid.UUID) (map[uuid.UUID][]domain.OptionGroup, error)
+	// Link replaces the groups of a product with ids, in that order.
+	Link(ctx context.Context, householdID, storeID, productID uuid.UUID, ids []uuid.UUID) error
+	// MarkUsed records that orders took the options (M7 plan Q5).
+	MarkUsed(ctx context.Context, householdID, storeID uuid.UUID, optionIDs []uuid.UUID) error
+	// MarkSeeded records that the store got its sample groups; false when
+	// it had already (M7 plan Q13).
+	MarkSeeded(ctx context.Context, householdID, storeID uuid.UUID, at time.Time) (bool, error)
 }
 
 // AuditLogger records sensitive actions (BR-26). *audit.Writer implements it.

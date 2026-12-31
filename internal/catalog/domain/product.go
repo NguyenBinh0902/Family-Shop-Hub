@@ -44,6 +44,7 @@ type StoreRules struct {
 	QuantityStock bool // capability inv.quantity
 	SerialStock   bool // capability inv.serial
 	Warranty      bool // capability serial.warranty
+	OptionGroups  bool // capability fnb.options (UC-10)
 	Attributes    []AttributeDef
 }
 

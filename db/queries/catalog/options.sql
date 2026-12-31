@@ -10,6 +10,16 @@ SELECT * FROM option_groups
 WHERE household_id = @household_id AND store_id = @store_id AND id = @id
 FOR UPDATE;
 
+-- name: GetOptionGroup :one
+SELECT * FROM option_groups
+WHERE household_id = @household_id AND store_id = @store_id AND id = @id;
+
+-- name: SetOptionGroupOrder :execrows
+-- Sets sort_order to each id's position in ids (0-based).
+UPDATE option_groups g SET sort_order = o.pos - 1
+FROM unnest(@ids::uuid[]) WITH ORDINALITY AS o(id, pos)
+WHERE g.household_id = @household_id AND g.store_id = @store_id AND g.id = o.id;
+
 -- name: NextOptionGroupSortOrder :one
 SELECT coalesce(max(sort_order) + 1, 0)::int FROM option_groups
 WHERE household_id = @household_id AND store_id = @store_id;
@@ -39,6 +49,12 @@ ORDER BY group_id, sort_order, id;
 INSERT INTO options (id, household_id, store_id, group_id, name, price_delta, sort_order)
 VALUES (@id, @household_id, @store_id, @group_id, @name, @price_delta, @sort_order);
 
+-- name: ArchiveGroupOptions :exec
+-- Saving a group first takes all its options out of the unique name index,
+-- so that two options may swap names; each is then written as it ends up.
+UPDATE options SET status = 'ARCHIVED'
+WHERE household_id = @household_id AND store_id = @store_id AND group_id = @group_id;
+
 -- name: UpdateOption :execrows
 UPDATE options SET name = @name, price_delta = @price_delta, sort_order = @sort_order, status = @status
 WHERE household_id = @household_id AND store_id = @store_id AND id = @id;
@@ -63,22 +79,33 @@ WHERE household_id = @household_id AND store_id = @store_id AND option_id = @opt
 INSERT INTO option_ingredients (household_id, store_id, option_id, product_id, quantity)
 SELECT @household_id, @store_id, @option_id, unnest(@product_ids::uuid[]), unnest(@quantities::bigint[]);
 
--- name: MarkOptionsUsed :exec
--- Options on an order, and their groups, are archived from now on instead
--- of deleted (M7 plan Q5).
-WITH marked AS (
-    UPDATE options SET used = true
-    WHERE household_id = @household_id AND store_id = @store_id AND id = ANY(@ids::uuid[]) AND NOT used
-    RETURNING group_id
-)
+-- name: MarkOptionGroupsUsed :exec
+-- The groups of options on an order are archived from now on instead of
+-- deleted (M7 plan Q5). Groups go first: editing a group locks it before
+-- its options, so taking them in the same order cannot deadlock.
 UPDATE option_groups g SET used = true
-WHERE g.household_id = @household_id AND g.store_id = @store_id AND g.id IN (SELECT m.group_id FROM marked m) AND NOT g.used;
+WHERE g.household_id = @household_id AND g.store_id = @store_id AND NOT g.used
+  AND g.id IN (SELECT o.group_id FROM options o
+               WHERE o.household_id = @household_id AND o.store_id = @store_id AND o.id = ANY(@ids::uuid[]));
+
+-- name: MarkOptionsUsed :exec
+UPDATE options SET used = true
+WHERE household_id = @household_id AND store_id = @store_id AND id = ANY(@ids::uuid[]) AND NOT used;
 
 -- name: ListProductOptionGroups :many
 -- The groups linked to some products, in each product's order.
 SELECT product_id, group_id, sort_order FROM product_option_groups
 WHERE household_id = @household_id AND store_id = @store_id AND product_id = ANY(@product_ids::uuid[])
 ORDER BY product_id, sort_order;
+
+-- name: ListLinkedOptionGroups :many
+-- The active groups of some products, in each product's order: what the
+-- till offers and the order checks (UC-10, M7 plan Q6).
+SELECT l.product_id, sqlc.embed(g) FROM product_option_groups l
+JOIN option_groups g ON g.id = l.group_id
+WHERE l.household_id = @household_id AND l.store_id = @store_id AND l.product_id = ANY(@product_ids::uuid[])
+  AND g.status = 'ACTIVE'
+ORDER BY l.product_id, l.sort_order;
 
 -- name: DeleteProductOptionGroups :exec
 DELETE FROM product_option_groups

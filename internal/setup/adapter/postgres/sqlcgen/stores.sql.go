@@ -264,6 +264,45 @@ func (q *Queries) StoreHousehold(ctx context.Context, id uuid.UUID) (uuid.UUID, 
 	return household_id, err
 }
 
+const storesAwaitingOptionSeeds = `-- name: StoresAwaitingOptionSeeds :many
+SELECT f.household_id::uuid AS household_id, f.store_id::uuid AS store_id,
+    f.store_type_code::text AS store_type_code, f.store_type_version::int AS store_type_version
+FROM stores_awaiting_option_seeds() f
+`
+
+type StoresAwaitingOptionSeedsRow struct {
+	HouseholdID      uuid.UUID
+	StoreID          uuid.UUID
+	StoreTypeCode    string
+	StoreTypeVersion int32
+}
+
+// M7 plan Q13: stores of every household without sample option groups yet.
+func (q *Queries) StoresAwaitingOptionSeeds(ctx context.Context) ([]StoresAwaitingOptionSeedsRow, error) {
+	rows, err := q.db.Query(ctx, storesAwaitingOptionSeeds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StoresAwaitingOptionSeedsRow
+	for rows.Next() {
+		var i StoresAwaitingOptionSeedsRow
+		if err := rows.Scan(
+			&i.HouseholdID,
+			&i.StoreID,
+			&i.StoreTypeCode,
+			&i.StoreTypeVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateStore = `-- name: UpdateStore :execrows
 UPDATE stores SET business_entity_id = $3, name = $4, address = $5, phone = $6, color = $7,
     allow_negative_stock = $8, staff_discount_cap_percent = $9, status = $10, closed_at = $11, updated_at = $12

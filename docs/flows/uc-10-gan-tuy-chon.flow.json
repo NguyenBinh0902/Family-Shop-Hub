@@ -1,0 +1,361 @@
+{
+  "$schema": "./flow.schema.json",
+  "schemaVersion": 1,
+  "meta": {
+    "slug": "uc-10-gan-tuy-chon",
+    "name": "Gắn tùy chọn cho món",
+    "summary": "Quản lý chọn các nhóm tùy chọn của một món và thứ tự hiện ở POS. Danh sách rỗng bỏ hết tùy chọn của món.",
+    "entrypoint": {
+      "method": "PUT",
+      "path": "/api/v1/stores/{storeId}/products/{productId}/option-groups",
+      "operationId": "setProductOptionGroups"
+    },
+    "useCases": [
+      "UC-10"
+    ],
+    "contexts": [
+      "catalog",
+      "platform"
+    ],
+    "status": "implemented",
+    "updatedAt": "2026-12-31"
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "actor",
+      "label": "Quản lý / Chủ hộ",
+      "description": "Màn Tùy chọn trong tab Sản phẩm.",
+      "status": "implemented"
+    },
+    {
+      "id": "h.tenant",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "platform",
+      "label": "tenant.Middleware",
+      "symbol": "internal/platform/tenant.Middleware",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 35,
+      "signature": "func Middleware(r Resolver, logger *slog.Logger) gin.HandlerFunc",
+      "description": "Xác định hộ và vai trò tại cửa hàng trong URL.",
+      "rules": [
+        "BR-01"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "h.main",
+      "kind": "handler",
+      "layer": "adapter-in",
+      "context": "catalog",
+      "label": "SetProductOptionGroups",
+      "symbol": "internal/catalog/adapter/http.(*Handler).SetProductOptionGroups",
+      "file": "internal/catalog/adapter/http/options.go",
+      "line": 148,
+      "signature": "func (h *Handler) SetProductOptionGroups(ctx context.Context, req httpapi.SetProductOptionGroupsRequestObject) (httpapi.SetProductOptionGroupsResponseObject, error)",
+      "description": "200 danh sách nhóm đã gắn.",
+      "status": "implemented"
+    },
+    {
+      "id": "uc.main",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "catalog",
+      "label": "SetProductOptionGroups",
+      "symbol": "internal/catalog/app.(*Service).SetProductOptionGroups",
+      "file": "internal/catalog/app/options.go",
+      "line": 208,
+      "signature": "func (s *Service) SetProductOptionGroups(ctx context.Context, scope tenant.Scope, productID uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error)",
+      "description": "Quyền catalog.manage, capability fnb.options; một transaction.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.stores",
+      "kind": "port",
+      "layer": "application",
+      "context": "catalog",
+      "label": "StoreInfo",
+      "symbol": "internal/catalog/app.StoreInfo",
+      "file": "internal/catalog/app/ports.go",
+      "line": 43,
+      "description": "Cửa hàng ghi được và có fnb.options.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.products",
+      "kind": "port",
+      "layer": "application",
+      "context": "catalog",
+      "label": "ProductRepository",
+      "symbol": "internal/catalog/app.ProductRepository",
+      "file": "internal/catalog/app/ports.go",
+      "line": 61,
+      "description": "Khóa món.",
+      "status": "implemented"
+    },
+    {
+      "id": "port.groups",
+      "kind": "port",
+      "layer": "application",
+      "context": "catalog",
+      "label": "OptionGroupRepository",
+      "symbol": "internal/catalog/app.OptionGroupRepository",
+      "file": "internal/catalog/app/ports.go",
+      "line": 103,
+      "description": "Nhóm đang dùng; thay liên kết.",
+      "status": "implemented"
+    },
+    {
+      "id": "dom.link",
+      "kind": "domain-service",
+      "layer": "domain",
+      "context": "catalog",
+      "label": "CheckOptionGroupLinks",
+      "symbol": "internal/catalog/domain.CheckOptionGroupLinks",
+      "file": "internal/catalog/domain/option.go",
+      "line": 258,
+      "signature": "func CheckOptionGroupLinks(tracking StockTracking, ids []uuid.UUID, active map[uuid.UUID]bool) error",
+      "description": "Món không phải hàng serial; nhóm đang dùng, không trùng, tối đa 10.",
+      "rules": [
+        "UC-10"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "tbl.links",
+      "kind": "db-table",
+      "layer": "adapter-out",
+      "context": "catalog",
+      "label": "product_option_groups",
+      "symbol": "table:product_option_groups",
+      "file": "db/migrations/0012_fnb.sql",
+      "line": 60,
+      "description": "Nhóm của món theo thứ tự.",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "user",
+      "to": "h.tenant",
+      "label": "PUT /api/v1/stores/{storeId}/products/{productId}/option-groups",
+      "order": 1,
+      "path": "happy"
+    },
+    {
+      "id": "e2",
+      "from": "h.tenant",
+      "to": "h.main",
+      "label": "gắn tenant.Scope",
+      "order": 2,
+      "path": "happy"
+    },
+    {
+      "id": "e3",
+      "from": "h.main",
+      "to": "uc.main",
+      "label": "SetProductOptionGroups(scope, productId, groupIds)",
+      "order": 3,
+      "path": "happy"
+    },
+    {
+      "id": "e4",
+      "from": "uc.main",
+      "to": "port.stores",
+      "label": "Store: ghi được, fnb.options",
+      "order": 4,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e5",
+      "from": "uc.main",
+      "to": "port.products",
+      "label": "GetForUpdate: khóa món",
+      "order": 5,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e6",
+      "from": "uc.main",
+      "to": "port.groups",
+      "label": "List: nhóm đang dùng",
+      "order": 6,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e7",
+      "from": "uc.main",
+      "to": "dom.link",
+      "label": "CheckOptionGroupLinks",
+      "order": 7,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e8",
+      "from": "uc.main",
+      "to": "port.groups",
+      "label": "Link(productId, groupIds)",
+      "order": 8,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e9",
+      "from": "port.groups",
+      "to": "tbl.links",
+      "label": "xóa rồi ghi lại theo thứ tự",
+      "order": 9,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e10",
+      "from": "uc.main",
+      "to": "h.main",
+      "label": "groupIds",
+      "order": 10,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e11",
+      "from": "h.tenant",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 1,
+      "path": "error",
+      "condition": "không phải thành viên của cửa hàng"
+    },
+    {
+      "id": "e12",
+      "from": "uc.main",
+      "to": "user",
+      "label": "403 FORBIDDEN",
+      "order": 3,
+      "path": "error",
+      "condition": "Nhân viên (không có catalog.manage)"
+    },
+    {
+      "id": "e13",
+      "from": "uc.main",
+      "to": "user",
+      "label": "404 CAPABILITY_MISSING",
+      "order": 4,
+      "path": "error",
+      "condition": "cửa hàng không có fnb.options"
+    },
+    {
+      "id": "e14",
+      "from": "uc.main",
+      "to": "user",
+      "label": "409 STORE_SUSPENDED",
+      "order": 4,
+      "path": "error",
+      "condition": "tạm ngưng hoặc đã đóng (BR-05)"
+    },
+    {
+      "id": "e15",
+      "from": "uc.main",
+      "to": "user",
+      "label": "404 PRODUCT_NOT_FOUND",
+      "order": 5,
+      "path": "error",
+      "condition": "không có món này ở cửa hàng"
+    },
+    {
+      "id": "e16",
+      "from": "dom.link",
+      "to": "user",
+      "label": "422 VALIDATION",
+      "order": 7,
+      "path": "error",
+      "condition": "món serial, nhóm không dùng, trùng, quá 10"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tx",
+      "label": "Một transaction (InTx, ADR-0004)"
+    }
+  ],
+  "errors": [
+    {
+      "id": "err.notMember",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "không phải thành viên của cửa hàng",
+      "node": "h.tenant"
+    },
+    {
+      "id": "err.noPermission",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "title": "Không có quyền",
+      "condition": "Nhân viên (không có catalog.manage)",
+      "node": "uc.main",
+      "symbol": "internal/platform/tenant.ErrForbidden",
+      "file": "internal/platform/tenant/middleware.go",
+      "line": 18
+    },
+    {
+      "id": "err.capability",
+      "code": "CAPABILITY_MISSING",
+      "status": 404,
+      "title": "Cửa hàng không dùng tùy chọn món",
+      "condition": "không có fnb.options",
+      "node": "uc.main",
+      "symbol": "internal/catalog/domain.ErrNoOptions",
+      "file": "internal/catalog/domain/errors.go",
+      "line": 28
+    },
+    {
+      "id": "err.suspended",
+      "code": "STORE_SUSPENDED",
+      "status": 409,
+      "title": "Cửa hàng tạm ngưng",
+      "condition": "tạm ngưng hoặc đã đóng (BR-05)",
+      "node": "uc.main",
+      "symbol": "internal/setup/domain.ErrStoreSuspended",
+      "file": "internal/setup/domain/errors.go",
+      "line": 13
+    },
+    {
+      "id": "err.notFound",
+      "code": "PRODUCT_NOT_FOUND",
+      "status": 404,
+      "title": "Không tìm thấy sản phẩm",
+      "condition": "không có món này ở cửa hàng",
+      "node": "uc.main",
+      "symbol": "internal/catalog/domain.ErrProductNotFound",
+      "file": "internal/catalog/domain/errors.go",
+      "line": 14
+    },
+    {
+      "id": "err.form",
+      "code": "VALIDATION",
+      "status": 422,
+      "title": "Danh sách nhóm không hợp lệ",
+      "condition": "món serial, nhóm không dùng, trùng, quá 10",
+      "node": "dom.link",
+      "symbol": "internal/catalog/domain.CheckOptionGroupLinks",
+      "file": "internal/catalog/domain/option.go",
+      "line": 258
+    }
+  ],
+  "rules": [
+    {
+      "id": "UC-10",
+      "text": "Món gắn các nhóm tùy chọn đang dùng của cửa hàng; POS hiện theo thứ tự đã gắn.",
+      "symbol": "internal/catalog/domain.CheckOptionGroupLinks",
+      "file": "internal/catalog/domain/option.go",
+      "line": 258
+    }
+  ]
+}

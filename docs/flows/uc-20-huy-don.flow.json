@@ -57,7 +57,7 @@
       "label": "CancelOrder",
       "symbol": "internal/sales/adapter/http.(*Handler).CancelOrder",
       "file": "internal/sales/adapter/http/orders.go",
-      "line": 124,
+      "line": 128,
       "signature": "func (h *Handler) CancelOrder(ctx context.Context, req httpapi.CancelOrderRequestObject) (httpapi.CancelOrderResponseObject, error)",
       "description": "Đọc lý do từ body, gọi CancelOrder, trả đơn đã hủy kèm phiếu đảo.",
       "status": "implemented"
@@ -105,7 +105,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 285,
+      "line": 288,
       "description": "Đọc đơn có khóa, ghi phiếu đảo và đổi trạng thái.",
       "status": "implemented"
     },
@@ -117,7 +117,7 @@
       "label": "postgres.Orders",
       "symbol": "internal/sales/adapter/postgres.Orders.Cancel",
       "file": "internal/sales/adapter/postgres/orders.go",
-      "line": 225,
+      "line": 230,
       "signature": "func (r Orders) Cancel(ctx context.Context, cancelled domain.Order, reversal domain.Reversal) error",
       "description": "Cài đặt bằng sqlc trên transaction hiện tại.",
       "status": "implemented"
@@ -217,7 +217,7 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 109,
+      "line": 112,
       "description": "Hoàn kho dòng QUANTITY.",
       "status": "implemented"
     },
@@ -259,7 +259,7 @@
       "label": "AuditLogger",
       "symbol": "internal/sales/app.AuditLogger",
       "file": "internal/sales/app/ports.go",
-      "line": 334,
+      "line": 337,
       "description": "Ghi nhật ký sales_order.cancelled: người hủy, lý do, trạng thái trước và sau.",
       "rules": [
         "BR-26"
@@ -289,7 +289,7 @@
       "label": "Customers",
       "symbol": "internal/sales/app.Customers",
       "file": "internal/sales/app/ports.go",
-      "line": 244,
+      "line": 247,
       "description": "Port sales khai để đọc khách (snapshot tên, SĐT) và mở/hủy khoản nợ của đơn, trên transaction của đơn (ADR-0004).",
       "status": "implemented"
     },
@@ -383,7 +383,7 @@
       "label": "DepositRepository",
       "symbol": "internal/sales/app.DepositRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 190,
+      "line": 193,
       "description": "Khóa và lưu phiếu cọc.",
       "status": "implemented"
     },

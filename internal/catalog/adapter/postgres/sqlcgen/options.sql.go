@@ -12,6 +12,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const archiveGroupOptions = `-- name: ArchiveGroupOptions :exec
+UPDATE options SET status = 'ARCHIVED'
+WHERE household_id = $1 AND store_id = $2 AND group_id = $3
+`
+
+type ArchiveGroupOptionsParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	GroupID     uuid.UUID
+}
+
+// Saving a group first takes all its options out of the unique name index,
+// so that two options may swap names; each is then written as it ends up.
+func (q *Queries) ArchiveGroupOptions(ctx context.Context, arg ArchiveGroupOptionsParams) error {
+	_, err := q.db.Exec(ctx, archiveGroupOptions, arg.HouseholdID, arg.StoreID, arg.GroupID)
+	return err
+}
+
 const deleteOption = `-- name: DeleteOption :execrows
 DELETE FROM options
 WHERE household_id = $1 AND store_id = $2 AND id = $3 AND NOT used
@@ -81,6 +99,36 @@ type DeleteProductOptionGroupsParams struct {
 func (q *Queries) DeleteProductOptionGroups(ctx context.Context, arg DeleteProductOptionGroupsParams) error {
 	_, err := q.db.Exec(ctx, deleteProductOptionGroups, arg.HouseholdID, arg.StoreID, arg.ProductID)
 	return err
+}
+
+const getOptionGroup = `-- name: GetOptionGroup :one
+SELECT id, household_id, store_id, name, selection, required, max_select, sort_order, status, used, created_at FROM option_groups
+WHERE household_id = $1 AND store_id = $2 AND id = $3
+`
+
+type GetOptionGroupParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	ID          uuid.UUID
+}
+
+func (q *Queries) GetOptionGroup(ctx context.Context, arg GetOptionGroupParams) (OptionGroup, error) {
+	row := q.db.QueryRow(ctx, getOptionGroup, arg.HouseholdID, arg.StoreID, arg.ID)
+	var i OptionGroup
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.StoreID,
+		&i.Name,
+		&i.Selection,
+		&i.Required,
+		&i.MaxSelect,
+		&i.SortOrder,
+		&i.Status,
+		&i.Used,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const getOptionGroupForUpdate = `-- name: GetOptionGroupForUpdate :one
@@ -219,6 +267,60 @@ func (q *Queries) InsertProductOptionGroups(ctx context.Context, arg InsertProdu
 		arg.GroupIds,
 	)
 	return err
+}
+
+const listLinkedOptionGroups = `-- name: ListLinkedOptionGroups :many
+SELECT l.product_id, g.id, g.household_id, g.store_id, g.name, g.selection, g.required, g.max_select, g.sort_order, g.status, g.used, g.created_at FROM product_option_groups l
+JOIN option_groups g ON g.id = l.group_id
+WHERE l.household_id = $1 AND l.store_id = $2 AND l.product_id = ANY($3::uuid[])
+  AND g.status = 'ACTIVE'
+ORDER BY l.product_id, l.sort_order
+`
+
+type ListLinkedOptionGroupsParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	ProductIds  []uuid.UUID
+}
+
+type ListLinkedOptionGroupsRow struct {
+	ProductID   uuid.UUID
+	OptionGroup OptionGroup
+}
+
+// The active groups of some products, in each product's order: what the
+// till offers and the order checks (UC-10, M7 plan Q6).
+func (q *Queries) ListLinkedOptionGroups(ctx context.Context, arg ListLinkedOptionGroupsParams) ([]ListLinkedOptionGroupsRow, error) {
+	rows, err := q.db.Query(ctx, listLinkedOptionGroups, arg.HouseholdID, arg.StoreID, arg.ProductIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLinkedOptionGroupsRow
+	for rows.Next() {
+		var i ListLinkedOptionGroupsRow
+		if err := rows.Scan(
+			&i.ProductID,
+			&i.OptionGroup.ID,
+			&i.OptionGroup.HouseholdID,
+			&i.OptionGroup.StoreID,
+			&i.OptionGroup.Name,
+			&i.OptionGroup.Selection,
+			&i.OptionGroup.Required,
+			&i.OptionGroup.MaxSelect,
+			&i.OptionGroup.SortOrder,
+			&i.OptionGroup.Status,
+			&i.OptionGroup.Used,
+			&i.OptionGroup.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listOptionGroups = `-- name: ListOptionGroups :many
@@ -426,14 +528,30 @@ func (q *Queries) MarkOptionGroupsSeeded(ctx context.Context, arg MarkOptionGrou
 	return result.RowsAffected(), nil
 }
 
-const markOptionsUsed = `-- name: MarkOptionsUsed :exec
-WITH marked AS (
-    UPDATE options SET used = true
-    WHERE household_id = $1 AND store_id = $2 AND id = ANY($3::uuid[]) AND NOT used
-    RETURNING group_id
-)
+const markOptionGroupsUsed = `-- name: MarkOptionGroupsUsed :exec
 UPDATE option_groups g SET used = true
-WHERE g.household_id = $1 AND g.store_id = $2 AND g.id IN (SELECT m.group_id FROM marked m) AND NOT g.used
+WHERE g.household_id = $1 AND g.store_id = $2 AND NOT g.used
+  AND g.id IN (SELECT o.group_id FROM options o
+               WHERE o.household_id = $1 AND o.store_id = $2 AND o.id = ANY($3::uuid[]))
+`
+
+type MarkOptionGroupsUsedParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	Ids         []uuid.UUID
+}
+
+// The groups of options on an order are archived from now on instead of
+// deleted (M7 plan Q5). Groups go first: editing a group locks it before
+// its options, so taking them in the same order cannot deadlock.
+func (q *Queries) MarkOptionGroupsUsed(ctx context.Context, arg MarkOptionGroupsUsedParams) error {
+	_, err := q.db.Exec(ctx, markOptionGroupsUsed, arg.HouseholdID, arg.StoreID, arg.Ids)
+	return err
+}
+
+const markOptionsUsed = `-- name: MarkOptionsUsed :exec
+UPDATE options SET used = true
+WHERE household_id = $1 AND store_id = $2 AND id = ANY($3::uuid[]) AND NOT used
 `
 
 type MarkOptionsUsedParams struct {
@@ -442,8 +560,6 @@ type MarkOptionsUsedParams struct {
 	Ids         []uuid.UUID
 }
 
-// Options on an order, and their groups, are archived from now on instead
-// of deleted (M7 plan Q5).
 func (q *Queries) MarkOptionsUsed(ctx context.Context, arg MarkOptionsUsedParams) error {
 	_, err := q.db.Exec(ctx, markOptionsUsed, arg.HouseholdID, arg.StoreID, arg.Ids)
 	return err
@@ -464,6 +580,27 @@ func (q *Queries) NextOptionGroupSortOrder(ctx context.Context, arg NextOptionGr
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const setOptionGroupOrder = `-- name: SetOptionGroupOrder :execrows
+UPDATE option_groups g SET sort_order = o.pos - 1
+FROM unnest($3::uuid[]) WITH ORDINALITY AS o(id, pos)
+WHERE g.household_id = $1 AND g.store_id = $2 AND g.id = o.id
+`
+
+type SetOptionGroupOrderParams struct {
+	HouseholdID uuid.UUID
+	StoreID     uuid.UUID
+	Ids         []uuid.UUID
+}
+
+// Sets sort_order to each id's position in ids (0-based).
+func (q *Queries) SetOptionGroupOrder(ctx context.Context, arg SetOptionGroupOrderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setOptionGroupOrder, arg.HouseholdID, arg.StoreID, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateOption = `-- name: UpdateOption :execrows

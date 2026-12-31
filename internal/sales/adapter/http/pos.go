@@ -36,7 +36,7 @@ func (h *Handler) GetPosCatalog(ctx context.Context, _ httpapi.GetPosCatalogRequ
 	for _, p := range c.Products {
 		item := httpapi.PosProduct{
 			Id: p.ID, Name: p.Name, Unit: p.Unit, SellPrice: int64(p.SellPrice), CategoryId: p.CategoryID,
-			StockTracking: trackingCode[p.Tracking],
+			StockTracking: trackingCode[p.Tracking], OptionGroups: posOptionGroups(p.OptionGroups),
 		}
 		if p.OnHand != nil {
 			q := p.OnHand.String()
@@ -52,4 +52,22 @@ func (h *Handler) GetPosCatalog(ctx context.Context, _ httpapi.GetPosCatalogRequ
 		out.Accounts = append(out.Accounts, acc)
 	}
 	return out, nil
+}
+
+// posOptionGroups lists a product's options for the till (UC-10).
+func posOptionGroups(groups []domain.OptionGroup) []httpapi.PosOptionGroup {
+	out := make([]httpapi.PosOptionGroup, 0, len(groups))
+	for _, g := range groups {
+		pg := httpapi.PosOptionGroup{Id: g.ID, Name: g.Name, Selection: httpapi.SINGLE, Required: g.Required,
+			Options: make([]httpapi.PosOption, 0, len(g.Options))}
+		if g.Multi {
+			m := g.MaxSelect
+			pg.Selection, pg.MaxSelect = httpapi.MULTI, &m
+		}
+		for _, o := range g.Options {
+			pg.Options = append(pg.Options, httpapi.PosOption{Id: o.ID, Name: o.Name, PriceDelta: int64(o.PriceDelta)})
+		}
+		out = append(out, pg)
+	}
+	return out
 }

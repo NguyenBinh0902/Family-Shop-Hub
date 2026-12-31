@@ -229,6 +229,24 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for OptionSelection.
+const (
+	MULTI  OptionSelection = "MULTI"
+	SINGLE OptionSelection = "SINGLE"
+)
+
+// Valid indicates whether the value is a known member of the OptionSelection enum.
+func (e OptionSelection) Valid() bool {
+	switch e {
+	case MULTI:
+		return true
+	case SINGLE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrderStatus.
 const (
 	OrderStatusCANCELLED OrderStatus = "CANCELLED"
@@ -397,6 +415,24 @@ func (e SerialStatus) Valid() bool {
 	case RETURNED:
 		return true
 	case SOLD:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingStatus.
+const (
+	SettingStatusACTIVE   SettingStatus = "ACTIVE"
+	SettingStatusARCHIVED SettingStatus = "ARCHIVED"
+)
+
+// Valid indicates whether the value is a known member of the SettingStatus enum.
+func (e SettingStatus) Valid() bool {
+	switch e {
+	case SettingStatusACTIVE:
+		return true
+	case SettingStatusARCHIVED:
 		return true
 	default:
 		return false
@@ -1202,6 +1238,88 @@ type MyStore struct {
 	Status StoreStatus        `json:"status"`
 }
 
+// Option defines model for Option.
+type Option struct {
+	Id          openapi_types.UUID `json:"id"`
+	Ingredients []OptionIngredient `json:"ingredients"`
+	Name        string             `json:"name"`
+
+	// PriceDelta Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	PriceDelta Money         `json:"priceDelta"`
+	Status     SettingStatus `json:"status"`
+}
+
+// OptionGroup defines model for OptionGroup.
+type OptionGroup struct {
+	Id        openapi_types.UUID `json:"id"`
+	MaxSelect *int               `json:"maxSelect,omitempty"`
+	Name      string             `json:"name"`
+
+	// Options Lựa chọn đang dùng theo thứ tự, rồi tới lựa chọn đã ngưng dùng.
+	Options  []Option `json:"options"`
+	Required bool     `json:"required"`
+
+	// Selection SINGLE chọn tối đa một (Size); MULTI tối đa maxSelect (Topping).
+	Selection OptionSelection `json:"selection"`
+	SortOrder int             `json:"sortOrder"`
+	Status    SettingStatus   `json:"status"`
+}
+
+// OptionGroupInput defines model for OptionGroupInput.
+type OptionGroupInput struct {
+	// MaxSelect Chỉ với MULTI: tối đa bao nhiêu lựa chọn, 1..số lựa chọn.
+	MaxSelect *int          `json:"maxSelect,omitempty"`
+	Name      string        `json:"name"`
+	Options   []OptionInput `json:"options"`
+
+	// Required Phải chọn ít nhất một.
+	Required bool `json:"required"`
+
+	// Selection SINGLE chọn tối đa một (Size); MULTI tối đa maxSelect (Topping).
+	Selection OptionSelection `json:"selection"`
+}
+
+// OptionIngredient defines model for OptionIngredient.
+type OptionIngredient struct {
+	ProductId   openapi_types.UUID `json:"productId"`
+	ProductName string             `json:"productName"`
+
+	// Quantity Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	Quantity Quantity `json:"quantity"`
+	Unit     string   `json:"unit"`
+}
+
+// OptionIngredientInput defines model for OptionIngredientInput.
+type OptionIngredientInput struct {
+	// ProductId Sản phẩm QUANTITY của cửa hàng.
+	ProductId openapi_types.UUID `json:"productId"`
+
+	// Quantity Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	Quantity Quantity `json:"quantity"`
+}
+
+// OptionInput defines model for OptionInput.
+type OptionInput struct {
+	// Id Lựa chọn đang có của nhóm; bỏ trống để thêm mới.
+	Id          *openapi_types.UUID      `json:"id,omitempty"`
+	Ingredients *[]OptionIngredientInput `json:"ingredients,omitempty"`
+	Name        string                   `json:"name"`
+
+	// PriceDelta Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	PriceDelta Money `json:"priceDelta"`
+}
+
+// OptionSelection SINGLE chọn tối đa một (Size); MULTI tối đa maxSelect (Topping).
+type OptionSelection string
+
 // Order defines model for Order.
 type Order struct {
 	BusinessDate openapi_types.Date `json:"businessDate"`
@@ -1280,6 +1398,7 @@ type OrderLine struct {
 	//
 	// Example: 25000
 	LineTotal   Money              `json:"lineTotal"`
+	Options     []OrderLineOption  `json:"options"`
 	ProductId   openapi_types.UUID `json:"productId"`
 	ProductName string             `json:"productName"`
 
@@ -1304,7 +1423,9 @@ type OrderLine struct {
 
 // OrderLineInput defines model for OrderLineInput.
 type OrderLineInput struct {
-	ProductId openapi_types.UUID `json:"productId"`
+	// OptionIds Lựa chọn của món (UC-10); đơn giá = giá bán + Σ giá cộng thêm (M7 Q6). Cùng món, cùng lựa chọn chỉ một dòng.
+	OptionIds *[]openapi_types.UUID `json:"optionIds,omitempty"`
+	ProductId openapi_types.UUID    `json:"productId"`
 
 	// Quantity Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
 	//
@@ -1318,6 +1439,18 @@ type OrderLineInput struct {
 	//
 	// Example: 25000
 	UnitPrice Money `json:"unitPrice"`
+}
+
+// OrderLineOption Lựa chọn của dòng lúc bán (BR-16).
+type OrderLineOption struct {
+	Group    string             `json:"group"`
+	Name     string             `json:"name"`
+	OptionId openapi_types.UUID `json:"optionId"`
+
+	// PriceDelta Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	PriceDelta Money `json:"priceDelta"`
 }
 
 // OrderPage defines model for OrderPage.
@@ -1474,6 +1607,29 @@ type PosCategory struct {
 	Name string             `json:"name"`
 }
 
+// PosOption defines model for PosOption.
+type PosOption struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+
+	// PriceDelta Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	PriceDelta Money `json:"priceDelta"`
+}
+
+// PosOptionGroup defines model for PosOptionGroup.
+type PosOptionGroup struct {
+	Id        openapi_types.UUID `json:"id"`
+	MaxSelect *int               `json:"maxSelect,omitempty"`
+	Name      string             `json:"name"`
+	Options   []PosOption        `json:"options"`
+	Required  bool               `json:"required"`
+
+	// Selection SINGLE chọn tối đa một (Size); MULTI tối đa maxSelect (Topping).
+	Selection OptionSelection `json:"selection"`
+}
+
 // PosProduct defines model for PosProduct.
 type PosProduct struct {
 	CategoryId *openapi_types.UUID `json:"categoryId,omitempty"`
@@ -1482,6 +1638,9 @@ type PosProduct struct {
 
 	// OnHand Tồn hiện tại; chỉ có với sản phẩm QUANTITY.
 	OnHand *Quantity `json:"onHand,omitempty"`
+
+	// OptionGroups Nhóm tùy chọn của món theo thứ tự, chỉ lựa chọn đang dùng (UC-10).
+	OptionGroups []PosOptionGroup `json:"optionGroups"`
 
 	// SellPrice Số tiền nguyên, đơn vị đồng.
 	//
@@ -1583,6 +1742,11 @@ type ProductInput struct {
 
 	// WarrantyMonths Số tháng bảo hành, chỉ hàng serial ở cửa hàng có serial.warranty (BR-12). Máy đã bán giữ hạn cũ.
 	WarrantyMonths *int `json:"warrantyMonths,omitempty"`
+}
+
+// ProductOptionGroups defines model for ProductOptionGroups.
+type ProductOptionGroups struct {
+	GroupIds []openapi_types.UUID `json:"groupIds"`
 }
 
 // ProductStatus defines model for ProductStatus.
@@ -1797,6 +1961,9 @@ type SerialUnit struct {
 	UnitCost      *Money              `json:"unitCost,omitempty"`
 	WarrantyUntil *openapi_types.Date `json:"warrantyUntil,omitempty"`
 }
+
+// SettingStatus defines model for SettingStatus.
+type SettingStatus string
 
 // StockCount defines model for StockCount.
 type StockCount struct {
@@ -2105,6 +2272,12 @@ type ListDepositsParams struct {
 	Cursor *openapi_types.UUID `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListOptionGroupsParams defines parameters for ListOptionGroups.
+type ListOptionGroupsParams struct {
+	// IncludeArchived true lấy cả nhóm đã ngưng dùng.
+	IncludeArchived *bool `form:"includeArchived,omitempty" json:"includeArchived,omitempty"`
+}
+
 // ListOrdersParams defines parameters for ListOrders.
 type ListOrdersParams struct {
 	// Date Ngày nghiệp vụ; mặc định hôm nay theo giờ Việt Nam.
@@ -2260,6 +2433,15 @@ type CreateDepositJSONRequestBody = DepositInput
 // CancelDepositJSONRequestBody defines body for CancelDeposit for application/json ContentType.
 type CancelDepositJSONRequestBody = CancelDepositInput
 
+// CreateOptionGroupJSONRequestBody defines body for CreateOptionGroup for application/json ContentType.
+type CreateOptionGroupJSONRequestBody = OptionGroupInput
+
+// ReorderOptionGroupsJSONRequestBody defines body for ReorderOptionGroups for application/json ContentType.
+type ReorderOptionGroupsJSONRequestBody = CategoryOrder
+
+// UpdateOptionGroupJSONRequestBody defines body for UpdateOptionGroup for application/json ContentType.
+type UpdateOptionGroupJSONRequestBody = OptionGroupInput
+
 // CreateOrderJSONRequestBody defines body for CreateOrder for application/json ContentType.
 type CreateOrderJSONRequestBody = OrderInput
 
@@ -2271,6 +2453,9 @@ type CreateProductJSONRequestBody = ProductInput
 
 // UpdateProductJSONRequestBody defines body for UpdateProduct for application/json ContentType.
 type UpdateProductJSONRequestBody = ProductInput
+
+// SetProductOptionGroupsJSONRequestBody defines body for SetProductOptionGroups for application/json ContentType.
+type SetProductOptionGroupsJSONRequestBody = ProductOptionGroups
 
 // CreatePurchaseReceiptJSONRequestBody defines body for CreatePurchaseReceipt for application/json ContentType.
 type CreatePurchaseReceiptJSONRequestBody = PurchaseReceiptInput
@@ -2454,6 +2639,21 @@ type ServerInterface interface {
 	// CancelDeposit Hủy cọc, hoàn hoặc giữ tiền (UC-19, Quản lý trở lên)
 	// (POST /stores/{storeId}/deposits/{depositId}/cancel)
 	CancelDeposit(c *gin.Context, storeId openapi_types.UUID, depositId openapi_types.UUID)
+	// ListOptionGroups Nhóm tùy chọn món của cửa hàng, theo thứ tự (UC-10)
+	// (GET /stores/{storeId}/option-groups)
+	ListOptionGroups(c *gin.Context, storeId openapi_types.UUID, params ListOptionGroupsParams)
+	// CreateOptionGroup Tạo nhóm tùy chọn cùng các lựa chọn, xếp cuối danh sách (UC-10, M7 Q5)
+	// (POST /stores/{storeId}/option-groups)
+	CreateOptionGroup(c *gin.Context, storeId openapi_types.UUID)
+	// ReorderOptionGroups Sắp xếp lại nhóm tùy chọn; danh sách phải có đủ mọi nhóm đang dùng, mỗi nhóm một lần
+	// (PUT /stores/{storeId}/option-groups/order)
+	ReorderOptionGroups(c *gin.Context, storeId openapi_types.UUID)
+	// DeleteOptionGroup Xóa nhóm; nhóm đã có trong đơn thì ngưng dùng thay vì xóa (M7 Q5)
+	// (DELETE /stores/{storeId}/option-groups/{groupId})
+	DeleteOptionGroup(c *gin.Context, storeId openapi_types.UUID, groupId openapi_types.UUID)
+	// UpdateOptionGroup Sửa nhóm, gửi lại cả danh sách lựa chọn (M7 Q5): có id thì giữ, không id thì thêm, vắng thì xóa hoặc ngưng dùng nếu đã bán
+	// (PUT /stores/{storeId}/option-groups/{groupId})
+	UpdateOptionGroup(c *gin.Context, storeId openapi_types.UUID, groupId openapi_types.UUID)
 	// ListOrders Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2)
 	// (GET /stores/{storeId}/orders)
 	ListOrders(c *gin.Context, storeId openapi_types.UUID, params ListOrdersParams)
@@ -2493,6 +2693,12 @@ type ServerInterface interface {
 	// DiscontinueProduct Ngừng bán; sản phẩm ẩn khỏi POS, vẫn có trong lịch sử
 	// (POST /stores/{storeId}/products/{productId}/discontinue)
 	DiscontinueProduct(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
+	// GetProductOptionGroups Các nhóm tùy chọn gắn với món, theo thứ tự hiện ở POS (UC-10)
+	// (GET /stores/{storeId}/products/{productId}/option-groups)
+	GetProductOptionGroups(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
+	// SetProductOptionGroups Gắn các nhóm tùy chọn đang dùng cho món, theo thứ tự; danh sách rỗng bỏ hết (UC-10)
+	// (PUT /stores/{storeId}/products/{productId}/option-groups)
+	SetProductOptionGroups(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
 	// ReactivateProduct Bán lại sản phẩm đã ngừng bán
 	// (POST /stores/{storeId}/products/{productId}/reactivate)
 	ReactivateProduct(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
@@ -4204,6 +4410,160 @@ func (siw *ServerInterfaceWrapper) CancelDeposit(c *gin.Context) {
 	siw.Handler.CancelDeposit(c, storeId, depositId)
 }
 
+// ListOptionGroups operation middleware
+func (siw *ServerInterfaceWrapper) ListOptionGroups(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOptionGroupsParams
+
+	// ------------- Optional query parameter "includeArchived" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "includeArchived", c.Request.URL.Query(), &params.IncludeArchived, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter includeArchived: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListOptionGroups(c, storeId, params)
+}
+
+// CreateOptionGroup operation middleware
+func (siw *ServerInterfaceWrapper) CreateOptionGroup(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateOptionGroup(c, storeId)
+}
+
+// ReorderOptionGroups operation middleware
+func (siw *ServerInterfaceWrapper) ReorderOptionGroups(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ReorderOptionGroups(c, storeId)
+}
+
+// DeleteOptionGroup operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOptionGroup(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "groupId" -------------
+	var groupId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "groupId", c.Param("groupId"), &groupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter groupId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteOptionGroup(c, storeId, groupId)
+}
+
+// UpdateOptionGroup operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOptionGroup(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "groupId" -------------
+	var groupId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "groupId", c.Param("groupId"), &groupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter groupId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateOptionGroup(c, storeId, groupId)
+}
+
 // ListOrders operation middleware
 func (siw *ServerInterfaceWrapper) ListOrders(c *gin.Context) {
 
@@ -4667,6 +5027,74 @@ func (siw *ServerInterfaceWrapper) DiscontinueProduct(c *gin.Context) {
 	}
 
 	siw.Handler.DiscontinueProduct(c, storeId, productId)
+}
+
+// GetProductOptionGroups operation middleware
+func (siw *ServerInterfaceWrapper) GetProductOptionGroups(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "productId" -------------
+	var productId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetProductOptionGroups(c, storeId, productId)
+}
+
+// SetProductOptionGroups operation middleware
+func (siw *ServerInterfaceWrapper) SetProductOptionGroups(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "productId" -------------
+	var productId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SetProductOptionGroups(c, storeId, productId)
 }
 
 // ReactivateProduct operation middleware
@@ -5311,6 +5739,13 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/stores/:storeId/products/:productId", wrapper.UpdateProduct)
 	router.POST(options.BaseURL+"/stores/:storeId/products/:productId/discontinue", wrapper.DiscontinueProduct)
 	router.POST(options.BaseURL+"/stores/:storeId/products/:productId/reactivate", wrapper.ReactivateProduct)
+	router.GET(options.BaseURL+"/stores/:storeId/option-groups", wrapper.ListOptionGroups)
+	router.POST(options.BaseURL+"/stores/:storeId/option-groups", wrapper.CreateOptionGroup)
+	router.PUT(options.BaseURL+"/stores/:storeId/option-groups/order", wrapper.ReorderOptionGroups)
+	router.DELETE(options.BaseURL+"/stores/:storeId/option-groups/:groupId", wrapper.DeleteOptionGroup)
+	router.PUT(options.BaseURL+"/stores/:storeId/option-groups/:groupId", wrapper.UpdateOptionGroup)
+	router.GET(options.BaseURL+"/stores/:storeId/products/:productId/option-groups", wrapper.GetProductOptionGroups)
+	router.PUT(options.BaseURL+"/stores/:storeId/products/:productId/option-groups", wrapper.SetProductOptionGroups)
 	router.GET(options.BaseURL+"/me", wrapper.GetMe)
 	router.GET(options.BaseURL+"/stores/:storeId/suppliers", wrapper.ListSuppliers)
 	router.POST(options.BaseURL+"/stores/:storeId/suppliers", wrapper.CreateSupplier)
@@ -7670,6 +8105,201 @@ func (response CancelDepositdefaultApplicationProblemPlusJSONResponse) VisitCanc
 	return err
 }
 
+type ListOptionGroupsRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Params  ListOptionGroupsParams
+}
+
+type ListOptionGroupsResponseObject interface {
+	VisitListOptionGroupsResponse(w http.ResponseWriter) error
+}
+
+type ListOptionGroups200JSONResponse []OptionGroup
+
+func (response ListOptionGroups200JSONResponse) VisitListOptionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOptionGroupsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListOptionGroupsdefaultApplicationProblemPlusJSONResponse) VisitListOptionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOptionGroupRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Body    *CreateOptionGroupJSONRequestBody
+}
+
+type CreateOptionGroupResponseObject interface {
+	VisitCreateOptionGroupResponse(w http.ResponseWriter) error
+}
+
+type CreateOptionGroup201JSONResponse OptionGroup
+
+func (response CreateOptionGroup201JSONResponse) VisitCreateOptionGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOptionGroupdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateOptionGroupdefaultApplicationProblemPlusJSONResponse) VisitCreateOptionGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderOptionGroupsRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	Body    *ReorderOptionGroupsJSONRequestBody
+}
+
+type ReorderOptionGroupsResponseObject interface {
+	VisitReorderOptionGroupsResponse(w http.ResponseWriter) error
+}
+
+type ReorderOptionGroups200JSONResponse []OptionGroup
+
+func (response ReorderOptionGroups200JSONResponse) VisitReorderOptionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderOptionGroupsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReorderOptionGroupsdefaultApplicationProblemPlusJSONResponse) VisitReorderOptionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOptionGroupRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	GroupId openapi_types.UUID `json:"groupId"`
+}
+
+type DeleteOptionGroupResponseObject interface {
+	VisitDeleteOptionGroupResponse(w http.ResponseWriter) error
+}
+
+type DeleteOptionGroup204Response struct {
+}
+
+func (response DeleteOptionGroup204Response) VisitDeleteOptionGroupResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteOptionGroupdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteOptionGroupdefaultApplicationProblemPlusJSONResponse) VisitDeleteOptionGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOptionGroupRequestObject struct {
+	StoreId openapi_types.UUID `json:"storeId"`
+	GroupId openapi_types.UUID `json:"groupId"`
+	Body    *UpdateOptionGroupJSONRequestBody
+}
+
+type UpdateOptionGroupResponseObject interface {
+	VisitUpdateOptionGroupResponse(w http.ResponseWriter) error
+}
+
+type UpdateOptionGroup200JSONResponse OptionGroup
+
+func (response UpdateOptionGroup200JSONResponse) VisitUpdateOptionGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOptionGroupdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateOptionGroupdefaultApplicationProblemPlusJSONResponse) VisitUpdateOptionGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrdersRequestObject struct {
 	StoreId openapi_types.UUID `json:"storeId"`
 	Params  ListOrdersParams
@@ -8186,6 +8816,87 @@ type DiscontinueProductdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DiscontinueProductdefaultApplicationProblemPlusJSONResponse) VisitDiscontinueProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProductOptionGroupsRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	ProductId openapi_types.UUID `json:"productId"`
+}
+
+type GetProductOptionGroupsResponseObject interface {
+	VisitGetProductOptionGroupsResponse(w http.ResponseWriter) error
+}
+
+type GetProductOptionGroups200JSONResponse ProductOptionGroups
+
+func (response GetProductOptionGroups200JSONResponse) VisitGetProductOptionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProductOptionGroupsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetProductOptionGroupsdefaultApplicationProblemPlusJSONResponse) VisitGetProductOptionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetProductOptionGroupsRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	ProductId openapi_types.UUID `json:"productId"`
+	Body      *SetProductOptionGroupsJSONRequestBody
+}
+
+type SetProductOptionGroupsResponseObject interface {
+	VisitSetProductOptionGroupsResponse(w http.ResponseWriter) error
+}
+
+type SetProductOptionGroups200JSONResponse ProductOptionGroups
+
+func (response SetProductOptionGroups200JSONResponse) VisitSetProductOptionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetProductOptionGroupsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetProductOptionGroupsdefaultApplicationProblemPlusJSONResponse) VisitSetProductOptionGroupsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -9111,6 +9822,21 @@ type StrictServerInterface interface {
 	// CancelDeposit Hủy cọc, hoàn hoặc giữ tiền (UC-19, Quản lý trở lên)
 	// (POST /stores/{storeId}/deposits/{depositId}/cancel)
 	CancelDeposit(ctx context.Context, request CancelDepositRequestObject) (CancelDepositResponseObject, error)
+	// ListOptionGroups Nhóm tùy chọn món của cửa hàng, theo thứ tự (UC-10)
+	// (GET /stores/{storeId}/option-groups)
+	ListOptionGroups(ctx context.Context, request ListOptionGroupsRequestObject) (ListOptionGroupsResponseObject, error)
+	// CreateOptionGroup Tạo nhóm tùy chọn cùng các lựa chọn, xếp cuối danh sách (UC-10, M7 Q5)
+	// (POST /stores/{storeId}/option-groups)
+	CreateOptionGroup(ctx context.Context, request CreateOptionGroupRequestObject) (CreateOptionGroupResponseObject, error)
+	// ReorderOptionGroups Sắp xếp lại nhóm tùy chọn; danh sách phải có đủ mọi nhóm đang dùng, mỗi nhóm một lần
+	// (PUT /stores/{storeId}/option-groups/order)
+	ReorderOptionGroups(ctx context.Context, request ReorderOptionGroupsRequestObject) (ReorderOptionGroupsResponseObject, error)
+	// DeleteOptionGroup Xóa nhóm; nhóm đã có trong đơn thì ngưng dùng thay vì xóa (M7 Q5)
+	// (DELETE /stores/{storeId}/option-groups/{groupId})
+	DeleteOptionGroup(ctx context.Context, request DeleteOptionGroupRequestObject) (DeleteOptionGroupResponseObject, error)
+	// UpdateOptionGroup Sửa nhóm, gửi lại cả danh sách lựa chọn (M7 Q5): có id thì giữ, không id thì thêm, vắng thì xóa hoặc ngưng dùng nếu đã bán
+	// (PUT /stores/{storeId}/option-groups/{groupId})
+	UpdateOptionGroup(ctx context.Context, request UpdateOptionGroupRequestObject) (UpdateOptionGroupResponseObject, error)
 	// ListOrders Đơn của một ngày nghiệp vụ, mới nhất trước (Q16); Nhân viên chỉ thấy đơn mình tạo (Q2)
 	// (GET /stores/{storeId}/orders)
 	ListOrders(ctx context.Context, request ListOrdersRequestObject) (ListOrdersResponseObject, error)
@@ -9150,6 +9876,12 @@ type StrictServerInterface interface {
 	// DiscontinueProduct Ngừng bán; sản phẩm ẩn khỏi POS, vẫn có trong lịch sử
 	// (POST /stores/{storeId}/products/{productId}/discontinue)
 	DiscontinueProduct(ctx context.Context, request DiscontinueProductRequestObject) (DiscontinueProductResponseObject, error)
+	// GetProductOptionGroups Các nhóm tùy chọn gắn với món, theo thứ tự hiện ở POS (UC-10)
+	// (GET /stores/{storeId}/products/{productId}/option-groups)
+	GetProductOptionGroups(ctx context.Context, request GetProductOptionGroupsRequestObject) (GetProductOptionGroupsResponseObject, error)
+	// SetProductOptionGroups Gắn các nhóm tùy chọn đang dùng cho món, theo thứ tự; danh sách rỗng bỏ hết (UC-10)
+	// (PUT /stores/{storeId}/products/{productId}/option-groups)
+	SetProductOptionGroups(ctx context.Context, request SetProductOptionGroupsRequestObject) (SetProductOptionGroupsResponseObject, error)
 	// ReactivateProduct Bán lại sản phẩm đã ngừng bán
 	// (POST /stores/{storeId}/products/{productId}/reactivate)
 	ReactivateProduct(ctx context.Context, request ReactivateProductRequestObject) (ReactivateProductResponseObject, error)
@@ -11218,6 +11950,193 @@ func (sh *strictHandler) CancelDeposit(ctx *gin.Context, storeId openapi_types.U
 	}
 }
 
+// ListOptionGroups operation middleware
+func (sh *strictHandler) ListOptionGroups(ctx *gin.Context, storeId openapi_types.UUID, params ListOptionGroupsParams) {
+	var request ListOptionGroupsRequestObject
+
+	request.StoreId = storeId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListOptionGroups(ctx, request.(ListOptionGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOptionGroups")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListOptionGroupsResponseObject); ok {
+		if err := validResponse.VisitListOptionGroupsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateOptionGroup operation middleware
+func (sh *strictHandler) CreateOptionGroup(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request CreateOptionGroupRequestObject
+
+	request.StoreId = storeId
+
+	var body CreateOptionGroupJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreateOptionGroup(ctx, request.(CreateOptionGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateOptionGroup")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateOptionGroupResponseObject); ok {
+		if err := validResponse.VisitCreateOptionGroupResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReorderOptionGroups operation middleware
+func (sh *strictHandler) ReorderOptionGroups(ctx *gin.Context, storeId openapi_types.UUID) {
+	var request ReorderOptionGroupsRequestObject
+
+	request.StoreId = storeId
+
+	var body ReorderOptionGroupsJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ReorderOptionGroups(ctx, request.(ReorderOptionGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReorderOptionGroups")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ReorderOptionGroupsResponseObject); ok {
+		if err := validResponse.VisitReorderOptionGroupsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteOptionGroup operation middleware
+func (sh *strictHandler) DeleteOptionGroup(ctx *gin.Context, storeId openapi_types.UUID, groupId openapi_types.UUID) {
+	var request DeleteOptionGroupRequestObject
+
+	request.StoreId = storeId
+	request.GroupId = groupId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.DeleteOptionGroup(ctx, request.(DeleteOptionGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteOptionGroup")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(DeleteOptionGroupResponseObject); ok {
+		if err := validResponse.VisitDeleteOptionGroupResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOptionGroup operation middleware
+func (sh *strictHandler) UpdateOptionGroup(ctx *gin.Context, storeId openapi_types.UUID, groupId openapi_types.UUID) {
+	var request UpdateOptionGroupRequestObject
+
+	request.StoreId = storeId
+	request.GroupId = groupId
+
+	var body UpdateOptionGroupJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.UpdateOptionGroup(ctx, request.(UpdateOptionGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOptionGroup")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(UpdateOptionGroupResponseObject); ok {
+		if err := validResponse.VisitUpdateOptionGroupResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListOrders operation middleware
 func (sh *strictHandler) ListOrders(ctx *gin.Context, storeId openapi_types.UUID, params ListOrdersParams) {
 	var request ListOrdersRequestObject
@@ -11629,6 +12548,78 @@ func (sh *strictHandler) DiscontinueProduct(ctx *gin.Context, storeId openapi_ty
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(DiscontinueProductResponseObject); ok {
 		if err := validResponse.VisitDiscontinueProductResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProductOptionGroups operation middleware
+func (sh *strictHandler) GetProductOptionGroups(ctx *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID) {
+	var request GetProductOptionGroupsRequestObject
+
+	request.StoreId = storeId
+	request.ProductId = productId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetProductOptionGroups(ctx, request.(GetProductOptionGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProductOptionGroups")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetProductOptionGroupsResponseObject); ok {
+		if err := validResponse.VisitGetProductOptionGroupsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetProductOptionGroups operation middleware
+func (sh *strictHandler) SetProductOptionGroups(ctx *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID) {
+	var request SetProductOptionGroupsRequestObject
+
+	request.StoreId = storeId
+	request.ProductId = productId
+
+	var body SetProductOptionGroupsJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.SetProductOptionGroups(ctx, request.(SetProductOptionGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetProductOptionGroups")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(SetProductOptionGroupsResponseObject); ok {
+		if err := validResponse.VisitSetProductOptionGroupsResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

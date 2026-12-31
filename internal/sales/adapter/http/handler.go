@@ -81,3 +81,11 @@ func optional(s string) *string {
 func date(d kernel.Date) openapi_types.Date {
 	return openapi_types.Date{Time: time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, time.UTC)}
 }
+
+// deref returns the elements of an optional list; nil when it is absent.
+func deref[T any](p *[]T) []T {
+	if p == nil {
+		return nil
+	}
+	return *p
+}

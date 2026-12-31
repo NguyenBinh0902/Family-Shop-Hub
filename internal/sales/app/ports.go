@@ -70,10 +70,13 @@ type StoreInfo interface {
 
 // ProductInfo is implemented by catalog, which owns products.
 type ProductInfo interface {
-	// Products returns the products of the store among ids, by id; ids of
-	// other stores are absent.
+	// Products returns the products of the store among ids, by id, with
+	// their option groups (UC-10); ids of other stores are absent.
 	Products(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]domain.Product, error)
 	MarkHaveTransactions(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error // BR-06
+	// MarkOptionsUsed records that an order took the options, which are
+	// archived instead of deleted from then on (M7 plan Q5).
+	MarkOptionsUsed(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error
 	// Menu returns the store's categories in display order and the
 	// products the till sells, by name (Q9, Q17).
 	Menu(ctx context.Context, householdID, storeID uuid.UUID) (Menu, error)

@@ -115,9 +115,14 @@ func (s *Service) CreateStore(ctx context.Context, scope tenant.Scope, in Create
 		if err := r.Stores.Create(ctx, st); err != nil {
 			return err
 		}
-		// Option groups are seeded when they exist (M7, Q6 of the M2 plan).
 		if err := r.Catalog.SeedCategories(ctx, scope.HouseholdID, st.State().ID, t.Seed.Categories); err != nil {
 			return err
+		}
+		// Q6 of the M2 plan, M7 plan Q13.
+		if t.Capabilities.Has(domain.FnbOptions) {
+			if _, err := r.Catalog.SeedOptionGroups(ctx, scope.HouseholdID, st.State().ID, t.Seed.OptionGroups); err != nil {
+				return err
+			}
 		}
 		state := st.State()
 		return recordStore(ctx, r, scope, "store.created", nil, &state)

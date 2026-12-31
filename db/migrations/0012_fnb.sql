@@ -186,7 +186,25 @@ CREATE POLICY tenant ON open_order_lines
 -- A table is archived, never deleted; a seed mark stays.
 REVOKE DELETE, TRUNCATE ON dining_tables, option_group_seeds FROM familyshop_app;
 
+-- M7 plan Q13: the API seeds sample option groups at startup into stores
+-- created before M7, across households. SECURITY DEFINER lets it list them
+-- past RLS, and reveals only ids and the store type; the seeding itself
+-- runs in each household's own transaction.
+CREATE FUNCTION stores_awaiting_option_seeds()
+    RETURNS TABLE (household_id uuid, store_id uuid, store_type_code text, store_type_version int)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT s.household_id, s.id, s.store_type_code, s.store_type_version FROM public.stores s
+        WHERE s.status <> 'CLOSED'
+          AND NOT EXISTS (SELECT 1 FROM public.option_group_seeds m WHERE m.store_id = s.id)
+        ORDER BY s.household_id, s.id
+    $$;
+REVOKE EXECUTE ON FUNCTION stores_awaiting_option_seeds() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION stores_awaiting_option_seeds() TO familyshop_app;
+
 -- +goose Down
+DROP FUNCTION stores_awaiting_option_seeds();
 -- Open orders are drafts, not sales: they go with their tables. Completed
 -- orders keep their option snapshots; stock movements stay.
 DROP TABLE open_order_lines;

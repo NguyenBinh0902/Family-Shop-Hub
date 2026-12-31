@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"slices"
 
 	"github.com/google/uuid"
 
@@ -116,13 +115,9 @@ func (s *Service) ReorderCategories(ctx context.Context, scope tenant.Scope, ids
 
 // sameIDs reports whether ids lists exactly the categories, once each.
 func sameIDs(categories []Category, ids []uuid.UUID) bool {
-	want := make([]uuid.UUID, 0, len(categories))
+	have := make([]uuid.UUID, 0, len(categories))
 	for _, c := range categories {
-		want = append(want, c.ID)
+		have = append(have, c.ID)
 	}
-	got := slices.Clone(ids)
-	cmp := func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) }
-	slices.SortFunc(want, cmp)
-	slices.SortFunc(got, cmp)
-	return slices.Equal(want, got)
+	return sameSet(have, ids)
 }

@@ -92,7 +92,7 @@
       "label": "DepositRepository",
       "symbol": "internal/sales/app.DepositRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 190,
+      "line": 193,
       "description": "Khóa và lưu phiếu cọc.",
       "status": "implemented"
     },
@@ -117,7 +117,7 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 109,
+      "line": 112,
       "description": "Trả máy về kho.",
       "status": "implemented"
     },
@@ -142,7 +142,7 @@
       "label": "Cash",
       "symbol": "internal/sales/app.Cash",
       "file": "internal/sales/app/ports.go",
-      "line": 215,
+      "line": 218,
       "description": "Phiếu chi DEPOSIT_REFUND khi hoàn tiền.",
       "status": "implemented"
     },
@@ -154,7 +154,7 @@
       "label": "AuditLogger",
       "symbol": "internal/sales/app.AuditLogger",
       "file": "internal/sales/app/ports.go",
-      "line": 334,
+      "line": 337,
       "description": "deposit.cancelled kèm lý do (BR-26).",
       "rules": [
         "BR-26"

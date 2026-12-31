@@ -36,3 +36,9 @@ UPDATE stores SET has_transactions = true WHERE household_id = $1 AND id = $2 AN
 -- name: MarkCostingLocked :exec
 -- BR-08: set by the first stock transaction, never moved afterwards.
 UPDATE stores SET costing_locked_at = $3 WHERE household_id = $1 AND id = $2 AND costing_locked_at IS NULL;
+
+-- name: StoresAwaitingOptionSeeds :many
+-- M7 plan Q13: stores of every household without sample option groups yet.
+SELECT f.household_id::uuid AS household_id, f.store_id::uuid AS store_id,
+    f.store_type_code::text AS store_type_code, f.store_type_version::int AS store_type_version
+FROM stores_awaiting_option_seeds() f;

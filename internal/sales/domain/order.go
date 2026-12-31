@@ -440,6 +440,21 @@ func (s OrderState) SerialLines() []Line {
 	return out
 }
 
+// OptionIDs lists the options the order's lines took, each once (UC-10).
+func (s OrderState) OptionIDs() []uuid.UUID {
+	var ids []uuid.UUID
+	seen := map[uuid.UUID]bool{}
+	for _, l := range s.Lines {
+		for _, o := range l.Options {
+			if !seen[o.OptionID] {
+				seen[o.OptionID] = true
+				ids = append(ids, o.OptionID)
+			}
+		}
+	}
+	return ids
+}
+
 // DepositIDs lists the deposits the order took off.
 func (s OrderState) DepositIDs() []uuid.UUID {
 	var ids []uuid.UUID

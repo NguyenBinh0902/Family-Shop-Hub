@@ -21,7 +21,7 @@ func toOrderInput(b httpapi.OrderInput) (domain.OrderInput, error) {
 	}
 	for _, l := range b.Lines {
 		in.Lines = append(in.Lines, domain.LineInput{ProductID: l.ProductId, Quantity: l.Quantity, UnitPrice: l.UnitPrice,
-			SerialUnitID: l.SerialUnitId})
+			SerialUnitID: l.SerialUnitId, OptionIDs: deref(l.OptionIds)})
 	}
 	for i, p := range b.Payments {
 		m, err := parseEnum(paymentCode, p.Method, fmt.Sprintf("payments[%d].method", i))
@@ -49,7 +49,11 @@ func toOrder(v app.OrderView) httpapi.Order {
 		line := httpapi.OrderLine{
 			LineNo: l.LineNo, ProductId: l.ProductID, ProductName: l.ProductName, Unit: l.Unit,
 			Quantity: l.Quantity.String(), UnitPrice: int64(l.UnitPrice), LineTotal: int64(l.LineTotal),
-			SerialUnitId: l.SerialUnitID,
+			SerialUnitId: l.SerialUnitID, Options: make([]httpapi.OrderLineOption, 0, len(l.Options)),
+		}
+		for _, o := range l.Options {
+			line.Options = append(line.Options, httpapi.OrderLineOption{OptionId: o.OptionID, Group: o.Group, Name: o.Name,
+				PriceDelta: int64(o.PriceDelta)})
 		}
 		if l.Serial != "" {
 			s := l.Serial.String()

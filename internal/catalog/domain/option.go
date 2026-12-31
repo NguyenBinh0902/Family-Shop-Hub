@@ -248,3 +248,31 @@ func checkIngredients(f *fieldErrors, field string, in []IngredientInput, limit 
 	}
 	return out
 }
+
+// maxProductOptionGroups bounds the groups one product carries.
+const maxProductOptionGroups = 10
+
+// CheckOptionGroupLinks checks the groups a product is to carry, in the
+// order the till shows them (UC-10): active groups of the store, each once.
+// A serial product is sold unit by unit and takes no options.
+func CheckOptionGroupLinks(tracking StockTracking, ids []uuid.UUID, active map[uuid.UUID]bool) error {
+	var f fieldErrors
+	switch {
+	case tracking == StockTrackingSerial && len(ids) > 0:
+		f.add("groupIds", "Hàng có serial không có tùy chọn")
+	case len(ids) > maxProductOptionGroups:
+		f.add("groupIds", fmt.Sprintf("Một món tối đa %d nhóm tùy chọn", maxProductOptionGroups))
+	}
+	seen := map[uuid.UUID]bool{}
+	for i, id := range ids {
+		field := fmt.Sprintf("groupIds[%d]", i)
+		switch {
+		case !active[id]:
+			f.add(field, "Nhóm tùy chọn không còn dùng")
+		case seen[id]:
+			f.add(field, "Nhóm đã có ở trên")
+		}
+		seen[id] = true
+	}
+	return f.err()
+}

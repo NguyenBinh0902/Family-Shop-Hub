@@ -90,7 +90,7 @@
       "label": "DepositRepository",
       "symbol": "internal/sales/app.DepositRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 190,
+      "line": 193,
       "description": "Đọc phiếu cọc.",
       "status": "implemented"
     },

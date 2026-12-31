@@ -108,7 +108,7 @@
       "label": "Customers",
       "symbol": "internal/sales/app.Customers",
       "file": "internal/sales/app/ports.go",
-      "line": 244,
+      "line": 247,
       "description": "Khách của hộ.",
       "status": "implemented"
     },
@@ -120,7 +120,7 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 109,
+      "line": 112,
       "description": "Khóa máy, giữ cho phiếu cọc.",
       "status": "implemented"
     },
@@ -186,7 +186,7 @@
       "label": "DepositRepository",
       "symbol": "internal/sales/app.DepositRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 190,
+      "line": 193,
       "description": "Lưu phiếu cọc.",
       "status": "implemented"
     },
@@ -198,7 +198,7 @@
       "label": "Cash",
       "symbol": "internal/sales/app.Cash",
       "file": "internal/sales/app/ports.go",
-      "line": 215,
+      "line": 218,
       "description": "Phiếu thu DEPOSIT_RECEIVED (BR-30).",
       "rules": [
         "BR-30"

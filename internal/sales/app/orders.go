@@ -172,6 +172,11 @@ func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft
 			return OrderView{}, err
 		}
 	}
+	// BR-14: the ingredients the lines take. The till does not load them
+	// yet, so none is taken from stock until recipes come (M7 step 4).
+	if _, err := priced.IngredientNeeds(nil); err != nil {
+		return OrderView{}, err
+	}
 	order, err := priced.Complete(domain.Completion{
 		HouseholdID: scope.HouseholdID, StoreID: scope.StoreID, By: scope.UserID, At: now, Seq: seq, Costs: costs,
 		Serials: serials, Customer: customer,
@@ -205,6 +210,11 @@ func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft
 	}
 	if err := r.Products.MarkHaveTransactions(ctx, scope.HouseholdID, scope.StoreID, draft.ProductIDs()); err != nil {
 		return OrderView{}, err
+	}
+	if ids := order.State().OptionIDs(); len(ids) > 0 {
+		if err := r.Products.MarkOptionsUsed(ctx, scope.HouseholdID, scope.StoreID, ids); err != nil {
+			return OrderView{}, err
+		}
 	}
 	if customer != nil {
 		if err := r.Customers.RecordSale(ctx, order.State(), order.State().Debt()); err != nil {

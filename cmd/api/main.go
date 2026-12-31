@@ -127,6 +127,15 @@ func run(ctx context.Context, lookup config.LookupFunc, logOut io.Writer) error 
 	}
 	defer api.identity.Wait()
 
+	// M7 plan Q13: stores created before option groups existed get their
+	// samples once. A failure is logged and the API serves anyway; the
+	// next start tries again.
+	if n, err := api.setup.SeedOptionGroups(ctx); err != nil {
+		logger.ErrorContext(ctx, "seed option groups", "seeded", n, "err", err)
+	} else if n > 0 {
+		logger.InfoContext(ctx, "seeded option groups", "stores", n)
+	}
+
 	srv := httpserver.New(httpserver.Options{
 		Addr:     cfg.HTTPAddr,
 		Logger:   logger,
@@ -173,6 +182,7 @@ type deps struct {
 type api struct {
 	handlers server
 	identity *app.Service
+	setup    *setupapp.Service
 	authn    gin.HandlerFunc
 	tenant   gin.HandlerFunc
 	logger   *slog.Logger
@@ -227,6 +237,7 @@ func newAPI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, d deps
 			reportingHandler: reportinghttp.NewHandler(reportingapp.NewService(db.NewTxRunner(pool, b.reporting), d.clock)),
 		},
 		identity: identity,
+		setup:    setup,
 		authn:    auth.Middleware(identity, d.cookies, publicRoutes, logger),
 		tenant:   tenant.Middleware(identity, logger),
 		logger:   logger,
@@ -250,7 +261,7 @@ func (b builders) identity(tx pgx.Tx) app.Repos {
 }
 
 func (b builders) setup(tx pgx.Tx) setupapp.Repos {
-	var seeder setupapp.CatalogSeeder = setupcatalog.New(catalogapp.NewSeeder(catalogpg.NewCategories(tx), b.clock))
+	var seeder setupapp.CatalogSeeder = setupcatalog.New(catalogapp.NewSeeder(catalogpg.NewCategories(tx), catalogpg.NewOptionGroups(tx), b.clock))
 	if b.seeder != nil {
 		seeder = b.seeder(tx)
 	}
@@ -268,6 +279,7 @@ func (b builders) catalog(tx pgx.Tx) catalogapp.Repos {
 	return catalogapp.Repos{
 		Products:   catalogpg.NewProducts(tx),
 		Categories: catalogpg.NewCategories(tx),
+		Options:    catalogpg.NewOptionGroups(tx),
 		Stores:     catalogsetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
 		Audit:      audit.NewWriter(tx, b.clock),
 	}
@@ -280,7 +292,7 @@ func (b builders) inventory(tx pgx.Tx) inventoryapp.Repos {
 		Counts:    inventorypg.NewStockCounts(tx),
 		Stock:     inventorypg.NewStock(tx),
 		Serials:   inventorypg.NewSerials(tx),
-		Products:  inventorycatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx))),
+		Products:  inventorycatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx), catalogpg.NewOptionGroups(tx))),
 		Stores:    inventorysetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
 		Cash:      inventorycash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
 		Sales:     inventorysales.New(salesapp.NewSaleInfo(salespg.NewLabels(tx))),
@@ -322,7 +334,7 @@ func (b builders) sales(tx pgx.Tx) salesapp.Repos {
 	return salesapp.Repos{
 		Orders:   salespg.NewOrders(tx),
 		Stores:   salessetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
-		Products: salescatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx))),
+		Products: salescatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx), catalogpg.NewOptionGroups(tx))),
 		Stock:    salesinventory.New(inventoryapp.NewStockService(b.inventory(tx), b.clock)),
 		// Customer's repositories, not b.customer, which reads sales back.
 		Customers: salescustomer.New(customerapp.NewLedger(customerpg.NewCustomers(tx), customerpg.NewReceivables(tx), b.clock)),

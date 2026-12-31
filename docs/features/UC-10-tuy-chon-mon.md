@@ -28,4 +28,4 @@
 - Màn "Tùy chọn" mở từ link cạnh "Nhóm" ở tab Sản phẩm; form sản phẩm có mục "Tùy chọn món".
 
 ## API gợi ý
-`GET/POST /api/v1/stores/{storeId}/option-groups` · `PATCH .../option-groups/{id}` · `PUT .../products/{id}/option-groups`
+`GET/POST /api/v1/stores/{storeId}/option-groups` · `PUT .../option-groups/order` · `PUT/DELETE .../option-groups/{id}` · `GET/PUT .../products/{id}/option-groups`

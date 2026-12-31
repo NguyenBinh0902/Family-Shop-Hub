@@ -267,13 +267,14 @@ func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) error 
 
 const insertOrderLines = `-- name: InsertOrderLines :exec
 INSERT INTO sales_order_lines (household_id, store_id, order_id, line_no, product_id, product_name, unit, quantity,
-    unit_price, line_total, unit_cost, cost_missing, serial_unit_id, serial, warranty_until)
+    unit_price, line_total, unit_cost, cost_missing, serial_unit_id, serial, warranty_until, options)
 SELECT $1, $2, $3, unnest($4::int[]), unnest($5::uuid[]),
     unnest($6::text[]), unnest($7::text[]), unnest($8::bigint[]),
     unnest($9::bigint[]), unnest($10::bigint[]), unnest($11::bigint[]),
     unnest($12::boolean[]),
     nullif(unnest($13::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
-    nullif(unnest($14::text[]), ''), nullif(unnest($15::date[]), '0001-01-01'::date)
+    nullif(unnest($14::text[]), ''), nullif(unnest($15::date[]), '0001-01-01'::date),
+    unnest($16::jsonb[])
 `
 
 type InsertOrderLinesParams struct {
@@ -292,11 +293,13 @@ type InsertOrderLinesParams struct {
 	SerialUnitIds  []uuid.UUID
 	Serials        []string
 	WarrantyUntils []time.Time
+	Options        [][]byte
 }
 
 // COPY is refused on tables with row-level security: batches use unnest.
 // serial_unit_ids, serials and warranty_untils carry the nil UUID, ” and
-// 0001-01-01 for "none" (M6): arrays from Go cannot hold NULL.
+// 0001-01-01 for "none" (M6): arrays from Go cannot hold NULL. options is
+// the snapshot of the line's options, a JSON array (UC-10, BR-16).
 func (q *Queries) InsertOrderLines(ctx context.Context, arg InsertOrderLinesParams) error {
 	_, err := q.db.Exec(ctx, insertOrderLines,
 		arg.HouseholdID,
@@ -314,6 +317,7 @@ func (q *Queries) InsertOrderLines(ctx context.Context, arg InsertOrderLinesPara
 		arg.SerialUnitIds,
 		arg.Serials,
 		arg.WarrantyUntils,
+		arg.Options,
 	)
 	return err
 }

@@ -681,6 +681,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/option-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** Nhóm tùy chọn món của cửa hàng, theo thứ tự (UC-10) */
+        get: operations["listOptionGroups"];
+        put?: never;
+        /** Tạo nhóm tùy chọn cùng các lựa chọn, xếp cuối danh sách (UC-10, M7 Q5) */
+        post: operations["createOptionGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/option-groups/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Sắp xếp lại nhóm tùy chọn; danh sách phải có đủ mọi nhóm đang dùng, mỗi nhóm một lần */
+        put: operations["reorderOptionGroups"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/option-groups/{groupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Sửa nhóm, gửi lại cả danh sách lựa chọn (M7 Q5): có id thì giữ, không id thì thêm, vắng thì xóa hoặc ngưng dùng nếu đã bán */
+        put: operations["updateOptionGroup"];
+        post?: never;
+        /** Xóa nhóm; nhóm đã có trong đơn thì ngưng dùng thay vì xóa (M7 Q5) */
+        delete: operations["deleteOptionGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/products/{productId}/option-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        /** Các nhóm tùy chọn gắn với món, theo thứ tự hiện ở POS (UC-10) */
+        get: operations["getProductOptionGroups"];
+        /** Gắn các nhóm tùy chọn đang dùng cho món, theo thứ tự; danh sách rỗng bỏ hết (UC-10) */
+        put: operations["setProductOptionGroups"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -2186,6 +2267,8 @@ export interface components {
              * @description Máy bán ở dòng này (hàng serial, số lượng 1; UC-18). Máy đã bán hoặc đang giữ cọc → 409 BR-11.
              */
             serialUnitId?: string;
+            /** @description Lựa chọn của món (UC-10); đơn giá = giá bán + Σ giá cộng thêm (M7 Q6). Cùng món, cùng lựa chọn chỉ một dòng. */
+            optionIds?: string[];
         };
         OrderPaymentInput: {
             method: components["schemas"]["SalePaymentMethod"];
@@ -2238,6 +2321,7 @@ export interface components {
              * @description Ngày cuối bảo hành (BR-12); không có khi không bảo hành.
              */
             warrantyUntil?: string;
+            options: components["schemas"]["OrderLineOption"][];
         };
         OrderPayment: {
             method: components["schemas"]["SalePaymentMethod"];
@@ -2435,6 +2519,95 @@ export interface components {
              */
             nextCursor?: string;
         };
+        /**
+         * @description SINGLE chọn tối đa một (Size); MULTI tối đa maxSelect (Topping).
+         * @enum {string}
+         */
+        OptionSelection: "SINGLE" | "MULTI";
+        /** @enum {string} */
+        SettingStatus: "ACTIVE" | "ARCHIVED";
+        OptionIngredientInput: {
+            /**
+             * Format: uuid
+             * @description Sản phẩm QUANTITY của cửa hàng.
+             */
+            productId: string;
+            /** @description Lượng một phần lấy khỏi kho, theo đơn vị của nguyên liệu (BR-14, BR-34). */
+            quantity: components["schemas"]["Quantity"];
+        };
+        OptionIngredient: {
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            unit: string;
+            quantity: components["schemas"]["Quantity"];
+        };
+        OptionInput: {
+            /**
+             * Format: uuid
+             * @description Lựa chọn đang có của nhóm; bỏ trống để thêm mới.
+             */
+            id?: string;
+            name: string;
+            /** @description Cộng vào giá món, 0–100.000.000. */
+            priceDelta: components["schemas"]["Money"];
+            ingredients?: components["schemas"]["OptionIngredientInput"][];
+        };
+        Option: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            priceDelta: components["schemas"]["Money"];
+            status: components["schemas"]["SettingStatus"];
+            ingredients: components["schemas"]["OptionIngredient"][];
+        };
+        OptionGroupInput: {
+            name: string;
+            selection: components["schemas"]["OptionSelection"];
+            /** @description Phải chọn ít nhất một. */
+            required: boolean;
+            /** @description Chỉ với MULTI: tối đa bao nhiêu lựa chọn, 1..số lựa chọn. */
+            maxSelect?: number;
+            options: components["schemas"]["OptionInput"][];
+        };
+        OptionGroup: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            selection: components["schemas"]["OptionSelection"];
+            required: boolean;
+            maxSelect?: number;
+            sortOrder: number;
+            status: components["schemas"]["SettingStatus"];
+            /** @description Lựa chọn đang dùng theo thứ tự, rồi tới lựa chọn đã ngưng dùng. */
+            options: components["schemas"]["Option"][];
+        };
+        ProductOptionGroups: {
+            groupIds: string[];
+        };
+        PosOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            priceDelta: components["schemas"]["Money"];
+        };
+        PosOptionGroup: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            selection: components["schemas"]["OptionSelection"];
+            required: boolean;
+            maxSelect?: number;
+            options: components["schemas"]["PosOption"][];
+        };
+        /** @description Lựa chọn của dòng lúc bán (BR-16). */
+        OrderLineOption: {
+            /** Format: uuid */
+            optionId: string;
+            group: string;
+            name: string;
+            priceDelta: components["schemas"]["Money"];
+        };
         PosCategory: {
             /** Format: uuid */
             id: string;
@@ -2449,6 +2622,8 @@ export interface components {
             /** Format: uuid */
             categoryId?: string;
             stockTracking: components["schemas"]["StockTracking"];
+            /** @description Nhóm tùy chọn của món theo thứ tự, chỉ lựa chọn đang dùng (UC-10). */
+            optionGroups: components["schemas"]["PosOptionGroup"][];
             /** @description Tồn hiện tại; chỉ có với sản phẩm QUANTITY. */
             onHand?: components["schemas"]["Quantity"];
         };
@@ -3677,6 +3852,188 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listOptionGroups: {
+        parameters: {
+            query?: {
+                /** @description true lấy cả nhóm đã ngưng dùng. */
+                includeArchived?: boolean;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptionGroup"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createOptionGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionGroupInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptionGroup"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reorderOptionGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryOrder"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptionGroup"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateOptionGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionGroupInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptionGroup"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteOptionGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa hoặc ngưng dùng */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getProductOptionGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductOptionGroups"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setProductOptionGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductOptionGroups"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductOptionGroups"];
                 };
             };
             default: components["responses"]["Error"];

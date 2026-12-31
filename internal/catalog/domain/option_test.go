@@ -245,3 +245,33 @@ func TestNewRecipe_UC11_Invalid(t *testing.T) {
 		t.Errorf("itself: %v", err)
 	}
 }
+
+func TestCheckOptionGroupLinks_UC10(t *testing.T) {
+	size, topping := kernel.NewID(), kernel.NewID()
+	active := map[uuid.UUID]bool{size: true, topping: true}
+	if err := domain.CheckOptionGroupLinks(domain.StockTrackingNone, []uuid.UUID{topping, size}, active); err != nil {
+		t.Errorf("two groups: %v", err)
+	}
+	if err := domain.CheckOptionGroupLinks(domain.StockTrackingSerial, nil, active); err != nil {
+		t.Errorf("a phone without options: %v", err)
+	}
+	tests := []struct {
+		name     string
+		tracking domain.StockTracking
+		ids      []uuid.UUID
+		want     []string
+	}{
+		{"a phone", domain.StockTrackingSerial, []uuid.UUID{size}, []string{"groupIds"}},
+		{"too many", domain.StockTrackingQuantity, slices.Repeat([]uuid.UUID{size}, 11), slices.Concat([]string{"groupIds"},
+			[]string{"groupIds[10]", "groupIds[1]", "groupIds[2]", "groupIds[3]", "groupIds[4]", "groupIds[5]", "groupIds[6]", "groupIds[7]", "groupIds[8]", "groupIds[9]"})},
+		{"twice", domain.StockTrackingNone, []uuid.UUID{size, size}, []string{"groupIds[1]"}},
+		{"not in use", domain.StockTrackingNone, []uuid.UUID{kernel.NewID()}, []string{"groupIds[0]"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := fieldsOf(t, domain.CheckOptionGroupLinks(tt.tracking, tt.ids, active)); !slices.Equal(got, tt.want) {
+				t.Errorf("fields = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

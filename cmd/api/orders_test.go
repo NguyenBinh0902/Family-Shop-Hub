@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -89,8 +90,8 @@ func TestOrders_UC16_CashSale(t *testing.T) {
 		t.Errorf("store header = %+v", o.Store)
 	}
 	want := httpapi.OrderLine{LineNo: 1, ProductId: bread.Id, ProductName: "Bánh mì", Unit: "cái", Quantity: "2",
-		UnitPrice: 15000, LineTotal: 30000}
-	if len(o.Lines) != 1 || o.Lines[0] != want {
+		UnitPrice: 15000, LineTotal: 30000, Options: []httpapi.OrderLineOption{}}
+	if len(o.Lines) != 1 || !reflect.DeepEqual(o.Lines[0], want) {
 		t.Errorf("lines = %+v", o.Lines)
 	}
 	if len(o.Payments) != 1 || o.Payments[0].Method != httpapi.SalePaymentMethodCASH || o.Payments[0].Amount != 30000 ||
@@ -121,7 +122,7 @@ func TestOrders_UC16_CashSale(t *testing.T) {
 	// The detail returns the same order.
 	r := e.getOrder(boss, st, o.Id)
 	r.want(http.StatusOK, "")
-	if got := decode[httpapi.Order](t, r); got.Number != o.Number || got.Payments[0].Change != 20000 || got.Lines[0] != want {
+	if got := decode[httpapi.Order](t, r); got.Number != o.Number || got.Payments[0].Change != 20000 || !reflect.DeepEqual(got.Lines[0], want) {
 		t.Errorf("detail = %+v", got)
 	}
 }
