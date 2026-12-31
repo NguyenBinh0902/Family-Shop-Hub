@@ -5,6 +5,7 @@ import type { components } from '@/lib/api/schema'
 
 export type PosCatalog = components['schemas']['PosCatalog']
 export type PosProduct = components['schemas']['PosProduct']
+export type PosOptionGroup = components['schemas']['PosOptionGroup']
 export type PosAccount = components['schemas']['PosAccount']
 export type Order = components['schemas']['Order']
 export type OrderInput = components['schemas']['OrderInput']

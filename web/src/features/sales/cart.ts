@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import type { DiscountType, PosProduct } from './api'
+import type { DiscountType, PosOptionGroup, PosProduct } from './api'
 
 /**
  * The till's cart. Quantities are API strings ("2", "0.5"); each line keeps
@@ -15,11 +15,21 @@ export type CartLine = {
   quantity: string
   serialUnitId?: string
   serial?: string
+  /** UC-10: the options chosen, in the till's order; in unitPrice already. */
+  options?: CartOption[]
 }
 
-/** What tells cart lines apart: the unit of a serial line, else the product. */
+export type CartOption = { optionId: string; name: string; priceDelta: number }
+
+/**
+ * What tells cart lines apart: the unit of a serial line, else the product
+ * and its options, in any order (the same dish with other options is
+ * another line, M7 plan §6).
+ */
 export function lineKey(l: CartLine): string {
-  return l.serialUnitId ?? l.productId
+  if (l.serialUnitId) return l.serialUnitId
+  const ids = (l.options ?? []).map((o) => o.optionId).sort()
+  return ids.length ? `${l.productId}/${ids.join(',')}` : l.productId
 }
 
 export type Discount = { type: DiscountType; value: number }
@@ -76,16 +86,34 @@ export function addUnit(
   ]
 }
 
-/** Adds one, as a tap on a tile does. */
-export function addOne(lines: CartLine[], p: PosProduct): CartLine[] {
-  const i = lines.findIndex((l) => l.productId === p.id)
-  if (i < 0) {
-    return [
-      ...lines,
-      { productId: p.id, name: p.name, unit: p.unit, unitPrice: p.sellPrice, quantity: '1' },
-    ]
+/** Adds one, as a tap on a tile does, with the options chosen if the dish has any. */
+export function addOne(lines: CartLine[], p: PosProduct, options: CartOption[] = []): CartLine[] {
+  const line: CartLine = {
+    productId: p.id,
+    name: p.name,
+    unit: p.unit,
+    unitPrice: p.sellPrice + options.reduce((sum, o) => sum + o.priceDelta, 0),
+    quantity: '1',
+    ...(options.length ? { options } : {}),
   }
-  return setQuantity(lines, p.id, String(Math.floor(Number(lines[i].quantity)) + 1))
+  const key = lineKey(line)
+  const i = lines.findIndex((l) => lineKey(l) === key)
+  if (i < 0) return [...lines, line]
+  return setQuantity(lines, key, String(Math.floor(Number(lines[i].quantity)) + 1))
+}
+
+/** The options the groups offer, by id, as a cart line keeps them. */
+function optionsById(groups: PosOptionGroup[]): Map<string, CartOption> {
+  return new Map(
+    groups.flatMap((g) =>
+      g.options.map((o) => [o.id, { optionId: o.id, name: o.name, priceDelta: o.priceDelta }]),
+    ),
+  )
+}
+
+/** The options chosen in the till's order: by group, then as each group lists them. */
+export function chosenOptions(groups: PosOptionGroup[], ids: Set<string>): CartOption[] {
+  return [...optionsById(groups).values()].filter((o) => ids.has(o.optionId))
 }
 
 /** Sets the quantity of the line with key (lineKey). */
@@ -102,7 +130,12 @@ export function remove(lines: CartLine[], key: string): CartLine[] {
 export function reprice(lines: CartLine[], products: PosProduct[]): CartLine[] {
   return lines.map((l) => {
     const p = products.find((x) => x.id === l.productId)
-    return p ? { ...l, unitPrice: p.sellPrice } : l
+    if (!p) return l
+    // An option no longer offered keeps its old price: the server says why.
+    const now = optionsById(p.optionGroups)
+    const options = l.options?.map((o) => now.get(o.optionId) ?? o)
+    const delta = (options ?? []).reduce((sum, o) => sum + o.priceDelta, 0)
+    return { ...l, unitPrice: p.sellPrice + delta, ...(options ? { options } : {}) }
   })
 }
 

@@ -33,7 +33,8 @@ import {
   type CartLine,
 } from './cart'
 import { CheckoutSheet } from './CheckoutSheet'
-import { orderReceipt } from './receipt'
+import { OptionSheet } from './OptionSheet'
+import { optionText, orderReceipt } from './receipt'
 import { ReceiptActions } from './ReceiptActions'
 import { UnitSheet } from './UnitSheet'
 
@@ -54,6 +55,7 @@ export function PosPage() {
   const [paying, setPaying] = useState(false)
   const [sold, setSold] = useState<Order>()
   const [unitsOf, setUnitsOf] = useState<PosProduct>()
+  const [optionsOf, setOptionsOf] = useState<PosProduct>()
   const [depositFor, setDepositFor] = useState<{
     product: PosProduct
     unit: { id: string; serial: string }
@@ -115,6 +117,7 @@ export function PosPage() {
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         ...(l.serialUnitId ? { serialUnitId: l.serialUnitId } : {}),
+        ...(l.options ? { optionIds: l.options.map((o) => o.optionId) } : {}),
       })),
     }
     create.mutate(input, {
@@ -277,6 +280,7 @@ export function PosPage() {
                 disabled={readOnly}
                 onTap={() => {
                   if (p.stockTracking === 'SERIAL') setUnitsOf(p)
+                  else if (p.optionGroups.length > 0) setOptionsOf(p)
                   else setLines(addOne(lines, p))
                 }}
               />
@@ -380,6 +384,18 @@ export function PosPage() {
           }
         />
       )}
+      {optionsOf && (
+        <OptionSheet
+          product={optionsOf}
+          onClose={() => {
+            setOptionsOf(undefined)
+          }}
+          onAdd={(options) => {
+            setLines(addOne(lines, optionsOf, options))
+            setOptionsOf(undefined)
+          }}
+        />
+      )}
       {depositFor && (
         <DepositSheet
           storeId={storeId}
@@ -466,7 +482,7 @@ function CartList(props: {
   const lineError = (i: number) => {
     if (!(props.error instanceof ApiError)) return undefined
     const errs = props.error.problem?.errors ?? []
-    return ['quantity', 'unitPrice', 'productId', 'serialUnitId']
+    return ['quantity', 'unitPrice', 'productId', 'serialUnitId', 'optionIds']
       .map((f) => errs.find((e) => e.field === lineField(i, f))?.message)
       .find(Boolean)
   }
@@ -480,6 +496,9 @@ function CartList(props: {
             <span className="font-medium">{l.name}</span>
             <span className="font-semibold">{formatMoney(lineTotal(l))}</span>
           </div>
+          {l.options && (
+            <span className="text-muted-foreground text-sm">{optionText(l.options)}</span>
+          )}
           {l.serialUnitId ? (
             // A unit is one line of one (UC-18): it is removed, not counted.
             <div className="flex items-center justify-between gap-2">

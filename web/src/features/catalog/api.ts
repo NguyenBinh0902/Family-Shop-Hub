@@ -126,3 +126,107 @@ export function useReorderCategories(storeId: string) {
     ),
   )
 }
+
+export type OptionGroup = components['schemas']['OptionGroup']
+export type OptionGroupInput = components['schemas']['OptionGroupInput']
+export type Recipe = components['schemas']['Recipe']
+export type RecipeInput = components['schemas']['RecipeInput']
+
+const optionGroupsKey = (storeId: string) => ['stores', storeId, 'option-groups'] as const
+
+/** UC-10: the store's option groups in display order; archived ones only when asked. */
+export function useOptionGroups(storeId: string, includeArchived = false) {
+  return useQuery({
+    queryKey: [...optionGroupsKey(storeId), includeArchived],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/stores/{storeId}/option-groups', {
+          params: { path: { storeId }, query: includeArchived ? { includeArchived } : {} },
+          signal,
+        }),
+      ),
+  })
+}
+
+export function useSaveOptionGroup(storeId: string, groupId: string | undefined) {
+  return useCatalogChange(storeId, async (body: OptionGroupInput) =>
+    groupId
+      ? unwrap(
+          await api.PUT('/stores/{storeId}/option-groups/{groupId}', {
+            params: { path: { storeId, groupId } },
+            body,
+          }),
+        )
+      : unwrap(await api.POST('/stores/{storeId}/option-groups', { ...path(storeId), body })),
+  )
+}
+
+/** Deletes a group, or archives it when an order already took one of its options (Q5). */
+export function useDeleteOptionGroup(storeId: string) {
+  return useCatalogChange(storeId, async (groupId: string) => {
+    unwrap(
+      await api.DELETE('/stores/{storeId}/option-groups/{groupId}', {
+        params: { path: { storeId, groupId } },
+      }),
+    )
+  })
+}
+
+export function useReorderOptionGroups(storeId: string) {
+  return useCatalogChange(storeId, async (ids: string[]) =>
+    unwrap(
+      await api.PUT('/stores/{storeId}/option-groups/order', { ...path(storeId), body: { ids } }),
+    ),
+  )
+}
+
+/** The groups a product offers at the till, in order (UC-10). */
+export function useProductOptionGroups(storeId: string, productId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...productsKey(storeId), 'one', productId, 'option-groups'],
+    enabled,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/stores/{storeId}/products/{productId}/option-groups', {
+          params: { path: { storeId, productId } },
+          signal,
+        }),
+      ),
+  })
+}
+
+export function useSetProductOptionGroups(storeId: string) {
+  return useCatalogChange(storeId, async (arg: { productId: string; groupIds: string[] }) =>
+    unwrap(
+      await api.PUT('/stores/{storeId}/products/{productId}/option-groups', {
+        params: { path: { storeId, productId: arg.productId } },
+        body: { groupIds: arg.groupIds },
+      }),
+    ),
+  )
+}
+
+/** UC-11: a product's recipe; the estimated cost comes only with cost.view. */
+export function useRecipe(storeId: string, productId: string) {
+  return useQuery({
+    queryKey: [...productsKey(storeId), 'one', productId, 'recipe'],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/stores/{storeId}/products/{productId}/recipe', {
+          params: { path: { storeId, productId } },
+          signal,
+        }),
+      ),
+  })
+}
+
+export function useSetRecipe(storeId: string, productId: string) {
+  return useCatalogChange(storeId, async (body: RecipeInput) =>
+    unwrap(
+      await api.PUT('/stores/{storeId}/products/{productId}/recipe', {
+        params: { path: { storeId, productId } },
+        body,
+      }),
+    ),
+  )
+}
