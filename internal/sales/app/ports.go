@@ -71,12 +71,16 @@ type StoreInfo interface {
 // ProductInfo is implemented by catalog, which owns products.
 type ProductInfo interface {
 	// Products returns the products of the store among ids, by id, with
-	// their option groups (UC-10); ids of other stores are absent.
+	// their option groups (UC-10) and recipes as they are now (UC-11); ids
+	// of other stores are absent.
 	Products(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]domain.Product, error)
 	MarkHaveTransactions(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error // BR-06
 	// MarkOptionsUsed records that an order took the options, which are
 	// archived instead of deleted from then on (M7 plan Q5).
 	MarkOptionsUsed(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error
+	// OptionIngredients returns what each option among ids takes from
+	// stock as it is now, archived options included (M7 plan Q8).
+	OptionIngredients(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]domain.Ingredient, error)
 	// Menu returns the store's categories in display order and the
 	// products the till sells, by name (Q9, Q17).
 	Menu(ctx context.Context, householdID, storeID uuid.UUID) (Menu, error)
@@ -107,17 +111,25 @@ type StockLine struct {
 	Quantity  kernel.Quantity
 }
 
+// StockCosts is what Consume took: the cost of each QUANTITY line, by line
+// number, and the average cost of each need's ingredient, in need order.
+type StockCosts struct {
+	Lines       map[int]domain.LineCost
+	Ingredients []domain.LineCost
+}
+
 // Stock is implemented by inventory, which owns stock. It runs on the
 // order's transaction, so stock and order commit together.
 type Stock interface {
-	// Consume takes the lines out of stock and returns their costs by line
-	// number (BR-10, BR-28). When the store refuses to sell without stock
-	// and some lines lack it, nothing changes and the error is BR-13 with
-	// a field error per order line short of stock.
-	Consume(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, lines []StockLine) (map[int]domain.LineCost, error)
-	// Restore puts the lines of a cancelled order back into stock at the
-	// cost they were sold with (BR-15).
-	Restore(ctx context.Context, scope tenant.Scope, reversalID uuid.UUID, lines []RestoreLine) error
+	// Consume takes the lines and the ingredients their servings need out
+	// of stock (BR-14), locking every stock level at once, and returns
+	// what they cost (BR-10, BR-28). When the store refuses to sell without
+	// stock and some lack it, nothing changes and the error is BR-13 with a
+	// field error per order line short of stock or of an ingredient.
+	Consume(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, lines []StockLine, needs []domain.IngredientNeed) (StockCosts, error)
+	// RestoreOrder puts back what a cancelled order took as counted stock
+	// and as ingredients, each at the cost it was taken at (BR-15, UC-20).
+	RestoreOrder(ctx context.Context, scope tenant.Scope, orderID, reversalID uuid.UUID) error
 	// Levels returns the stock of the store's QUANTITY products, and the
 	// units in stock of its serial products.
 	Levels(ctx context.Context, scope tenant.Scope) (map[uuid.UUID]kernel.Quantity, error)
@@ -254,13 +266,6 @@ type Customers interface {
 	// part of it was collected it returns domain.ErrDebtCollected and
 	// changes nothing (M5 plan Q9).
 	VoidSale(ctx context.Context, householdID, storeID, orderID uuid.UUID) error
-}
-
-// RestoreLine is a cancelled order line going back to counted stock.
-type RestoreLine struct {
-	ProductID uuid.UUID
-	Quantity  kernel.Quantity
-	UnitCost  kernel.Money // the order line's snapshot
 }
 
 // AccountLabel names the account a payment went to, as printed.

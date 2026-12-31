@@ -115,6 +115,9 @@ type StockRepository interface {
 	Lock(ctx context.Context, householdID, storeID uuid.UUID, productIDs []uuid.UUID, now time.Time) (map[uuid.UUID]*domain.StockLevel, error)
 	Save(ctx context.Context, householdID, storeID uuid.UUID, levels map[uuid.UUID]*domain.StockLevel, now time.Time) error
 	AddMovements(ctx context.Context, householdID, storeID uuid.UUID, moves []domain.Movement) error
+	// OrderMoves returns the counted stock and ingredients order orderID
+	// took, one entry per movement, serial units aside (UC-20).
+	OrderMoves(ctx context.Context, householdID, storeID, orderID uuid.UUID) ([]RestoreLine, error)
 	// List returns the QUANTITY products of the store with their stock,
 	// by name; lowOnly keeps those running low (UC-15).
 	List(ctx context.Context, householdID, storeID uuid.UUID, lowOnly bool) ([]StockItem, error)

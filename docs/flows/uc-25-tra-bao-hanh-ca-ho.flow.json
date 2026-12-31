@@ -90,7 +90,7 @@
       "label": "SerialRepository",
       "symbol": "internal/inventory/app.SerialRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 133,
+      "line": 136,
       "description": "Máy theo serial, kèm sản phẩm và cửa hàng.",
       "status": "implemented"
     },
@@ -114,7 +114,7 @@
       "label": "Sales",
       "symbol": "internal/inventory/app.Sales",
       "file": "internal/inventory/app/ports.go",
-      "line": 179,
+      "line": 182,
       "description": "Số đơn, khách mua; phiếu cọc đang giữ máy, từ sales.",
       "status": "implemented"
     },

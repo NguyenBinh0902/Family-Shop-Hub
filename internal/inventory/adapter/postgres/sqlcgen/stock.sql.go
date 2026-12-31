@@ -100,36 +100,38 @@ func (q *Queries) InsertStockMovements(ctx context.Context, arg InsertStockMovem
 	return err
 }
 
-const listRecipeMoves = `-- name: ListRecipeMoves :many
+const listOrderStockMoves = `-- name: ListOrderStockMoves :many
 SELECT product_id, quantity_delta, unit_cost FROM stock_movements
 WHERE household_id = $1 AND store_id = $2
-  AND ref_type = 'sales_order' AND ref_id = $3 AND type = 'RECIPE_CONSUMPTION'
-ORDER BY product_id, id
+  AND ref_type = 'sales_order' AND ref_id = $3 AND type IN ('SALE', 'RECIPE_CONSUMPTION')
+  AND serial_unit_id IS NULL
+ORDER BY id
 `
 
-type ListRecipeMovesParams struct {
+type ListOrderStockMovesParams struct {
 	HouseholdID uuid.UUID
 	StoreID     uuid.UUID
 	OrderID     uuid.UUID
 }
 
-type ListRecipeMovesRow struct {
+type ListOrderStockMovesRow struct {
 	ProductID     uuid.UUID
 	QuantityDelta int64
 	UnitCost      int64
 }
 
-// UC-20, M7 plan Q9: what an order took from stock for its recipes and
-// options, to give back when it is cancelled.
-func (q *Queries) ListRecipeMoves(ctx context.Context, arg ListRecipeMovesParams) ([]ListRecipeMovesRow, error) {
-	rows, err := q.db.Query(ctx, listRecipeMoves, arg.HouseholdID, arg.StoreID, arg.OrderID)
+// UC-20, M7 plan Q9: what an order took as counted stock and as
+// ingredients, to give back when it is cancelled, each at its own cost.
+// Serial units go back through their own movements (M6).
+func (q *Queries) ListOrderStockMoves(ctx context.Context, arg ListOrderStockMovesParams) ([]ListOrderStockMovesRow, error) {
+	rows, err := q.db.Query(ctx, listOrderStockMoves, arg.HouseholdID, arg.StoreID, arg.OrderID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListRecipeMovesRow
+	var items []ListOrderStockMovesRow
 	for rows.Next() {
-		var i ListRecipeMovesRow
+		var i ListOrderStockMovesRow
 		if err := rows.Scan(&i.ProductID, &i.QuantityDelta, &i.UnitCost); err != nil {
 			return nil, err
 		}

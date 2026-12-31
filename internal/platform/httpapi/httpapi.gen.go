@@ -1883,6 +1883,35 @@ type Receivable struct {
 	Remaining Money `json:"remaining"`
 }
 
+// Recipe defines model for Recipe.
+type Recipe struct {
+	// EstimatedCost Giá vốn ước tính một phần = Σ định lượng × giá vốn bình quân (BR-10); chỉ với cost.view và khi mọi nguyên liệu có giá vốn.
+	EstimatedCost *Money       `json:"estimatedCost,omitempty"`
+	Lines         []RecipeLine `json:"lines"`
+}
+
+// RecipeInput defines model for RecipeInput.
+type RecipeInput struct {
+	Lines []OptionIngredientInput `json:"lines"`
+}
+
+// RecipeLine defines model for RecipeLine.
+type RecipeLine struct {
+	ProductId   openapi_types.UUID `json:"productId"`
+	ProductName string             `json:"productName"`
+
+	// Quantity Số lượng thập phân, tối đa 3 chữ số lẻ (BR-34), ví dụ "0.5" hoặc "15000".
+	//
+	// Example: 0.5
+	Quantity Quantity `json:"quantity"`
+	Unit     string   `json:"unit"`
+
+	// UnitCost Số tiền nguyên, đơn vị đồng.
+	//
+	// Example: 25000
+	UnitCost *Money `json:"unitCost,omitempty"`
+}
+
 // RegisterRequest Có đúng một trong hai trường householdName (tạo hộ mới) và invitationCode (tham gia hộ qua lời mời).
 type RegisterRequest struct {
 	DisplayName    string  `json:"displayName"`
@@ -2457,6 +2486,9 @@ type UpdateProductJSONRequestBody = ProductInput
 // SetProductOptionGroupsJSONRequestBody defines body for SetProductOptionGroups for application/json ContentType.
 type SetProductOptionGroupsJSONRequestBody = ProductOptionGroups
 
+// SetRecipeJSONRequestBody defines body for SetRecipe for application/json ContentType.
+type SetRecipeJSONRequestBody = RecipeInput
+
 // CreatePurchaseReceiptJSONRequestBody defines body for CreatePurchaseReceipt for application/json ContentType.
 type CreatePurchaseReceiptJSONRequestBody = PurchaseReceiptInput
 
@@ -2702,6 +2734,12 @@ type ServerInterface interface {
 	// ReactivateProduct Bán lại sản phẩm đã ngừng bán
 	// (POST /stores/{storeId}/products/{productId}/reactivate)
 	ReactivateProduct(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
+	// GetRecipe Công thức của món (UC-11); giá vốn ước tính chỉ với cost.view
+	// (GET /stores/{storeId}/products/{productId}/recipe)
+	GetRecipe(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
+	// SetRecipe Thay cả công thức (UC-11, M7 Q7): chỉ món không theo dõi tồn; nguyên liệu là sản phẩm QUANTITY của cửa hàng; danh sách rỗng bỏ công thức
+	// (PUT /stores/{storeId}/products/{productId}/recipe)
+	SetRecipe(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID)
 	// ListProductSerialUnits Các máy của một sản phẩm serial, theo serial (UC-18); POS dùng status=IN_STOCK
 	// (GET /stores/{storeId}/products/{productId}/serial-units)
 	ListProductSerialUnits(c *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID, params ListProductSerialUnitsParams)
@@ -5131,6 +5169,74 @@ func (siw *ServerInterfaceWrapper) ReactivateProduct(c *gin.Context) {
 	siw.Handler.ReactivateProduct(c, storeId, productId)
 }
 
+// GetRecipe operation middleware
+func (siw *ServerInterfaceWrapper) GetRecipe(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "productId" -------------
+	var productId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetRecipe(c, storeId, productId)
+}
+
+// SetRecipe operation middleware
+func (siw *ServerInterfaceWrapper) SetRecipe(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "productId" -------------
+	var productId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SetRecipe(c, storeId, productId)
+}
+
 // ListProductSerialUnits operation middleware
 func (siw *ServerInterfaceWrapper) ListProductSerialUnits(c *gin.Context) {
 
@@ -5746,6 +5852,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/stores/:storeId/option-groups/:groupId", wrapper.UpdateOptionGroup)
 	router.GET(options.BaseURL+"/stores/:storeId/products/:productId/option-groups", wrapper.GetProductOptionGroups)
 	router.PUT(options.BaseURL+"/stores/:storeId/products/:productId/option-groups", wrapper.SetProductOptionGroups)
+	router.GET(options.BaseURL+"/stores/:storeId/products/:productId/recipe", wrapper.GetRecipe)
+	router.PUT(options.BaseURL+"/stores/:storeId/products/:productId/recipe", wrapper.SetRecipe)
 	router.GET(options.BaseURL+"/me", wrapper.GetMe)
 	router.GET(options.BaseURL+"/stores/:storeId/suppliers", wrapper.ListSuppliers)
 	router.POST(options.BaseURL+"/stores/:storeId/suppliers", wrapper.CreateSupplier)
@@ -8948,6 +9056,87 @@ func (response ReactivateProductdefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type GetRecipeRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	ProductId openapi_types.UUID `json:"productId"`
+}
+
+type GetRecipeResponseObject interface {
+	VisitGetRecipeResponse(w http.ResponseWriter) error
+}
+
+type GetRecipe200JSONResponse Recipe
+
+func (response GetRecipe200JSONResponse) VisitGetRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecipedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetRecipedefaultApplicationProblemPlusJSONResponse) VisitGetRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRecipeRequestObject struct {
+	StoreId   openapi_types.UUID `json:"storeId"`
+	ProductId openapi_types.UUID `json:"productId"`
+	Body      *SetRecipeJSONRequestBody
+}
+
+type SetRecipeResponseObject interface {
+	VisitSetRecipeResponse(w http.ResponseWriter) error
+}
+
+type SetRecipe200JSONResponse Recipe
+
+func (response SetRecipe200JSONResponse) VisitSetRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRecipedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetRecipedefaultApplicationProblemPlusJSONResponse) VisitSetRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProductSerialUnitsRequestObject struct {
 	StoreId   openapi_types.UUID `json:"storeId"`
 	ProductId openapi_types.UUID `json:"productId"`
@@ -9885,6 +10074,12 @@ type StrictServerInterface interface {
 	// ReactivateProduct Bán lại sản phẩm đã ngừng bán
 	// (POST /stores/{storeId}/products/{productId}/reactivate)
 	ReactivateProduct(ctx context.Context, request ReactivateProductRequestObject) (ReactivateProductResponseObject, error)
+	// GetRecipe Công thức của món (UC-11); giá vốn ước tính chỉ với cost.view
+	// (GET /stores/{storeId}/products/{productId}/recipe)
+	GetRecipe(ctx context.Context, request GetRecipeRequestObject) (GetRecipeResponseObject, error)
+	// SetRecipe Thay cả công thức (UC-11, M7 Q7): chỉ món không theo dõi tồn; nguyên liệu là sản phẩm QUANTITY của cửa hàng; danh sách rỗng bỏ công thức
+	// (PUT /stores/{storeId}/products/{productId}/recipe)
+	SetRecipe(ctx context.Context, request SetRecipeRequestObject) (SetRecipeResponseObject, error)
 	// ListProductSerialUnits Các máy của một sản phẩm serial, theo serial (UC-18); POS dùng status=IN_STOCK
 	// (GET /stores/{storeId}/products/{productId}/serial-units)
 	ListProductSerialUnits(ctx context.Context, request ListProductSerialUnitsRequestObject) (ListProductSerialUnitsResponseObject, error)
@@ -12647,6 +12842,78 @@ func (sh *strictHandler) ReactivateProduct(ctx *gin.Context, storeId openapi_typ
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(ReactivateProductResponseObject); ok {
 		if err := validResponse.VisitReactivateProductResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRecipe operation middleware
+func (sh *strictHandler) GetRecipe(ctx *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID) {
+	var request GetRecipeRequestObject
+
+	request.StoreId = storeId
+	request.ProductId = productId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetRecipe(ctx, request.(GetRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRecipe")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetRecipeResponseObject); ok {
+		if err := validResponse.VisitGetRecipeResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetRecipe operation middleware
+func (sh *strictHandler) SetRecipe(ctx *gin.Context, storeId openapi_types.UUID, productId openapi_types.UUID) {
+	var request SetRecipeRequestObject
+
+	request.StoreId = storeId
+	request.ProductId = productId
+
+	var body SetRecipeJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.SetRecipe(ctx, request.(SetRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRecipe")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(SetRecipeResponseObject); ok {
+		if err := validResponse.VisitSetRecipeResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

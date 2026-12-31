@@ -103,42 +103,30 @@ func giveDepositsBack(ctx context.Context, r Repos, scope tenant.Scope, order do
 	return held, nil
 }
 
-// restoreStock puts the QUANTITY lines of the order back into stock and its
-// serial units back in stock, or held again by their deposit. Lines do not store how their product tracks
-// stock; the catalog says, and a product's tracking never changes (BR-07).
-// A serial line names its unit.
+// restoreStock puts back what the order took (UC-20): counted stock and
+// ingredients from its own movements, each at its cost (M7 plan Q9), and
+// its serial units back in stock, or held again by their deposit.
 func restoreStock(ctx context.Context, r Repos, scope tenant.Scope, order domain.Order, reversal domain.Reversal,
 	held map[uuid.UUID]uuid.UUID) error {
-	lines := map[int]domain.Line{}
-	ids := make([]uuid.UUID, 0, len(order.State().Lines))
-	for _, l := range order.State().Lines {
-		lines[l.LineNo] = l
-		ids = append(ids, l.ProductID)
-	}
-	products, err := r.Products.Products(ctx, scope.HouseholdID, scope.StoreID, ids)
-	if err != nil {
+	if err := r.Stock.RestoreOrder(ctx, scope, order.State().ID, reversal.State().ID); err != nil {
 		return err
 	}
-	var restore []RestoreLine
+	lines := map[int]domain.Line{}
+	for _, l := range order.State().Lines {
+		lines[l.LineNo] = l
+	}
 	var units []UnsoldSerial
 	for _, l := range reversal.State().Lines {
 		line := lines[l.LineNo]
-		switch {
-		case line.SerialUnitID != nil:
-			// M6 plan Q11: the unit itself, at its cost as sold.
-			var deposit *uuid.UUID
-			if id, ok := held[*line.SerialUnitID]; ok {
-				deposit = &id
-			}
-			units = append(units, UnsoldSerial{UnitID: *line.SerialUnitID, UnitCost: l.UnitCost, DepositID: deposit})
-		case products[line.ProductID].Tracking == domain.TrackingQuantity:
-			restore = append(restore, RestoreLine{ProductID: line.ProductID, Quantity: l.Quantity, UnitCost: l.UnitCost})
+		if line.SerialUnitID == nil {
+			continue
 		}
-	}
-	if len(restore) > 0 {
-		if err := r.Stock.Restore(ctx, scope, reversal.State().ID, restore); err != nil {
-			return err
+		// M6 plan Q11: the unit itself, at its cost as sold.
+		var deposit *uuid.UUID
+		if id, ok := held[*line.SerialUnitID]; ok {
+			deposit = &id
 		}
+		units = append(units, UnsoldSerial{UnitID: *line.SerialUnitID, UnitCost: l.UnitCost, DepositID: deposit})
 	}
 	if len(units) == 0 {
 		return nil

@@ -862,6 +862,37 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProductOptionGroups" }
         default: { $ref: "#/components/responses/Error" }
+  /stores/{storeId}/products/{productId}/recipe:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getRecipe
+      tags: [catalog]
+      summary: Công thức của món (UC-11); giá vốn ước tính chỉ với cost.view
+      responses:
+        "200":
+          description: Kết quả; món chưa có công thức thì lines rỗng
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recipe" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: setRecipe
+      tags: [catalog]
+      summary: "Thay cả công thức (UC-11, M7 Q7): chỉ món không theo dõi tồn; nguyên liệu là sản phẩm QUANTITY của cửa hàng; danh sách rỗng bỏ công thức"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecipeInput" }
+      responses:
+        "200":
+          description: Kết quả
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recipe" }
+        default: { $ref: "#/components/responses/Error" }
   /me:
     get:
       operationId: getMe
@@ -2838,6 +2869,33 @@ components:
         group: { type: string }
         name: { type: string }
         priceDelta: { $ref: "#/components/schemas/Money" }
+    RecipeInput:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/OptionIngredientInput" }
+    RecipeLine:
+      type: object
+      required: [productId, productName, unit, quantity]
+      properties:
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        unit: { type: string }
+        quantity: { $ref: "#/components/schemas/Quantity", description: "Lượng một phần, theo đơn vị của nguyên liệu (BR-34)." }
+        unitCost: { $ref: "#/components/schemas/Money", description: "Giá vốn bình quân một đơn vị nguyên liệu; chỉ với cost.view, không có khi chưa nhập có giá (BR-28)." }
+    Recipe:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/RecipeLine" }
+        estimatedCost:
+          allOf: [{ $ref: "#/components/schemas/Money" }]
+          description: "Giá vốn ước tính một phần = Σ định lượng × giá vốn bình quân (BR-10); chỉ với cost.view và khi mọi nguyên liệu có giá vốn."
     PosCategory:
       type: object
       required: [id, name]

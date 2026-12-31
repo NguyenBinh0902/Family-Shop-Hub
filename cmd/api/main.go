@@ -25,6 +25,7 @@ import (
 	cashsetup "familyshop-hub/internal/cashbook/adapter/setup"
 	cashapp "familyshop-hub/internal/cashbook/app"
 	cataloghttp "familyshop-hub/internal/catalog/adapter/http"
+	cataloginventory "familyshop-hub/internal/catalog/adapter/inventory"
 	catalogpg "familyshop-hub/internal/catalog/adapter/postgres"
 	catalogsetup "familyshop-hub/internal/catalog/adapter/setup"
 	catalogapp "familyshop-hub/internal/catalog/app"
@@ -280,6 +281,8 @@ func (b builders) catalog(tx pgx.Tx) catalogapp.Repos {
 		Products:   catalogpg.NewProducts(tx),
 		Categories: catalogpg.NewCategories(tx),
 		Options:    catalogpg.NewOptionGroups(tx),
+		Recipes:    catalogpg.NewRecipes(tx),
+		Costs:      cataloginventory.New(inventoryapp.NewStockService(b.inventory(tx), b.clock)),
 		Stores:     catalogsetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
 		Audit:      audit.NewWriter(tx, b.clock),
 	}
@@ -292,7 +295,7 @@ func (b builders) inventory(tx pgx.Tx) inventoryapp.Repos {
 		Counts:    inventorypg.NewStockCounts(tx),
 		Stock:     inventorypg.NewStock(tx),
 		Serials:   inventorypg.NewSerials(tx),
-		Products:  inventorycatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx), catalogpg.NewOptionGroups(tx))),
+		Products:  inventorycatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx), catalogpg.NewOptionGroups(tx), catalogpg.NewRecipes(tx))),
 		Stores:    inventorysetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
 		Cash:      inventorycash.New(cashapp.NewRecorder(cashpg.NewEntries(tx), b.clock)),
 		Sales:     inventorysales.New(salesapp.NewSaleInfo(salespg.NewLabels(tx))),
@@ -334,7 +337,7 @@ func (b builders) sales(tx pgx.Tx) salesapp.Repos {
 	return salesapp.Repos{
 		Orders:   salespg.NewOrders(tx),
 		Stores:   salessetup.New(setupapp.NewStoreInfo(b.setup(tx), b.types)),
-		Products: salescatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx), catalogpg.NewOptionGroups(tx))),
+		Products: salescatalog.New(catalogapp.NewProductInfo(catalogpg.NewProducts(tx), catalogpg.NewCategories(tx), catalogpg.NewOptionGroups(tx), catalogpg.NewRecipes(tx))),
 		Stock:    salesinventory.New(inventoryapp.NewStockService(b.inventory(tx), b.clock)),
 		// Customer's repositories, not b.customer, which reads sales back.
 		Customers: salescustomer.New(customerapp.NewLedger(customerpg.NewCustomers(tx), customerpg.NewReceivables(tx), b.clock)),

@@ -275,3 +275,26 @@ func TestCheckOptionGroupLinks_UC10(t *testing.T) {
 		})
 	}
 }
+
+// TestRecipe_Cost_UC11_BR10: 200 ml of milk at 30 đ and 15 g of tea at
+// 400 đ make 12.000 đ a cup; 0.5 g at 3 đ rounds half away to 2 đ.
+func TestRecipe_Cost_UC11_BR10(t *testing.T) {
+	milk, tea, salt := kernel.NewID(), kernel.NewID(), kernel.NewID()
+	r := domain.Recipe{Lines: []domain.Ingredient{{ProductID: milk, Quantity: kernel.QuantityOf(200)}, {ProductID: tea, Quantity: kernel.QuantityOf(15)}}}
+	costs := map[uuid.UUID]kernel.Money{milk: 30, tea: 400, salt: 3}
+	if c, missing, err := r.Cost(costs); c != 12000 || missing || err != nil {
+		t.Errorf("cost = %d, %v, %v", c, missing, err)
+	}
+	half := domain.Recipe{Lines: []domain.Ingredient{{ProductID: salt, Quantity: 500}}}
+	if c, _, _ := half.Cost(costs); c != 2 {
+		t.Errorf("half = %d", c)
+	}
+	delete(costs, tea)
+	if c, missing, err := r.Cost(costs); c != 0 || !missing || err != nil {
+		t.Errorf("BR-28: cost = %d, %v, %v", c, missing, err)
+	}
+	huge := domain.Recipe{Lines: []domain.Ingredient{{ProductID: milk, Quantity: 1 << 40}, {ProductID: tea, Quantity: 1 << 40}}}
+	if _, _, err := huge.Cost(map[uuid.UUID]kernel.Money{milk: 1 << 52, tea: 1 << 52}); !errors.Is(err, kernel.ErrOverflow) {
+		t.Errorf("overflow: %v", err)
+	}
+}

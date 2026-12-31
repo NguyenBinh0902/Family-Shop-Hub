@@ -762,6 +762,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stores/{storeId}/products/{productId}/recipe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        /** Công thức của món (UC-11); giá vốn ước tính chỉ với cost.view */
+        get: operations["getRecipe"];
+        /** Thay cả công thức (UC-11, M7 Q7): chỉ món không theo dõi tồn; nguyên liệu là sản phẩm QUANTITY của cửa hàng; danh sách rỗng bỏ công thức */
+        put: operations["setRecipe"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -2608,6 +2629,24 @@ export interface components {
             name: string;
             priceDelta: components["schemas"]["Money"];
         };
+        RecipeInput: {
+            lines: components["schemas"]["OptionIngredientInput"][];
+        };
+        RecipeLine: {
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            unit: string;
+            /** @description Lượng một phần, theo đơn vị của nguyên liệu (BR-34). */
+            quantity: components["schemas"]["Quantity"];
+            /** @description Giá vốn bình quân một đơn vị nguyên liệu; chỉ với cost.view, không có khi chưa nhập có giá (BR-28). */
+            unitCost?: components["schemas"]["Money"];
+        };
+        Recipe: {
+            lines: components["schemas"]["RecipeLine"][];
+            /** @description Giá vốn ước tính một phần = Σ định lượng × giá vốn bình quân (BR-10); chỉ với cost.view và khi mọi nguyên liệu có giá vốn. */
+            estimatedCost?: components["schemas"]["Money"];
+        };
         PosCategory: {
             /** Format: uuid */
             id: string;
@@ -4034,6 +4073,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductOptionGroups"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả; món chưa có công thức thì lines rỗng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recipe"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recipe"];
                 };
             };
             default: components["responses"]["Error"];

@@ -35,6 +35,23 @@
       "updatedAt": "2026-12-31"
     },
     {
+      "slug": "uc-11-cong-thuc",
+      "name": "Sửa công thức món",
+      "summary": "Quản lý khai báo công thức của một món không theo dõi tồn: các nguyên liệu (sản phẩm QUANTITY) và định lượng một phần. Lúc bán, hoàn tất đơn trừ nguyên liệu theo công thức (UC-16). Màn công thức hiện giá vốn ước tính khi có cost.view.",
+      "entrypoint": {
+        "method": "PUT",
+        "path": "/api/v1/stores/{storeId}/products/{productId}/recipe",
+        "operationId": "setRecipe"
+      },
+      "useCases": [
+        "UC-11"
+      ],
+      "status": "implemented",
+      "planned": 0,
+      "implemented": 13,
+      "updatedAt": "2026-12-31"
+    },
+    {
       "slug": "uc-12-nhap-hang",
       "name": "Nhập hàng theo số lượng và serial",
       "summary": "Nhân viên trở lên ghi phiếu nhập: hàng số lượng vào kho, giá vốn bình quân tính lại từ thành tiền; hàng serial vào kho từng máy với giá nhập riêng, IMEI không trùng trong hộ; tiền trả nhà cung cấp vào sổ thu chi, tất cả trong một transaction. Gửi lại cùng id không nhập lần hai.",
@@ -133,11 +150,12 @@
         "UC-16",
         "UC-10",
         "UC-18",
-        "UC-19"
+        "UC-19",
+        "UC-11"
       ],
       "status": "implemented",
       "planned": 0,
-      "implemented": 42,
+      "implemented": 44,
       "updatedAt": "2026-12-31"
     },
     {
@@ -274,12 +292,13 @@
       },
       "useCases": [
         "UC-19",
-        "UC-20"
+        "UC-20",
+        "UC-11"
       ],
       "status": "implemented",
       "planned": 0,
       "implemented": 27,
-      "updatedAt": "2026-12-26"
+      "updatedAt": "2026-12-31"
     },
     {
       "slug": "uc-21-chi-tiet-don",

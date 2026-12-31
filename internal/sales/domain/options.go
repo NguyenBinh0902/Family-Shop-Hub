@@ -3,6 +3,7 @@ package domain
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/google/uuid"
@@ -165,4 +166,39 @@ func (p *PricedOrder) IngredientNeeds(optionIngredients map[uuid.UUID][]Ingredie
 	}
 	p.needs = lines
 	return needs, nil
+}
+
+// IngredientCosts prices a serving of each line from what its ingredients
+// cost (BR-10, M7 plan Q8): costs holds the average cost of each need's
+// ingredient, in the order of needs. Each ingredient's amount per serving
+// times its cost is rounded to the đồng (BR-33) and summed, as the recipe
+// screen estimates it; one without a cost leaves the line without one
+// (BR-28). The result is what Complete takes as Ingredients.
+func IngredientCosts(needs []IngredientNeed, costs []LineCost) (map[int]LineCost, error) {
+	if len(costs) != len(needs) {
+		return nil, fmt.Errorf("sales: %d ingredient costs for %d needs", len(costs), len(needs))
+	}
+	out := map[int]LineCost{}
+	for i, n := range needs {
+		line := out[n.LineNo]
+		c := costs[i]
+		switch {
+		case c.UnitCost < 0 || (c.Missing && c.UnitCost != 0):
+			return nil, fmt.Errorf("sales: bad cost %+v for ingredient %s", c, n.ProductID)
+		case line.Missing || c.Missing:
+			line = LineCost{Missing: true}
+		default:
+			v, err := kernel.MulDivRound(int64(n.PerServing), int64(c.UnitCost), kernel.QuantityScale)
+			if err == nil && v > math.MaxInt64-int64(line.UnitCost) {
+				err = kernel.ErrOverflow
+			}
+			if err != nil {
+				return nil, ErrOrderOverflow.WithFields(kernel.FieldError{
+					Field: fmt.Sprintf("lines[%d].quantity", n.LineNo-1), Message: "Giá vốn quá lớn"})
+			}
+			line.UnitCost += kernel.Money(v)
+		}
+		out[n.LineNo] = line
+	}
+	return out, nil
 }

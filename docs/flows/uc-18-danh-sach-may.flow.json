@@ -92,7 +92,7 @@
       "label": "SerialRepository",
       "symbol": "internal/inventory/app.SerialRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 133,
+      "line": 136,
       "description": "Máy theo sản phẩm.",
       "status": "implemented"
     },

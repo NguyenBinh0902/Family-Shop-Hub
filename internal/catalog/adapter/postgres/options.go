@@ -316,3 +316,16 @@ func (r OptionGroups) MarkSeeded(ctx context.Context, householdID, storeID uuid.
 	n, err := r.q.MarkOptionGroupsSeeded(ctx, sqlcgen.MarkOptionGroupsSeededParams{HouseholdID: householdID, StoreID: storeID, SeededAt: at})
 	return n == 1, wrap("mark option groups seeded", err)
 }
+
+// Ingredients implements app.OptionGroupRepository.
+func (r OptionGroups) Ingredients(ctx context.Context, householdID, storeID uuid.UUID, optionIDs []uuid.UUID) (map[uuid.UUID][]domain.Ingredient, error) {
+	rows, err := r.q.ListOptionIngredients(ctx, sqlcgen.ListOptionIngredientsParams{HouseholdID: householdID, StoreID: storeID, OptionIds: optionIDs})
+	if err != nil {
+		return nil, wrap("list option ingredients", err)
+	}
+	out := map[uuid.UUID][]domain.Ingredient{}
+	for _, row := range rows {
+		out[row.OptionID] = append(out[row.OptionID], domain.Ingredient{ProductID: row.ProductID, Quantity: kernel.Quantity(row.Quantity)})
+	}
+	return out, nil
+}

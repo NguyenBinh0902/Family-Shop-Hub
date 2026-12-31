@@ -14,7 +14,8 @@
       "UC-16",
       "UC-10",
       "UC-18",
-      "UC-19"
+      "UC-19",
+      "UC-11"
     ],
     "contexts": [
       "catalog",
@@ -182,7 +183,7 @@
       "label": "checkAccounts",
       "symbol": "internal/sales/app.checkAccounts",
       "file": "internal/sales/app/orders.go",
-      "line": 253,
+      "line": 258,
       "signature": "func checkAccounts(payments []domain.Payment, accounts []PaymentAccount) error",
       "description": "Chuyển khoản/ví: có tài khoản (ví) đang dùng cùng loại thì bắt buộc chọn; đã chọn thì phải đúng loại và đang dùng.",
       "rules": [
@@ -218,7 +219,7 @@
       "label": "OrderRepository",
       "symbol": "internal/sales/app.OrderRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 288,
+      "line": 293,
       "description": "Port của sales để đọc và ghi đơn, cấp số đơn.",
       "status": "implemented"
     },
@@ -356,7 +357,7 @@
       "symbol": "internal/sales/adapter/catalog.Products",
       "file": "internal/sales/adapter/catalog/catalog.go",
       "line": 17,
-      "description": "Adapter đổi ProductState của catalog sang domain.Product của sales (bán được = ACTIVE và isSellable). Kèm nhóm tùy chọn đang dùng của từng món, chỉ lựa chọn đang dùng (UC-10).",
+      "description": "Adapter đổi ProductState của catalog sang domain.Product của sales (bán được = ACTIVE và isSellable). Kèm nhóm tùy chọn đang dùng của từng món, chỉ lựa chọn đang dùng (UC-10). Kèm công thức hiện tại của món (UC-11).",
       "status": "implemented"
     },
     {
@@ -367,7 +368,7 @@
       "label": "catalog ProductInfo",
       "symbol": "internal/catalog/app.ProductInfo.Products",
       "file": "internal/catalog/app/product_info.go",
-      "line": 55,
+      "line": 56,
       "signature": "func (pi ProductInfo) Products(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) ([]domain.ProductState, error)",
       "description": "Products và MarkHaveTransactions trên transaction của đơn.",
       "status": "implemented"
@@ -380,8 +381,8 @@
       "label": "Stock",
       "symbol": "internal/sales/app.Stock",
       "file": "internal/sales/app/ports.go",
-      "line": 112,
-      "description": "Port sales khai để trừ kho dòng QUANTITY và nhận giá vốn.",
+      "line": 123,
+      "description": "Port sales khai để trừ kho dòng QUANTITY và nguyên liệu, nhận giá vốn.",
       "status": "implemented"
     },
     {
@@ -404,9 +405,9 @@
       "label": "StockService.Consume",
       "symbol": "internal/inventory/app.(*StockService).Consume",
       "file": "internal/inventory/app/stock_service.go",
-      "line": 61,
+      "line": 65,
       "signature": "func (s *StockService) Consume(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, lines []ConsumeLine) ([]ConsumeResult, error)",
-      "description": "Khóa tồn, trừ kho, một movement SALE mỗi dòng, trả giá vốn bình quân (0 và cost_missing nếu chưa có). Cửa hàng chặn bán âm mà thiếu hàng → BR-13 kèm tồn còn từng dòng, không ghi gì.",
+      "description": "Khóa tồn của dòng QUANTITY và nguyên liệu một lượt theo id; movement SALE mỗi dòng, RECIPE_CONSUMPTION mỗi (dòng, nguyên liệu); trả giá vốn bình quân (0 và cost_missing nếu chưa có). Cửa hàng chặn bán âm và thiếu → BR-13 ở dòng đơn, nêu tên nguyên liệu.",
       "rules": [
         "BR-10",
         "BR-13",
@@ -423,7 +424,7 @@
       "label": "InvoiceIssuer",
       "symbol": "internal/sales/app.InvoiceIssuer",
       "file": "internal/sales/app/ports.go",
-      "line": 332,
+      "line": 337,
       "description": "Port phát hóa đơn điện tử (TAX-04), gọi sau commit.",
       "rules": [
         "TAX-04"
@@ -450,7 +451,7 @@
       "label": "Customers",
       "symbol": "internal/sales/app.Customers",
       "file": "internal/sales/app/ports.go",
-      "line": 247,
+      "line": 259,
       "description": "Port sales khai để đọc khách (snapshot tên, SĐT) và mở/hủy khoản nợ của đơn, trên transaction của đơn (ADR-0004).",
       "status": "implemented"
     },
@@ -503,7 +504,7 @@
       "label": "StockService.TakeSerials",
       "symbol": "internal/inventory/app.(*StockService).TakeSerials",
       "file": "internal/inventory/app/stock_service.go",
-      "line": 174,
+      "line": 219,
       "signature": "func (s *StockService) TakeSerials(ctx context.Context, scope tenant.Scope, lines []SerialLine) (map[int]TakenSerial, error)",
       "description": "Khóa máy theo thứ tự id; máy của cửa hàng, đúng sản phẩm, IN_STOCK (hoặc RESERVED bởi cọc của dòng) → serial và giá nhập; khác đi → BR-11 ở dòng.",
       "rules": [
@@ -520,7 +521,7 @@
       "label": "StockService.SellSerials",
       "symbol": "internal/inventory/app.(*StockService).SellSerials",
       "file": "internal/inventory/app/stock_service.go",
-      "line": 212,
+      "line": 257,
       "signature": "func (s *StockService) SellSerials(ctx context.Context, scope tenant.Scope, orderID uuid.UUID, sold []SoldSerial) error",
       "description": "Máy → SOLD trên dòng đơn, kèm hạn bảo hành; movement SALE −1 theo giá nhập (BR-37).",
       "rules": [
@@ -549,7 +550,7 @@
       "label": "takeDeposits",
       "symbol": "internal/sales/app.takeDeposits",
       "file": "internal/sales/app/orders.go",
-      "line": 308,
+      "line": 313,
       "signature": "func takeDeposits(ctx context.Context, r Repos, scope tenant.Scope, draft domain.OrderDraft, priced *domain.PricedOrder) ([]*domain.Deposit, error)",
       "description": "Khóa phiếu cọc của các khoản DEPOSIT trước máy, kiểm với đơn.",
       "status": "implemented"
@@ -578,7 +579,7 @@
       "label": "DepositRepository",
       "symbol": "internal/sales/app.DepositRepository",
       "file": "internal/sales/app/ports.go",
-      "line": 193,
+      "line": 205,
       "description": "Khóa và lưu phiếu cọc.",
       "status": "implemented"
     },
@@ -602,7 +603,7 @@
       "label": "ProductInfo.OptionGroups",
       "symbol": "internal/catalog/app.ProductInfo.OptionGroups",
       "file": "internal/catalog/app/product_info.go",
-      "line": 74,
+      "line": 75,
       "signature": "func (pi ProductInfo) OptionGroups(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]domain.OptionGroup, error)",
       "description": "Nhóm tùy chọn đang dùng của các món, theo thứ tự gắn, kèm lựa chọn đang dùng (UC-10).",
       "rules": [
@@ -618,11 +619,12 @@
       "label": "PricedOrder.IngredientNeeds",
       "symbol": "internal/sales/domain.(*PricedOrder).IngredientNeeds",
       "file": "internal/sales/domain/options.go",
-      "line": 123,
+      "line": 124,
       "signature": "func (p *PricedOrder) IngredientNeeds(optionIngredients map[uuid.UUID][]Ingredient) ([]IngredientNeed, error)",
-      "description": "Lượng nguyên liệu của từng dòng (BR-14); phải chạy trước Complete. Chưa có công thức nên chưa trừ kho nguyên liệu.",
+      "description": "Nguyên liệu của từng dòng theo công thức và các tùy chọn đã chọn, như hiện tại, nhân số lượng bán (BR-14, M7 Q8); phải chạy trước Complete.",
       "rules": [
-        "BR-14"
+        "BR-14",
+        "Q8"
       ],
       "status": "implemented"
     },
@@ -634,11 +636,44 @@
       "label": "ProductInfo.MarkOptionsUsed",
       "symbol": "internal/catalog/app.ProductInfo.MarkOptionsUsed",
       "file": "internal/catalog/app/product_info.go",
-      "line": 80,
+      "line": 81,
       "signature": "func (pi ProductInfo) MarkOptionsUsed(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error",
       "description": "Lựa chọn và nhóm đã có trong đơn: từ nay ngưng dùng thay vì xóa (M7 Q5). Nhóm trước, lựa chọn sau, cùng thứ tự khóa với lúc sửa nhóm.",
       "rules": [
         "UC-10"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "x.optIngredients",
+      "kind": "usecase",
+      "layer": "application",
+      "context": "catalog",
+      "label": "ProductInfo.OptionIngredients",
+      "symbol": "internal/catalog/app.ProductInfo.OptionIngredients",
+      "file": "internal/catalog/app/product_info.go",
+      "line": 93,
+      "signature": "func (pi ProductInfo) OptionIngredients(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]domain.Ingredient, error)",
+      "description": "Nguyên liệu của các lựa chọn trên đơn như hiện tại, kể cả lựa chọn đã ngưng dùng (M7 Q8).",
+      "rules": [
+        "Q8"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "dom.ingCost",
+      "kind": "entity",
+      "layer": "domain",
+      "context": "sales",
+      "label": "IngredientCosts",
+      "symbol": "internal/sales/domain.IngredientCosts",
+      "file": "internal/sales/domain/options.go",
+      "line": 177,
+      "signature": "func IngredientCosts(needs []IngredientNeed, costs []LineCost) (map[int]LineCost, error)",
+      "description": "Giá vốn nguyên liệu một phần của mỗi dòng = Σ định lượng × giá vốn bình quân, làm tròn tới đồng (BR-10, BR-33); nguyên liệu thiếu giá vốn → dòng cost_missing (BR-28).",
+      "rules": [
+        "BR-10",
+        "BR-28"
       ],
       "status": "implemented"
     }
@@ -816,8 +851,8 @@
       "id": "e20",
       "from": "uc.createTx",
       "to": "port.stock",
-      "label": "Consume(dòng QUANTITY)",
-      "order": 31,
+      "label": "Consume(dòng QUANTITY, nguyên liệu)",
+      "order": 33,
       "path": "happy",
       "group": "tx"
     },
@@ -826,7 +861,7 @@
       "from": "port.stock",
       "to": "ad.inventory",
       "label": "Consume",
-      "order": 32,
+      "order": 34,
       "path": "happy",
       "group": "tx"
     },
@@ -835,7 +870,7 @@
       "from": "ad.inventory",
       "to": "x.stock",
       "label": "StockService.Consume",
-      "order": 33,
+      "order": 35,
       "path": "happy",
       "group": "tx"
     },
@@ -871,7 +906,7 @@
       "from": "uc.createTx",
       "to": "dom.complete",
       "label": "Complete(giá vốn, máy, số, thời điểm): hạn BH = ngày bán + số tháng",
-      "order": 34,
+      "order": 37,
       "path": "happy",
       "group": "tx"
     },
@@ -880,7 +915,7 @@
       "from": "uc.createTx",
       "to": "port.orders",
       "label": "Insert(order)",
-      "order": 35,
+      "order": 38,
       "path": "happy",
       "group": "tx"
     },
@@ -889,7 +924,7 @@
       "from": "port.orders",
       "to": "repo.orders",
       "label": "Insert",
-      "order": 36,
+      "order": 39,
       "path": "happy",
       "group": "tx"
     },
@@ -898,7 +933,7 @@
       "from": "repo.orders",
       "to": "tbl.orders",
       "label": "InsertOrder",
-      "order": 37,
+      "order": 40,
       "path": "happy",
       "group": "tx"
     },
@@ -907,7 +942,7 @@
       "from": "repo.orders",
       "to": "tbl.lines",
       "label": "InsertOrderLines (unnest)",
-      "order": 38,
+      "order": 41,
       "path": "happy",
       "group": "tx"
     },
@@ -916,7 +951,7 @@
       "from": "repo.orders",
       "to": "tbl.payments",
       "label": "InsertPayments (unnest)",
-      "order": 39,
+      "order": 42,
       "path": "happy",
       "group": "tx"
     },
@@ -925,7 +960,7 @@
       "from": "uc.createTx",
       "to": "port.stores",
       "label": "MarkHasTransactions(store)",
-      "order": 46,
+      "order": 49,
       "path": "happy",
       "group": "tx"
     },
@@ -934,7 +969,7 @@
       "from": "uc.createTx",
       "to": "port.products",
       "label": "MarkHaveTransactions(ids)",
-      "order": 47,
+      "order": 50,
       "path": "happy",
       "group": "tx"
     },
@@ -943,7 +978,7 @@
       "from": "uc.create",
       "to": "port.invoices",
       "label": "Issue(order) sau commit",
-      "order": 51,
+      "order": 54,
       "path": "happy"
     },
     {
@@ -951,7 +986,7 @@
       "from": "port.invoices",
       "to": "ad.invoices",
       "label": "Issue",
-      "order": 52,
+      "order": 55,
       "path": "happy"
     },
     {
@@ -959,7 +994,7 @@
       "from": "uc.create",
       "to": "port.orders",
       "label": "Get(id) trong InReadTx: đọc lại để trả",
-      "order": 53,
+      "order": 56,
       "path": "happy"
     },
     {
@@ -967,7 +1002,7 @@
       "from": "uc.create",
       "to": "h.create",
       "label": "OrderView, created",
-      "order": 54,
+      "order": 57,
       "path": "happy"
     },
     {
@@ -975,7 +1010,7 @@
       "from": "h.create",
       "to": "user",
       "label": "201 Order (200 khi gửi lại)",
-      "order": 55,
+      "order": 58,
       "path": "happy"
     },
     {
@@ -983,7 +1018,7 @@
       "from": "repo.orders",
       "to": "uc.create",
       "label": "ErrDuplicate: request khác cùng id đã commit",
-      "order": 36,
+      "order": 39,
       "path": "alt",
       "condition": "trùng khóa chính sales_orders",
       "group": "tx"
@@ -993,7 +1028,7 @@
       "from": "uc.create",
       "to": "port.orders",
       "label": "InReadTx: Get(id) + CheckResend",
-      "order": 36,
+      "order": 39,
       "path": "alt",
       "condition": "sau ErrDuplicate"
     },
@@ -1119,7 +1154,7 @@
       "from": "x.stock",
       "to": "user",
       "label": "409 BR-13",
-      "order": 33,
+      "order": 35,
       "path": "error",
       "condition": "cửa hàng chặn bán âm và thiếu hàng"
     },
@@ -1165,7 +1200,7 @@
       "from": "uc.createTx",
       "to": "port.customers",
       "label": "RecordSale(đơn, nợ = Σ DEBT)",
-      "order": 48,
+      "order": 51,
       "path": "happy",
       "group": "tx"
     },
@@ -1174,7 +1209,7 @@
       "from": "port.customers",
       "to": "ad.customer",
       "label": "RecordSale",
-      "order": 49,
+      "order": 52,
       "path": "happy",
       "group": "tx"
     },
@@ -1183,7 +1218,7 @@
       "from": "ad.customer",
       "to": "x.ledger",
       "label": "Ledger.RecordSale",
-      "order": 50,
+      "order": 53,
       "path": "happy",
       "group": "tx"
     },
@@ -1192,7 +1227,7 @@
       "from": "x.ledger",
       "to": "tbl.receivables",
       "label": "InsertReceivable khi nợ > 0",
-      "order": 50,
+      "order": 53,
       "path": "alt",
       "condition": "đơn có khoản DEBT",
       "group": "tx"
@@ -1247,7 +1282,7 @@
       "from": "uc.createTx",
       "to": "port.stock",
       "label": "SellSerials(máy, hạn bảo hành)",
-      "order": 40,
+      "order": 43,
       "path": "happy",
       "group": "tx"
     },
@@ -1256,7 +1291,7 @@
       "from": "port.stock",
       "to": "ad.inventory",
       "label": "SellSerials",
-      "order": 41,
+      "order": 44,
       "path": "happy",
       "group": "tx"
     },
@@ -1265,7 +1300,7 @@
       "from": "ad.inventory",
       "to": "x.sell",
       "label": "StockService.SellSerials",
-      "order": 42,
+      "order": 45,
       "path": "happy",
       "group": "tx"
     },
@@ -1274,7 +1309,7 @@
       "from": "x.sell",
       "to": "tbl.units",
       "label": "UpdateSerialUnit (SOLD), InsertStockMovements",
-      "order": 43,
+      "order": 46,
       "path": "happy",
       "group": "tx"
     },
@@ -1328,7 +1363,7 @@
       "from": "uc.createTx",
       "to": "port.deposits",
       "label": "Apply(orderId), Update: phiếu cọc APPLIED",
-      "order": 44,
+      "order": 47,
       "path": "happy",
       "group": "tx"
     },
@@ -1337,7 +1372,7 @@
       "from": "port.deposits",
       "to": "tbl.deposits",
       "label": "UpdateDeposit (APPLIED)",
-      "order": 45,
+      "order": 48,
       "path": "happy",
       "group": "tx"
     },
@@ -1354,8 +1389,8 @@
       "id": "e80",
       "from": "uc.createTx",
       "to": "dom.needs",
-      "label": "IngredientNeeds",
-      "order": 34,
+      "label": "IngredientNeeds(nguyên liệu của lựa chọn)",
+      "order": 32,
       "path": "happy",
       "group": "tx"
     },
@@ -1364,7 +1399,34 @@
       "from": "port.products",
       "to": "x.markOptions",
       "label": "MarkOptionsUsed(lựa chọn của đơn)",
-      "order": 47,
+      "order": 50,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e82",
+      "from": "uc.createTx",
+      "to": "port.products",
+      "label": "OptionIngredients(lựa chọn trên đơn)",
+      "order": 31,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e83",
+      "from": "ad.catalog",
+      "to": "x.optIngredients",
+      "label": "ProductInfo.OptionIngredients",
+      "order": 31,
+      "path": "happy",
+      "group": "tx"
+    },
+    {
+      "id": "e84",
+      "from": "uc.createTx",
+      "to": "dom.ingCost",
+      "label": "IngredientCosts(nhu cầu, giá vốn)",
+      "order": 36,
       "path": "happy",
       "group": "tx"
     }
@@ -1731,14 +1793,14 @@
       "text": "Chuyển khoản/ví bắt buộc chọn tài khoản nếu chủ thể có tài khoản đang dùng cùng loại.",
       "symbol": "internal/sales/app.checkAccounts",
       "file": "internal/sales/app/orders.go",
-      "line": 253
+      "line": 258
     },
     {
       "id": "BR-13",
       "text": "Cửa hàng chặn bán âm thì thiếu hàng bị từ chối, kèm tồn còn từng dòng.",
       "symbol": "internal/inventory/app.(*StockService).Consume",
       "file": "internal/inventory/app/stock_service.go",
-      "line": 61
+      "line": 65
     },
     {
       "id": "Q3",
@@ -1759,7 +1821,7 @@
       "text": "Sau commit gọi InvoiceIssuer (no-op); lỗi chỉ ghi log, không làm hỏng đơn.",
       "symbol": "internal/sales/app.InvoiceIssuer",
       "file": "internal/sales/app/ports.go",
-      "line": 332
+      "line": 337
     },
     {
       "id": "BR-19",
@@ -1781,6 +1843,13 @@
       "symbol": "internal/sales/domain.OrderDraft.Price",
       "file": "internal/sales/domain/order.go",
       "line": 106
+    },
+    {
+      "id": "Q8",
+      "text": "Hoàn tất đơn trừ nguyên liệu theo công thức và tùy chọn như lúc hoàn tất, một movement RECIPE_CONSUMPTION mỗi (dòng, nguyên liệu); giá vốn dòng cộng giá vốn nguyên liệu.",
+      "symbol": "internal/sales/domain.IngredientCosts",
+      "file": "internal/sales/domain/options.go",
+      "line": 177
     }
   ]
 }

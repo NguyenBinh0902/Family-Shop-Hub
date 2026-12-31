@@ -36,6 +36,7 @@ func (s Stores) Store(ctx context.Context, householdID, storeID uuid.UUID) (app.
 		SerialStock:   snap.Capabilities.Has(setupdomain.InvSerial),
 		Warranty:      snap.Capabilities.Has(setupdomain.SerialWarranty),
 		OptionGroups:  snap.Capabilities.Has(setupdomain.FnbOptions),
+		Recipes:       snap.Capabilities.Has(setupdomain.FnbRecipe),
 	}
 	for _, d := range snap.ProductAttributes {
 		rules.Attributes = append(rules.Attributes, domain.AttributeDef{

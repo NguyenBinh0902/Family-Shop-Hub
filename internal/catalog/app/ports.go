@@ -8,7 +8,9 @@ import (
 	"github.com/google/uuid"
 
 	"familyshop-hub/internal/catalog/domain"
+	"familyshop-hub/internal/kernel"
 	"familyshop-hub/internal/platform/audit"
+	"familyshop-hub/internal/platform/tenant"
 )
 
 // ErrNotFound is returned by repositories when a row does not exist.
@@ -19,6 +21,8 @@ type Repos struct {
 	Products   ProductRepository
 	Categories CategoryRepository
 	Options    OptionGroupRepository
+	Recipes    RecipeRepository
+	Costs      CostInfo
 	Stores     StoreInfo
 	Audit      AuditLogger
 }
@@ -122,9 +126,28 @@ type OptionGroupRepository interface {
 	Link(ctx context.Context, householdID, storeID, productID uuid.UUID, ids []uuid.UUID) error
 	// MarkUsed records that orders took the options (M7 plan Q5).
 	MarkUsed(ctx context.Context, householdID, storeID uuid.UUID, optionIDs []uuid.UUID) error
+	// Ingredients returns what each option among ids takes from stock,
+	// archived options included: an open order may still carry one.
+	Ingredients(ctx context.Context, householdID, storeID uuid.UUID, optionIDs []uuid.UUID) (map[uuid.UUID][]domain.Ingredient, error)
 	// MarkSeeded records that the store got its sample groups; false when
 	// it had already (M7 plan Q13).
 	MarkSeeded(ctx context.Context, householdID, storeID uuid.UUID, at time.Time) (bool, error)
+}
+
+// RecipeRepository stores recipes (UC-11).
+type RecipeRepository interface {
+	// Lines returns the recipe of each product among ids, by ingredient
+	// name; a product without one is absent.
+	Lines(ctx context.Context, householdID, storeID uuid.UUID, productIDs []uuid.UUID) (map[uuid.UUID][]domain.Ingredient, error)
+	// Replace sets the product's recipe; no lines removes it.
+	Replace(ctx context.Context, householdID, storeID uuid.UUID, r domain.Recipe) error
+}
+
+// CostInfo is implemented by inventory, which owns costs.
+type CostInfo interface {
+	// AverageCosts returns the average cost of the products among ids that
+	// have one; a product never received with a cost is absent (BR-28).
+	AverageCosts(ctx context.Context, scope tenant.Scope, ids []uuid.UUID) (map[uuid.UUID]kernel.Money, error)
 }
 
 // AuditLogger records sensitive actions (BR-26). *audit.Writer implements it.

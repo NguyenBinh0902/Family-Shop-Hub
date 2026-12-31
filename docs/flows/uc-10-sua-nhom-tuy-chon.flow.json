@@ -78,7 +78,7 @@
       "label": "StoreInfo",
       "symbol": "internal/catalog/app.StoreInfo",
       "file": "internal/catalog/app/ports.go",
-      "line": 43,
+      "line": 47,
       "description": "Cửa hàng ghi được và có fnb.options.",
       "status": "implemented"
     },
@@ -90,7 +90,7 @@
       "label": "OptionGroupRepository",
       "symbol": "internal/catalog/app.OptionGroupRepository",
       "file": "internal/catalog/app/ports.go",
-      "line": 103,
+      "line": 107,
       "description": "Khóa nhóm, lưu nhóm và các lựa chọn.",
       "status": "implemented"
     },
@@ -102,7 +102,7 @@
       "label": "ProductRepository",
       "symbol": "internal/catalog/app.ProductRepository",
       "file": "internal/catalog/app/ports.go",
-      "line": 61,
+      "line": 65,
       "description": "Kiểu theo dõi tồn của các nguyên liệu trong form.",
       "status": "implemented"
     },

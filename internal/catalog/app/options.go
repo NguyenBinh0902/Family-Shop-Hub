@@ -271,15 +271,7 @@ func ingredientKinds(ctx context.Context, r Repos, scope tenant.Scope, in domain
 			ids = append(ids, i.ProductID)
 		}
 	}
-	kinds := domain.IngredientKinds{}
-	if len(ids) == 0 {
-		return kinds, nil
-	}
-	products, err := r.Products.GetMany(ctx, scope.HouseholdID, scope.StoreID, ids)
-	for _, p := range products {
-		kinds[p.State().ID] = p.State().StockTracking
-	}
-	return kinds, err
+	return kindsOf(ctx, r, scope, ids)
 }
 
 // reread loads a group as saved, with its ingredients' names.

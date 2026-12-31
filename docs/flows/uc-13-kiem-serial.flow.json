@@ -121,7 +121,7 @@
       "label": "SerialRepository",
       "symbol": "internal/inventory/app.SerialRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 133,
+      "line": 136,
       "description": "Tìm máy theo serial trong cả hộ.",
       "status": "implemented"
     },

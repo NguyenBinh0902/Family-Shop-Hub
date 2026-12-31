@@ -3,6 +3,7 @@ package domain_test
 import (
 	"bytes"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -526,5 +527,32 @@ func TestDiningTable_UC17_Q10(t *testing.T) {
 	}
 	if err := tb.Change(domain.TableInput{Name: "Sân 1"}, false); err != nil || tb.Status != domain.TableActive {
 		t.Errorf("back in use: %v", err)
+	}
+}
+
+// TestIngredientCosts_UC11_BR10: a cup of 200 ml of milk at 30 đ and 15 g
+// of tea at 400 đ costs 12.000 đ; an ingredient without a cost leaves its
+// line without one (BR-28), and only its line.
+func TestIngredientCosts_UC11_BR10(t *testing.T) {
+	milk, tea := kernel.NewID(), kernel.NewID()
+	needs := []domain.IngredientNeed{
+		{LineNo: 1, ProductID: milk, PerServing: kernel.QuantityOf(200), Quantity: kernel.QuantityOf(600)},
+		{LineNo: 1, ProductID: tea, PerServing: kernel.QuantityOf(15), Quantity: kernel.QuantityOf(45)},
+		{LineNo: 2, ProductID: milk, PerServing: 500, Quantity: 500},
+		{LineNo: 3, ProductID: tea, PerServing: 500, Quantity: 500},
+		{LineNo: 3, ProductID: milk, PerServing: 500, Quantity: 500},
+	}
+	got, err := domain.IngredientCosts(needs, []domain.LineCost{{UnitCost: 30}, {UnitCost: 400}, {UnitCost: 3}, {Missing: true}, {UnitCost: 3}})
+	want := map[int]domain.LineCost{1: {UnitCost: 12000}, 2: {UnitCost: 2}, 3: {Missing: true}}
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("costs = %v, %v", got, err)
+	}
+	if _, err := domain.IngredientCosts(needs, nil); err == nil {
+		t.Error("costs for other needs accepted")
+	}
+	huge := []domain.IngredientNeed{{LineNo: 2, PerServing: 1 << 40}, {LineNo: 2, PerServing: 1 << 40}}
+	_, err = domain.IngredientCosts(huge, []domain.LineCost{{UnitCost: 1 << 52}, {UnitCost: 1 << 52}})
+	if f := fieldsOf(t, err, domain.ErrOrderOverflow.Code); !slices.Equal(f, []string{"lines[1].quantity"}) {
+		t.Errorf("overflow fields = %v", f)
 	}
 }

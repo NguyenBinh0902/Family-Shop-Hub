@@ -17,12 +17,13 @@ type ProductInfo struct {
 	products   ProductRepository
 	categories CategoryRepository
 	options    OptionGroupRepository
+	recipes    RecipeRepository
 }
 
-// NewProductInfo returns a ProductInfo over the products, categories and
-// option groups of one transaction.
-func NewProductInfo(products ProductRepository, categories CategoryRepository, options OptionGroupRepository) ProductInfo {
-	return ProductInfo{products: products, categories: categories, options: options}
+// NewProductInfo returns a ProductInfo over the products, categories,
+// option groups and recipes of one transaction.
+func NewProductInfo(products ProductRepository, categories CategoryRepository, options OptionGroupRepository, recipes RecipeRepository) ProductInfo {
+	return ProductInfo{products: products, categories: categories, options: options, recipes: recipes}
 }
 
 // Menu is what a store sells: its categories in display order and its
@@ -79,4 +80,16 @@ func (pi ProductInfo) OptionGroups(ctx context.Context, householdID, storeID uui
 // archived instead of deleted (M7 plan Q5).
 func (pi ProductInfo) MarkOptionsUsed(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) error {
 	return pi.options.MarkUsed(ctx, householdID, storeID, ids)
+}
+
+// Recipes returns the recipe of each product among ids as it is now (M7 plan
+// Q8): what a serving takes from stock. A product without one is absent.
+func (pi ProductInfo) Recipes(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]domain.Ingredient, error) {
+	return pi.recipes.Lines(ctx, householdID, storeID, ids)
+}
+
+// OptionIngredients returns what each option among ids takes from stock as
+// it is now, archived options included (M7 plan Q8).
+func (pi ProductInfo) OptionIngredients(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]domain.Ingredient, error) {
+	return pi.options.Ingredients(ctx, householdID, storeID, ids)
 }

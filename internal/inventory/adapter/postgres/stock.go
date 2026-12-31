@@ -123,3 +123,16 @@ func (r Stock) CountLow(ctx context.Context, householdID, storeID uuid.UUID) (in
 	n, err := r.q.CountLowStock(ctx, sqlcgen.CountLowStockParams{HouseholdID: householdID, StoreID: storeID})
 	return int(n), wrap("count low stock", err)
 }
+
+// OrderMoves implements app.StockRepository.
+func (r Stock) OrderMoves(ctx context.Context, householdID, storeID, orderID uuid.UUID) ([]app.RestoreLine, error) {
+	rows, err := r.q.ListOrderStockMoves(ctx, sqlcgen.ListOrderStockMovesParams{HouseholdID: householdID, StoreID: storeID, OrderID: orderID})
+	if err != nil {
+		return nil, wrap("list order stock movements", err)
+	}
+	out := make([]app.RestoreLine, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, app.RestoreLine{ProductID: row.ProductID, Quantity: -kernel.Quantity(row.QuantityDelta), UnitCost: kernel.Money(row.UnitCost)})
+	}
+	return out, nil
+}

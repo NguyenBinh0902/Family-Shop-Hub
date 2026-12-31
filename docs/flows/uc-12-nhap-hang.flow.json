@@ -183,7 +183,7 @@
       "label": "ReceiptRepository",
       "symbol": "internal/inventory/app.ReceiptRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 237,
+      "line": 240,
       "description": "Port lưu phiếu nhập; Create báo ErrDuplicate khi id đã có.",
       "status": "implemented"
     },
@@ -527,7 +527,7 @@
       "label": "SerialRepository",
       "symbol": "internal/inventory/app.SerialRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 133,
+      "line": 136,
       "description": "Lưu và tìm máy theo serial.",
       "status": "implemented"
     },

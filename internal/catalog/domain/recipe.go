@@ -1,6 +1,12 @@
 package domain
 
-import "github.com/google/uuid"
+import (
+	"math"
+
+	"github.com/google/uuid"
+
+	"familyshop-hub/internal/kernel"
+)
 
 // maxRecipeLines bounds a recipe (M7 plan Q7).
 const maxRecipeLines = 30
@@ -26,4 +32,26 @@ func NewRecipe(id uuid.UUID, tracking StockTracking, lines []IngredientInput, ki
 		return Recipe{}, err
 	}
 	return r, nil
+}
+
+// Cost estimates what a serving costs from the average cost of each
+// ingredient by id (BR-10): each ingredient's amount times its cost,
+// rounded to the đồng (BR-33), summed. An ingredient without a cost makes
+// the estimate missing (BR-28).
+func (r Recipe) Cost(costs map[uuid.UUID]kernel.Money) (cost kernel.Money, missing bool, err error) {
+	for _, l := range r.Lines {
+		c, ok := costs[l.ProductID]
+		if !ok {
+			return 0, true, nil
+		}
+		v, err := kernel.MulDivRound(int64(l.Quantity), int64(c), kernel.QuantityScale)
+		if err == nil && v > math.MaxInt64-int64(cost) { // costs are never negative
+			err = kernel.ErrOverflow
+		}
+		if err != nil {
+			return 0, false, err
+		}
+		cost += kernel.Money(v)
+	}
+	return cost, false, nil
 }

@@ -133,7 +133,7 @@
       "label": "StockCountRepository",
       "symbol": "internal/inventory/app.StockCountRepository",
       "file": "internal/inventory/app/ports.go",
-      "line": 254,
+      "line": 257,
       "description": "Create (ErrDuplicate khi id đã có), Get, List keyset như ReceiptRepository.",
       "status": "implemented"
     },
@@ -181,7 +181,7 @@
       "label": "AuditLogger",
       "symbol": "internal/inventory/app.AuditLogger",
       "file": "internal/inventory/app/ports.go",
-      "line": 264,
+      "line": 267,
       "description": "ghi nhật ký thao tác nhạy cảm (BR-26). *audit.Writer hiện thực.",
       "rules": [
         "BR-26"

@@ -166,20 +166,25 @@ func (s *Service) create(ctx context.Context, r Repos, scope tenant.Scope, draft
 			return OrderView{}, err
 		}
 	}
-	costs := map[int]domain.LineCost{}
-	if len(lines) > 0 { // NONE products take no stock and cost 0 (Q3)
-		if costs, err = r.Stock.Consume(ctx, scope, draft.ID(), lines); err != nil {
+	// BR-14: what the recipes and options take, as they are now (M7 plan
+	// Q8), taken from stock with the lines' own stock.
+	needs, err := ingredientNeeds(ctx, r, scope, &priced)
+	if err != nil {
+		return OrderView{}, err
+	}
+	taken := StockCosts{Lines: map[int]domain.LineCost{}}
+	if len(lines) > 0 || len(needs) > 0 { // NONE products take no stock and cost 0 (Q3)
+		if taken, err = r.Stock.Consume(ctx, scope, draft.ID(), lines, needs); err != nil {
 			return OrderView{}, err
 		}
 	}
-	// BR-14: the ingredients the lines take. The till does not load them
-	// yet, so none is taken from stock until recipes come (M7 step 4).
-	if _, err := priced.IngredientNeeds(nil); err != nil {
+	ingredients, err := domain.IngredientCosts(needs, taken.Ingredients)
+	if err != nil {
 		return OrderView{}, err
 	}
 	order, err := priced.Complete(domain.Completion{
-		HouseholdID: scope.HouseholdID, StoreID: scope.StoreID, By: scope.UserID, At: now, Seq: seq, Costs: costs,
-		Serials: serials, Customer: customer,
+		HouseholdID: scope.HouseholdID, StoreID: scope.StoreID, By: scope.UserID, At: now, Seq: seq, Costs: taken.Lines,
+		Ingredients: ingredients, Serials: serials, Customer: customer,
 	})
 	if err != nil {
 		return OrderView{}, err
@@ -325,4 +330,24 @@ func takeDeposits(ctx context.Context, r Repos, scope tenant.Scope, draft domain
 		return nil, err
 	}
 	return out, nil
+}
+
+// ingredientNeeds works out what the order's lines take as ingredients:
+// their recipes came with the products; their options' ingredients are
+// read here, as they are now (M7 plan Q8).
+func ingredientNeeds(ctx context.Context, r Repos, scope tenant.Scope, priced *domain.PricedOrder) ([]domain.IngredientNeed, error) {
+	var ids []uuid.UUID
+	for _, l := range priced.Lines() {
+		for _, o := range l.Options {
+			ids = append(ids, o.OptionID)
+		}
+	}
+	var optionIngredients map[uuid.UUID][]domain.Ingredient
+	if len(ids) > 0 {
+		var err error
+		if optionIngredients, err = r.Products.OptionIngredients(ctx, scope.HouseholdID, scope.StoreID, ids); err != nil {
+			return nil, err
+		}
+	}
+	return priced.IngredientNeeds(optionIngredients)
 }

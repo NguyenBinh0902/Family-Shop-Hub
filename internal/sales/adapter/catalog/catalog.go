@@ -36,9 +36,39 @@ func (p Products) Products(ctx context.Context, householdID, storeID uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
+	recipes, err := p.catalog.Recipes(ctx, householdID, storeID, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[uuid.UUID]domain.Product, len(states))
 	for _, s := range states {
-		out[s.ID] = product(s, groups[s.ID])
+		prod := product(s, groups[s.ID])
+		prod.Recipe = ingredients(recipes[s.ID])
+		out[s.ID] = prod
+	}
+	return out, nil
+}
+
+func ingredients(in []catalogdomain.Ingredient) []domain.Ingredient {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]domain.Ingredient, 0, len(in))
+	for _, i := range in {
+		out = append(out, domain.Ingredient{ProductID: i.ProductID, Quantity: i.Quantity})
+	}
+	return out
+}
+
+// OptionIngredients implements app.ProductInfo.
+func (p Products) OptionIngredients(ctx context.Context, householdID, storeID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]domain.Ingredient, error) {
+	m, err := p.catalog.OptionIngredients(ctx, householdID, storeID, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID][]domain.Ingredient, len(m))
+	for id, in := range m {
+		out[id] = ingredients(in)
 	}
 	return out, nil
 }
